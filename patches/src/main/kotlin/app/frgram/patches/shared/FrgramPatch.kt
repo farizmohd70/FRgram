@@ -2,6 +2,7 @@ package app.frgram.patches.shared
 
 import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
 
 @Suppress("unused")
