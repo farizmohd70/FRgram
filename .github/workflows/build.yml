@@ -29,7 +29,17 @@ jobs:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Show output files
+        if: always()
+        run: |
+          find . -type f \( -name '*.mpp' -o -name '*.mpe' \) -not -path './node_modules/*' -exec ls -la {} \;
+          ls -la patches/build/libs || true
+
       - uses: actions/upload-artifact@v4
         with:
           name: frgram-mpp
-          path: patches/build/libs/patches-*.mpp
+          path: |
+            **/build/libs/*.mpp
+            !**/*-sources.mpp
+            !**/*-javadoc.mpp
+          if-no-files-found: error
