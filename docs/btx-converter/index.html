@@ -146,6 +146,7 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
 #lb select{display:none}
 #lbHdr{display:block}
 #lb .dd-btn{font-size:.88rem;padding:8px 12px;border-radius:8px}
+.item{content-visibility:auto;contain-intrinsic-size:auto 240px}
 </style>
 </head>
 <body>
@@ -717,7 +718,7 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
   }
 
   function canvasPng(c){
-    return new Promise(function(res, rej){ c.toBlob(function(b){ b ? res(b) : rej(new Error('Could not encode PNG')); }, 'image/png'); });
+    return new Promise(function(res, rej){ c.toBlob(function(b){ if (!b) return rej(new Error('Could not encode PNG')); b.w = c.width; b.h = c.height; res(b); }, 'image/png'); });
   }
 
   // RGBA8 and similar BTX files hold an LZ4-packed WebP/PNG/JPEG. Unpack it so the image search below sees the real file.
@@ -759,9 +760,7 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
     var c = document.createElement('canvas');
     c.width = bmp.width; c.height = bmp.height;
     c.getContext('2d').drawImage(bmp, 0, 0);
-    return await new Promise(function(res, rej){
-      c.toBlob(function(b){ b ? res(b) : rej(new Error('Could not encode PNG')); }, 'image/png');
-    });
+    return await canvasPng(c);
   }
 
   var seqN = 0;
@@ -792,10 +791,10 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
       ' \u00b7 ' + fmtSize(q.doneBytes) + ' of ' + fmtSize(q.bytes);
     progBar.style.width = (q.bytes ? Math.min(100, q.doneBytes / q.bytes * 100) : 100) + '%';
   }
-  function updateCount(){
+  function updateCount(running){
     var good = okItems().length;
     var outBytes = okItems().reduce(function(a, x){ return a + x.blob.size; }, 0);
-    applyView();
+    if (running !== true) applyView(); // sorting and adding cards waits until the run ends
     countEl.textContent = items.length ? good + ' converted' + (good < items.length ? ', ' + (items.length - good) + ' failed' : '') + ' \u00b7 ' + fmtSize(outBytes) + ' PNG' : 'No files yet';
     zipBtn.disabled = good === 0;
     clearBtn.disabled = items.length === 0;
@@ -809,6 +808,7 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
     updateCount();
   }
 
+  var LIVE_CARDS = 120; // adding thousands of cards while converting slows every screen refresh
   function addCard(it){
     var d = document.createElement('div'); d.className = 'item'; it.el = d;
     var x = document.createElement('button'); x.className = 'x'; x.innerHTML = ic('x');
@@ -819,12 +819,11 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
     if (it.ok){
       var th = document.createElement('button'); th.className = 'th'; th.type = 'button';
       th.setAttribute('aria-label', 'Preview ' + it.name);
-      var img = document.createElement('img'); img.alt = it.name;
-      img.onload = function(){ it.w = img.naturalWidth; it.h = img.naturalHeight; meta.textContent = it.w + ' \u00d7 ' + it.h + ' \u00b7 ' + fmtSize(it.blob.size); };
+      var img = document.createElement('img'); img.alt = it.name; img.loading = 'lazy'; img.decoding = 'async';
       img.src = it.url;
       th.appendChild(img);
       th.onclick = function(){ openLb(it, th); };
-      var meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = fmtSize(it.blob.size);
+      var meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = it.w + ' \u00d7 ' + it.h + ' \u00b7 ' + fmtSize(it.blob.size);
       d.appendChild(th); d.appendChild(nm); d.appendChild(meta);
       var b = document.createElement('button'); b.innerHTML = ic('download') + 'Save';
       b.onclick = async function(){ try { var o = await exportItem(it); saveFile(o.name, o.blob); } catch (e){ say('Could not save: ' + (e && e.message || e)); } };
@@ -841,7 +840,7 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
       cbn.onclick = function(){ if (navigator.clipboard) navigator.clipboard.writeText(it.name + ': ' + it.error).catch(function(){}); };
       rw.appendChild(rb); rw.appendChild(cbn); d.appendChild(rw);
     }
-    grid.appendChild(d);
+    if (grid.children.length < LIVE_CARDS || q.done >= q.total) grid.appendChild(d);
   }
 
   async function handle(files){
@@ -852,24 +851,39 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
     files.forEach(function(f){ q.total++; q.bytes += f.size; });
     renderProg();
     await new Promise(function(r){ setTimeout(r, 0); });
-    for (var i = 0; i < files.length; i++){
-      if (cancelRun){ q.total = q.done; q.bytes = q.doneBytes; renderProg(); break; }
-      var f = files[i], it = {name: f.name, file: f, seq: ++seqN, path: f._path || f.webkitRelativePath || f.name};
-      try { it.blob = await toPng(f); it.url = URL.createObjectURL(it.blob); it.ok = true; }
+    // convert a few files at once, add them in their original order, and redraw the totals now and then
+    var LANES = Math.max(2, Math.min(6, navigator.hardwareConcurrency || 4)), lastPaint = Date.now();
+    async function convert(f){
+      var it = {name: f.name, file: f, path: f._path || f.webkitRelativePath || f.name};
+      try { it.blob = await toPng(f); it.w = it.blob.w; it.h = it.blob.h; it.url = URL.createObjectURL(it.blob); it.ok = true; }
       catch (e){ it.ok = false; it.error = (e && e.message) || 'Failed'; }
-      items.push(it); addCard(it);
-      q.done++; q.doneBytes += f.size;
-      updateCount(); renderProg();
-      await new Promise(function(r){ setTimeout(r, 0); });
+      return it;
     }
-    updateCount();
+    for (var i = 0; i < files.length; i += LANES){
+      if (cancelRun){ q.total = q.done; q.bytes = q.doneBytes; break; }
+      var done = await Promise.all(files.slice(i, i + LANES).map(convert));
+      done.forEach(function(it){
+        it.seq = ++seqN; items.push(it); addCard(it);
+        q.done++; q.doneBytes += it.file.size;
+      });
+      var now = Date.now();
+      if (now - lastPaint > 100){
+        updateCount(true); renderProg(); await pause(); lastPaint = Date.now();
+      }
+    }
+    updateCount(); renderProg();
     say('');
+  }
+  // lets the screen repaint; unlike setTimeout it is not slowed to 4 ms (or 1 s in a background tab)
+  function pause(){
+    return new Promise(function(r){ var ch = new MessageChannel(); ch.port1.onmessage = function(){ ch.port1.close(); r(); }; ch.port2.postMessage(0); });
   }
 
   clearBtn.addEventListener('click', function(){
     if (!items.length) return;
     if (items.length > 1 && !confirm('Remove all ' + items.length + ' items from the list?')) return;
-    items.slice().forEach(removeItem);
+    items.forEach(function(it){ if (it.url) URL.revokeObjectURL(it.url); });
+    items.length = 0; grid.textContent = ''; updateCount();
     say('');
   });
 
@@ -1091,7 +1105,11 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
       if (m === 'dim') return (b.w * b.h || 0) - (a.w * a.h || 0);
       return a.seq - b.seq;
     });
-    items.forEach(function(it){ grid.appendChild(it.el); it.el.style.display = !t || it.name.toLowerCase().indexOf(t) >= 0 ? '' : 'none'; });
+    items.forEach(function(it, i){
+      if (grid.children[i] !== it.el) grid.insertBefore(it.el, grid.children[i] || null);
+      var d = !t || it.name.toLowerCase().indexOf(t) >= 0 ? '' : 'none';
+      if (it.el.style.display !== d) it.el.style.display = d;
+    });
   }
   flt.addEventListener('input', applyView); srt.addEventListener('change', applyView);
 
