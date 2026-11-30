@@ -100,7 +100,7 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
 #msg:empty{display:none}
 .about summary{cursor:pointer;font-size:.84rem;color:var(--muted)}
 .note{margin:10px 0 0;font-size:.82rem;color:var(--muted);max-width:70ch}
-@media (max-width:560px){main{padding:20px 14px 44px}#grid{grid-template-columns:repeat(2,1fr);gap:10px}.toolbar .acts{width:100%}.toolbar .acts button.primary{flex:1}}
+@media (max-width:560px){main{padding:20px 14px 44px}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.toolbar .acts{width:100%}.toolbar .acts button.primary{flex:1}}
 #lb{position:fixed;inset:0;z-index:100;background:#0b0d11;color:#eef0f3;display:flex;flex-direction:column}
 #lb[hidden]{display:none}
 #lb button{background:rgba(255,255,255,.1);color:#eef0f3;border:1px solid rgba(255,255,255,.18)}
@@ -146,7 +146,18 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
 #lb select{display:none}
 #lbHdr{display:block}
 #lb .dd-btn{font-size:.88rem;padding:8px 12px;border-radius:8px}
-.item{content-visibility:auto;contain-intrinsic-size:auto 240px}
+.item{content-visibility:auto;contain-intrinsic-block-size:auto 240px;min-width:0}
+.item .pick{position:absolute;top:14px;left:14px;z-index:1;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer}
+.item .pick input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
+.item.picked{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#dock{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 14px;pointer-events:none}
+#dock>*{pointer-events:auto}
+#topBtn{align-self:flex-end;width:46px;height:46px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow)}
+#topBtn .ic{transform:rotate(90deg)}
+#selBar{display:flex;align-items:center;gap:8px;width:100%;max-width:460px;padding:8px 8px 8px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#selCount{flex:1;font-size:.9rem;font-weight:600}
+#topBtn[hidden],#selBar[hidden]{display:none}
+main{padding-bottom:140px}
 </style>
 </head>
 <body>
@@ -180,6 +191,7 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
   <div class="info" id="count">No files yet</div>
   <div class="acts">
     <button class="ghost" id="atlasBtn" disabled title="Pack the visible images into one sheet plus a JSON of positions"><svg class="ic" aria-hidden="true"><use href="#i-layout-grid"/></svg>Make atlas</button>
+    <button class="ghost" id="allBtn" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Select all</span></button>
     <button class="ghost" id="clearBtn" disabled><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear all</button>
     <button class="primary" id="zipBtn" disabled><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Save all as ZIP</button>
   </div>
@@ -202,6 +214,10 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
 <div id="msg"></div>
 </main>
 
+<div id="dock">
+  <button class="ghost" id="topBtn" type="button" aria-label="Go to top" title="Go to top" hidden><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+  <div id="selBar" hidden><span id="selCount"></span><button class="ghost" id="selNone" type="button">Cancel</button><button class="primary" id="selSave" type="button"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Save selected</button></div>
+</div>
 
 <div id="lb" hidden role="dialog" aria-modal="true" aria-label="Image preview">
   <div class="lbtop">
@@ -797,6 +813,7 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
     if (running !== true) applyView(); // sorting and adding cards waits until the run ends
     countEl.textContent = items.length ? good + ' converted' + (good < items.length ? ', ' + (items.length - good) + ' failed' : '') + ' \u00b7 ' + fmtSize(outBytes) + ' PNG' : 'No files yet';
     zipBtn.disabled = good === 0;
+    updateSel();
     clearBtn.disabled = items.length === 0;
     if (atlasBtn) atlasBtn.disabled = good === 0;
   }
@@ -825,6 +842,10 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
       th.onclick = function(){ openLb(it, th); };
       var meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = it.w + ' \u00d7 ' + it.h + ' \u00b7 ' + fmtSize(it.blob.size);
       d.appendChild(th); d.appendChild(nm); d.appendChild(meta);
+      var pk = document.createElement('label'); pk.className = 'pick';
+      var cx = document.createElement('input'); cx.type = 'checkbox'; cx.setAttribute('aria-label', 'Select ' + it.name);
+      cx.onchange = function(){ setPicked(it, cx.checked); updateSel(); };
+      pk.appendChild(cx); d.appendChild(pk); it.box = cx;
       var b = document.createElement('button'); b.innerHTML = ic('download') + 'Save';
       b.onclick = async function(){ try { var o = await exportItem(it); saveFile(o.name, o.blob); } catch (e){ say('Could not save: ' + (e && e.message || e)); } };
       d.appendChild(b);
@@ -990,8 +1011,8 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
     say(''); handle(out);
   });
 
-  zipBtn.addEventListener('click', async function(){
-    var good = items.filter(function(x){ return x.ok; });
+  zipBtn.addEventListener('click', function(){ saveZip(okItems(), 'converted_images.zip'); });
+  async function saveZip(good, zipName){
     if (!good.length) return;
     if (typeof JSZip === 'undefined'){ say('ZIP library did not load. Save the images one by one instead.'); return; }
     say('Building ZIP…');
@@ -1002,8 +1023,40 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
       used[k] = 1; zip.file(k + '.' + o.name.split('.').pop(), o.blob);
     }
     var blob = await zip.generateAsync({type: 'blob'});
-    await saveFile('converted_images.zip', blob);
+    await saveFile(zipName, blob);
+  }
+
+  // ---------- select and save, go to top ----------
+  var allBtn = document.getElementById('allBtn'), selBar = document.getElementById('selBar'), selSave = document.getElementById('selSave');
+  function setPicked(it, on){ it.picked = on; it.box.checked = on; it.el.classList.toggle('picked', on); }
+  function shown(){ return okItems().filter(function(x){ return x.el.style.display !== 'none'; }); }
+  function updateSel(){
+    var n = items.filter(function(x){ return x.picked; }).length, v = shown();
+    selBar.hidden = !n;
+    document.getElementById('selCount').textContent = n + ' selected';
+    allBtn.disabled = !v.length;
+    allBtn.querySelector('span').textContent = v.length && v.every(function(x){ return x.picked; }) ? 'Select none' : 'Select all';
+  }
+  allBtn.addEventListener('click', function(){
+    var v = shown(), on = !v.every(function(x){ return x.picked; });
+    v.forEach(function(x){ setPicked(x, on); }); updateSel();
   });
+  document.getElementById('selNone').addEventListener('click', function(){
+    items.forEach(function(x){ if (x.picked) setPicked(x, false); }); updateSel();
+  });
+  selSave.addEventListener('click', async function(){
+    var list = items.filter(function(x){ return x.picked; });
+    if (!list.length) return;
+    selSave.disabled = true;
+    try {
+      if (list.length === 1){ var o = await exportItem(list[0]); await saveFile(o.name, o.blob); }
+      else await saveZip(list, 'selected_images.zip');
+    } catch (e){ say('Could not save: ' + (e && e.message || e)); }
+    selSave.disabled = false;
+  });
+  var topBtn = document.getElementById('topBtn');
+  window.addEventListener('scroll', function(){ topBtn.hidden = window.scrollY < 600; }, {passive: true});
+  topBtn.addEventListener('click', function(){ window.scrollTo({top: 0, behavior: 'smooth'}); });
 
   // ---------- extras: export options, preview tools, filter and sort ----------
   var lbHdr = document.getElementById('lbHdr'), lbChanSel = document.getElementById('lbChan'), lbLevel = document.getElementById('lbLevel');
@@ -1110,6 +1163,7 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
       var d = !t || it.name.toLowerCase().indexOf(t) >= 0 ? '' : 'none';
       if (it.el.style.display !== d) it.el.style.display = d;
     });
+    if (allBtn) updateSel();
   }
   flt.addEventListener('input', applyView); srt.addEventListener('change', applyView);
 
