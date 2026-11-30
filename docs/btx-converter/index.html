@@ -192,14 +192,14 @@ main:has(#grid:empty) #histBox{display:block}
   <button class="fmt ghost" id="fmtBtn" type="button" aria-label="Supported formats" aria-expanded="false" title="Supported formats"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg></button>
   <div id="fmtPop" role="dialog" aria-label="Supported formats" hidden>
     <h2>Supported formats</h2>
-    <ul><li>R8 grayscale textures (LZ4)</li><li>ASTC textures, any block size such as 4x4 or 6x6</li><li>RGBA8 textures (an LZ4-packed WebP)</li><li>WebP, PNG and JPEG images found inside the file</li><li>Mipmapped files: the largest size stored in the file</li></ul>
+    <ul><li>R8 grayscale textures (LZ4)</li><li>ASTC textures, any block size such as 4x4 or 6x6</li><li>RGBA8 textures (an LZ4-packed WebP)</li><li>WebP, PNG and JPEG images found inside the file</li><li>Mipmapped files: the largest size stored in the file</li><li>ZIP archives containing .btx files</li></ul>
   </div>
 </header>
 
 <section class="dropcard">
   <label id="drop" for="f">
     <svg class="ic" aria-hidden="true"><use href="#i-cloud-upload"/></svg>
-    <b>Drop .btx files or folders here</b><span>or tap to browse. You can select many files at once.</span>
+    <b>Drop .btx files, a ZIP or folders here</b><span>or tap to browse. You can select many files at once.</span>
   </label>
   <div class="dropacts"><button class="ghost" id="folderBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-folder-open"/></svg>Choose a folder</button></div>
 </section>
@@ -1039,6 +1039,78 @@ main:has(#grid:empty) #histBox{display:block}
 
   renderHist();
 
+  // ---------- ZIP input: pick one archive instead of thousands of files ----------
+  // Reads the ZIP piece by piece, so the whole archive is never loaded into memory at once.
+  async function zipEntries(zip){
+    async function view(from, to){ return new DataView(await zip.slice(from, to).arrayBuffer()); }
+    function u64(v, p){ return v.getUint32(p, true) + v.getUint32(p + 4, true) * 4294967296; }
+    var tailAt = Math.max(0, zip.size - 65557), tail = await view(tailAt, zip.size), e = tail.byteLength - 22;
+    while (e >= 0 && tail.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('not a ZIP file, or it is damaged');
+    var count = tail.getUint16(e + 10, true), size = tail.getUint32(e + 12, true), at = tail.getUint32(e + 16, true);
+    if (count === 0xffff || size === 0xffffffff || at === 0xffffffff){ // ZIP64
+      var loc = await view(tailAt + e - 20, tailAt + e);
+      if (loc.getUint32(0, true) !== 0x07064b50) throw new Error('damaged ZIP64 file');
+      var z = u64(loc, 8), rec = await view(z, z + 56);
+      count = u64(rec, 32); size = u64(rec, 40); at = u64(rec, 48);
+    }
+    var cd = await view(at, at + size), out = [], p = 0, text = new TextDecoder();
+    for (var i = 0; i < count; i++){
+      if (p + 46 > cd.byteLength || cd.getUint32(p, true) !== 0x02014b50) throw new Error('damaged ZIP file list');
+      var n = cd.getUint16(p + 28, true), x = cd.getUint16(p + 30, true), c = cd.getUint16(p + 32, true);
+      var ent = {flags: cd.getUint16(p + 8, true), method: cd.getUint16(p + 10, true), packed: cd.getUint32(p + 20, true),
+        raw: cd.getUint32(p + 24, true), at: cd.getUint32(p + 42, true), path: text.decode(new Uint8Array(cd.buffer, p + 46, n))};
+      for (var q = p + 46 + n, end = q + x; q + 4 <= end; q += 4 + cd.getUint16(q + 2, true)){
+        if (cd.getUint16(q, true) !== 1) continue; // ZIP64 sizes: present only for the fields that overflowed
+        var r = q + 4;
+        if (ent.raw === 0xffffffff){ ent.raw = u64(cd, r); r += 8; }
+        if (ent.packed === 0xffffffff){ ent.packed = u64(cd, r); r += 8; }
+        if (ent.at === 0xffffffff) ent.at = u64(cd, r);
+      }
+      out.push(ent); p += 46 + n + x + c;
+    }
+    return out;
+  }
+  async function zipFile(zip, ent){
+    if (ent.flags & 1) throw new Error('password protected');
+    var h = new DataView(await zip.slice(ent.at, ent.at + 30).arrayBuffer());
+    if (h.getUint32(0, true) !== 0x04034b50) throw new Error('damaged entry');
+    var from = ent.at + 30 + h.getUint16(26, true) + h.getUint16(28, true), data = zip.slice(from, from + ent.packed);
+    if (ent.method === 8) data = await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+    else if (ent.method !== 0) throw new Error('unsupported compression');
+    if (data.size !== ent.raw) throw new Error('damaged entry');
+    var f = new File([data], ent.path.split('/').pop());
+    f._path = ent.path;
+    return f;
+  }
+  function note(t){ // shown in the progress box when no run is using it
+    if (q.done < q.total) return;
+    progEl.hidden = false; progEl.classList.remove('done'); progEl.classList.add('wait'); progTxt.textContent = t;
+  }
+  async function intake(files){
+    files = Array.prototype.slice.call(files);
+    var isZip = function(f){ return /\.zip$/i.test(f.name); };
+    if (!files.some(isZip)) return handle(files);
+    var out = files.filter(function(f){ return !isZip(f); }), problems = [], zips = files.filter(isZip);
+    for (var z = 0; z < zips.length; z++){
+      try {
+        note('Opening ' + zips[z].name + '…');
+        var list = (await zipEntries(zips[z])).filter(function(e){ return /\.btx$/i.test(e.path) && !/(^|\/)(__MACOSX\/|\._)/.test(e.path); });
+        if (!list.length){ problems.push(zips[z].name + ': no .btx files inside'); continue; }
+        var bad = 0, why = '';
+        for (var i = 0; i < list.length; i++){
+          if (i % 25 === 0) note('Unpacking ' + zips[z].name + ': ' + i + ' of ' + list.length);
+          try { out.push(await zipFile(zips[z], list[i])); } catch (e){ bad++; why = e.message; }
+        }
+        if (bad) problems.push(zips[z].name + ': ' + bad + ' file(s) skipped (' + why + ')');
+      } catch (e){ problems.push(zips[z].name + ': ' + (e && e.message || 'could not be read')); }
+    }
+    var run = handle(out);
+    if (problems.length){ await run; if (out.length) alert(problems.join('\n')); else note(problems.join('. ')); }
+    else if (!out.length) renderProg();
+    return run;
+  }
+
   function wipeList(){
     items.forEach(function(it){ if (it.url) URL.revokeObjectURL(it.url); });
     items.length = 0; grid.textContent = ''; updateCount();
@@ -1134,7 +1206,7 @@ main:has(#grid:empty) #histBox{display:block}
     if (Math.abs(dx) > 60 && Math.abs(dy) < 50) lbStep(dx < 0 ? 1 : -1);
   }, {passive: true});
 
-  input.addEventListener('change', function(){ handle(input.files); input.value = ''; });
+  input.addEventListener('change', function(){ intake(input.files); input.value = ''; });
   var fd = document.getElementById('fd');
   document.getElementById('folderBtn').addEventListener('click', function(){ fd.click(); });
   // large selections take a while to reach the page, so show that something is happening
@@ -1149,8 +1221,8 @@ main:has(#grid:empty) #histBox{display:block}
     el.addEventListener('change', function(){ renderProg(); });
   });
   fd.addEventListener('change', function(){
-    var all = Array.prototype.slice.call(fd.files).filter(function(f){ return /\.btx$/i.test(f.name); });
-    handle(all); fd.value = '';
+    var all = Array.prototype.slice.call(fd.files).filter(function(f){ return /\.(btx|zip)$/i.test(f.name); });
+    intake(all); fd.value = '';
   });
   ['dragenter','dragover'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add('over'); }); });
   ['dragleave','drop'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove('over'); }); });
@@ -1158,11 +1230,11 @@ main:has(#grid:empty) #histBox{display:block}
     var dt = e.dataTransfer; if (!dt) return;
     var ents = [], i;
     if (dt.items) for (i = 0; i < dt.items.length; i++){ var en = dt.items[i].webkitGetAsEntry && dt.items[i].webkitGetAsEntry(); if (en) ents.push(en); }
-    if (!ents.some(function(x){ return x.isDirectory; })) { handle(dt.files); return; }
+    if (!ents.some(function(x){ return x.isDirectory; })) { intake(dt.files); return; }
     say('Reading folders\u2026');
     var out = [];
     for (i = 0; i < ents.length; i++) await walkEntry(ents[i], out, '');
-    say(''); handle(out);
+    say(''); intake(out);
   });
 
   zipBtn.addEventListener('click', function(){ saveZip(okItems(), 'converted_images.zip'); });
