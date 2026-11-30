@@ -168,6 +168,7 @@ main{padding-bottom:140px}
 #lb #lbInfo{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;height:2.9em;line-height:1.45}
 #lb #lbHdr{height:1.45em;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #prog{position:sticky;top:calc(8px + env(safe-area-inset-top));z-index:40}
+#prog.wait #cancelBtn,#prog.wait #progBar{display:none}
 #histBox{margin-top:12px;margin-bottom:12px}
 main:has(#grid:empty) #histBox{display:block}
 #histList{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}
@@ -928,16 +929,16 @@ main:has(#grid:empty) #histBox{display:block}
   function fmtSize(n){ return n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1) + ' KB' : (n/1048576).toFixed(1) + ' MB'; }
   function okItems(){ return items.filter(function(x){ return x.ok; }); }
   // live batch progress: files and bytes
-  var q = {total: 0, done: 0, bytes: 0, doneBytes: 0, failed: 0};
+  var q = {total: 0, done: 0, doneBytes: 0, failed: 0};
   var progEl = document.getElementById('prog'), progTxt = document.getElementById('progTxt'), progBar = progEl.querySelector('i');
   function renderProg(){
     progEl.hidden = !q.total;
     var fin = q.done >= q.total;
-    progEl.classList.toggle('done', fin);
+    progEl.classList.remove('wait'); progEl.classList.toggle('done', fin);
     progTxt.textContent = (fin ? 'Done: ' : 'Converting: ') + q.done + ' of ' + q.total + ' file' + (q.total === 1 ? '' : 's') +
-      ' \u00b7 ' + fmtSize(q.doneBytes) + ' of ' + fmtSize(q.bytes) +
+      ' \u00b7 ' + fmtSize(q.doneBytes) +
       (q.start ? ' \u00b7 ' + (fin ? 'took ' : '') + fmtTime((q.end || Date.now()) - q.start) : '');
-    progBar.style.width = (q.bytes ? Math.min(100, q.doneBytes / q.bytes * 100) : 100) + '%';
+    progBar.style.width = (q.total ? q.done / q.total * 100 : 100) + '%';
   }
   function updateCount(running){
     var good = okItems().length;
@@ -999,11 +1000,11 @@ main:has(#grid:empty) #histBox{display:block}
   async function handle(files, again){
     files = Array.prototype.slice.call(files);
     if (!files.length) return;
-    if (q.done >= q.total) q = {total: 0, done: 0, bytes: 0, doneBytes: 0, failed: 0, start: Date.now()};
+    if (q.done >= q.total) q = {total: 0, done: 0, doneBytes: 0, failed: 0, start: Date.now()};
     if (again){ q.filesId = again.filesId; q.expected = again.expected; }
     else q.filesId = null; // new files added, so this is no longer a plain repeat
     cancelRun = false;
-    files.forEach(function(f){ q.total++; q.bytes += f.size; });
+    q.total += files.length;
     renderProg();
     await new Promise(function(r){ setTimeout(r, 0); });
     // convert a few files at once, add them in their original order, and redraw the totals now and then
@@ -1015,7 +1016,7 @@ main:has(#grid:empty) #histBox{display:block}
       return it;
     }
     for (var i = 0; i < files.length; i += LANES){
-      if (cancelRun){ q.total = q.done; q.bytes = q.doneBytes; q.cancelled = true; break; }
+      if (cancelRun){ q.total = q.done; q.cancelled = true; break; }
       var done = await Promise.all(files.slice(i, i + LANES).map(convert));
       done.forEach(function(it){
         it.seq = ++seqN; items.push(it); addCard(it);
@@ -1136,6 +1137,17 @@ main:has(#grid:empty) #histBox{display:block}
   input.addEventListener('change', function(){ handle(input.files); input.value = ''; });
   var fd = document.getElementById('fd');
   document.getElementById('folderBtn').addEventListener('click', function(){ fd.click(); });
+  // large selections take a while to reach the page, so show that something is happening
+  function waiting(){
+    if (q.done < q.total) return;
+    progEl.hidden = false; progEl.classList.remove('done'); progEl.classList.add('wait');
+    progTxt.textContent = 'Waiting for your files\u2026 large selections can take a while';
+  }
+  [input, fd].forEach(function(el){
+    el.addEventListener('click', waiting);
+    el.addEventListener('cancel', function(){ renderProg(); });
+    el.addEventListener('change', function(){ renderProg(); });
+  });
   fd.addEventListener('change', function(){
     var all = Array.prototype.slice.call(fd.files).filter(function(f){ return /\.btx$/i.test(f.name); });
     handle(all); fd.value = '';
