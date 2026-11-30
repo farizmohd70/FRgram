@@ -158,6 +158,11 @@ background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 0 0/14p
 #selCount{flex:1;font-size:.9rem;font-weight:600}
 #topBtn[hidden],#selBar[hidden]{display:none}
 main{padding-bottom:140px}
+#histBox{margin-top:12px;margin-bottom:12px}
+main:has(#grid:empty) #histBox{display:block}
+#histList{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}
+#histList li{padding:9px 0;border-bottom:1px solid var(--line);font-size:.86rem}
+#histList li span{display:block;color:var(--muted);font-size:.78rem}
 </style>
 </head>
 <body>
@@ -208,6 +213,14 @@ main{padding-bottom:140px}
     <select id="optQ" aria-label="Quality (WebP, JPEG)"><option value="92">Quality 92</option><option value="80">Quality 80</option><option value="60">Quality 60</option></select>
     <select id="optBg" aria-label="Background"><option value="none">Keep transparency</option><option value="#000000">Flatten on black</option><option value="#ffffff">Flatten on white</option></select>
     <label><input type="checkbox" id="optDirs"> Keep folders in ZIP</label>
+  </div>
+</details>
+<details class="settings" id="histBox">
+  <summary><span class="sl"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg>History</span></summary>
+  <div class="panel" style="display:block">
+    <ul id="histList"></ul>
+    <p style="margin:10px 0;font-size:.78rem;color:var(--muted)">Saved only in this browser, last 50 runs. Images are not kept.</p>
+    <button class="ghost" id="histClear" type="button"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear history</button>
   </div>
 </details>
 <div id="grid"></div>
@@ -794,17 +807,47 @@ main{padding-bottom:140px}
     catch (e){ say(e && e.code === 'declined' ? 'Save cancelled.' : 'Could not save: ' + (e && e.message || 'unknown error')); }
   }
 
+  function fmtTime(ms){
+    if (ms < 60000) return (ms / 1000).toFixed(1) + ' s';
+    var t = Math.round(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60);
+    return (h ? h + ' h ' : '') + m + ' min ' + (t % 60) + ' s';
+  }
+  // ---------- history: one line per run, kept in this browser ----------
+  var HKEY = 'btx-history', histMem = [];
+  try { var saved = JSON.parse(localStorage.getItem(HKEY)); if (Array.isArray(saved)) histMem = saved; } catch (e){}
+  function saveHist(){ try { localStorage.setItem(HKEY, JSON.stringify(histMem)); } catch (e){} renderHist(); }
+  function logRun(r){
+    if (!r.done) return;
+    histMem.unshift({at: r.end, files: r.done, failed: r.failed, bytes: r.doneBytes, ms: r.end - r.start, cancelled: !!r.cancelled});
+    histMem = histMem.slice(0, 50); saveHist();
+  }
+  function renderHist(){
+    var ul = document.getElementById('histList'); ul.textContent = '';
+    histMem.forEach(function(h){
+      var li = document.createElement('li'), sub = document.createElement('span');
+      li.textContent = h.files + ' file' + (h.files === 1 ? '' : 's') + ' in ' + fmtTime(h.ms) +
+        (h.failed ? ' \u00b7 ' + h.failed + ' failed' : '') + (h.cancelled ? ' \u00b7 cancelled' : '');
+      sub.textContent = new Date(h.at).toLocaleString() + ' \u00b7 ' + fmtSize(h.bytes) + ' input';
+      li.appendChild(sub); ul.appendChild(li);
+    });
+    if (!histMem.length) ul.innerHTML = '<li>No conversions yet.</li>';
+    document.getElementById('histClear').disabled = !histMem.length;
+  }
+  document.getElementById('histClear').addEventListener('click', function(){
+    if (confirm('Clear the conversion history?')){ histMem = []; saveHist(); }
+  });
   function fmtSize(n){ return n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1) + ' KB' : (n/1048576).toFixed(1) + ' MB'; }
   function okItems(){ return items.filter(function(x){ return x.ok; }); }
   // live batch progress: files and bytes
-  var q = {total: 0, done: 0, bytes: 0, doneBytes: 0};
+  var q = {total: 0, done: 0, bytes: 0, doneBytes: 0, failed: 0};
   var progEl = document.getElementById('prog'), progTxt = document.getElementById('progTxt'), progBar = progEl.querySelector('i');
   function renderProg(){
     progEl.hidden = !q.total;
     var fin = q.done >= q.total;
     progEl.classList.toggle('done', fin);
     progTxt.textContent = (fin ? 'Done: ' : 'Converting: ') + q.done + ' of ' + q.total + ' file' + (q.total === 1 ? '' : 's') +
-      ' \u00b7 ' + fmtSize(q.doneBytes) + ' of ' + fmtSize(q.bytes);
+      ' \u00b7 ' + fmtSize(q.doneBytes) + ' of ' + fmtSize(q.bytes) +
+      (q.start ? ' \u00b7 ' + (fin ? 'took ' : '') + fmtTime((q.end || Date.now()) - q.start) : '');
     progBar.style.width = (q.bytes ? Math.min(100, q.doneBytes / q.bytes * 100) : 100) + '%';
   }
   function updateCount(running){
@@ -867,7 +910,7 @@ main{padding-bottom:140px}
   async function handle(files){
     files = Array.prototype.slice.call(files);
     if (!files.length) return;
-    if (q.done >= q.total) q = {total: 0, done: 0, bytes: 0, doneBytes: 0};
+    if (q.done >= q.total) q = {total: 0, done: 0, bytes: 0, doneBytes: 0, failed: 0, start: Date.now()};
     cancelRun = false;
     files.forEach(function(f){ q.total++; q.bytes += f.size; });
     renderProg();
@@ -881,24 +924,28 @@ main{padding-bottom:140px}
       return it;
     }
     for (var i = 0; i < files.length; i += LANES){
-      if (cancelRun){ q.total = q.done; q.bytes = q.doneBytes; break; }
+      if (cancelRun){ q.total = q.done; q.bytes = q.doneBytes; q.cancelled = true; break; }
       var done = await Promise.all(files.slice(i, i + LANES).map(convert));
       done.forEach(function(it){
         it.seq = ++seqN; items.push(it); addCard(it);
-        q.done++; q.doneBytes += it.file.size;
+        q.done++; q.doneBytes += it.file.size; if (!it.ok) q.failed++;
       });
       var now = Date.now();
       if (now - lastPaint > 100){
         updateCount(true); renderProg(); await pause(); lastPaint = Date.now();
       }
     }
-    updateCount(); renderProg();
+    updateCount();
+    if (q.done >= q.total && !q.end){ q.end = Date.now(); logRun(q); }
+    renderProg();
     say('');
   }
   // lets the screen repaint; unlike setTimeout it is not slowed to 4 ms (or 1 s in a background tab)
   function pause(){
     return new Promise(function(r){ var ch = new MessageChannel(); ch.port1.onmessage = function(){ ch.port1.close(); r(); }; ch.port2.postMessage(0); });
   }
+
+  renderHist();
 
   clearBtn.addEventListener('click', function(){
     if (!items.length) return;
