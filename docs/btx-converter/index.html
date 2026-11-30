@@ -223,7 +223,7 @@ main:has(#grid:empty) #histBox{display:block}
   <summary><span class="sl"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg>History</span></summary>
   <div class="panel" style="display:block">
     <ul id="histList"></ul>
-    <p style="margin:10px 0;font-size:.78rem;color:var(--muted)">Tap a run to convert its files again. Saved only in this browser: last 50 runs, and original files up to 500 MB in total (oldest dropped first). Converted images are not kept.</p>
+    <p style="margin:10px 0;font-size:.78rem;color:var(--muted)">Tap a run to convert its files again. Saved only in this browser: last 50 runs, and original files up to 1024 MB in total (oldest dropped first). Converted images are not kept.</p>
     <button class="ghost" id="histClear" type="button"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear history</button>
   </div>
 </details>
@@ -821,7 +821,7 @@ main:has(#grid:empty) #histBox{display:block}
   try { var saved = JSON.parse(localStorage.getItem(HKEY)); if (Array.isArray(saved)) histMem = saved; } catch (e){}
   function saveHist(){ try { localStorage.setItem(HKEY, JSON.stringify(histMem)); } catch (e){} renderHist(); }
   // the original files are kept in IndexedDB so a run can be converted again
-  var KEEP_MAX = 500 * 1048576, dbP = null, storing = Promise.resolve();
+  var KEEP_MAX = 1024 * 1048576, dbP = null, storing = Promise.resolve();
   function fileStore(mode, work){
     if (!dbP) dbP = new Promise(function(res, rej){
       var r = indexedDB.open('btx-converter', 1);
