@@ -164,6 +164,9 @@ main:has(#grid:empty) #histBox{display:block}
 #histList{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}
 #histList li{padding:9px 0;border-bottom:1px solid var(--line);font-size:.86rem}
 #histList li span{display:block;color:var(--muted);font-size:.78rem}
+#histList li button{width:100%;display:block;text-align:left;border:0;background:transparent;padding:0;border-radius:6px}
+#histList li button b{display:block;font-weight:500}
+#histList li button em{display:block;font-style:normal;color:var(--accent);font-size:.78rem}
 </style>
 </head>
 <body>
@@ -220,7 +223,7 @@ main:has(#grid:empty) #histBox{display:block}
   <summary><span class="sl"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg>History</span></summary>
   <div class="panel" style="display:block">
     <ul id="histList"></ul>
-    <p style="margin:10px 0;font-size:.78rem;color:var(--muted)">Saved only in this browser, last 50 runs. Images are not kept.</p>
+    <p style="margin:10px 0;font-size:.78rem;color:var(--muted)">Tap a run to convert its files again. Saved only in this browser: last 50 runs, and original files up to 500 MB in total (oldest dropped first). Converted images are not kept.</p>
     <button class="ghost" id="histClear" type="button"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear history</button>
   </div>
 </details>
@@ -817,25 +820,87 @@ main:has(#grid:empty) #histBox{display:block}
   var HKEY = 'btx-history', histMem = [];
   try { var saved = JSON.parse(localStorage.getItem(HKEY)); if (Array.isArray(saved)) histMem = saved; } catch (e){}
   function saveHist(){ try { localStorage.setItem(HKEY, JSON.stringify(histMem)); } catch (e){} renderHist(); }
+  // the original files are kept in IndexedDB so a run can be converted again
+  var KEEP_MAX = 500 * 1048576, dbP = null, storing = Promise.resolve();
+  function fileStore(mode, work){
+    if (!dbP) dbP = new Promise(function(res, rej){
+      var r = indexedDB.open('btx-converter', 1);
+      r.onupgradeneeded = function(){ r.result.createObjectStore('runs'); };
+      r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); };
+    });
+    return dbP.then(function(db){ return new Promise(function(res, rej){
+      var tx = db.transaction('runs', mode), req = work(tx.objectStore('runs'));
+      tx.oncomplete = function(){ res(req && req.result); };
+      tx.onerror = tx.onabort = function(){ rej(tx.error); };
+    }); });
+  }
+  // delete stored files that no history entry points to any more
+  function pruneFiles(){
+    return fileStore('readonly', function(s){ return s.getAllKeys(); }).then(function(keys){
+      var used = histMem.map(function(h){ return h.filesId; });
+      var old = keys.filter(function(k){ return used.indexOf(k) < 0; });
+      if (old.length) return fileStore('readwrite', function(s){ old.forEach(function(k){ s.delete(k); }); });
+    });
+  }
+  async function keepFiles(entry, list){
+    if (entry.bytes > KEEP_MAX) return;
+    // make room: drop the oldest saved files first
+    var seen = {}, total = entry.bytes;
+    histMem.forEach(function(h){
+      if (h === entry || !h.filesId) return;
+      if (seen[h.filesId] === undefined){ seen[h.filesId] = total + h.bytes <= KEEP_MAX; if (seen[h.filesId]) total += h.bytes; }
+      if (!seen[h.filesId]) h.filesId = null;
+    });
+    await pruneFiles();
+    await fileStore('readwrite', function(s){ s.put(list, entry.at); });
+    if (histMem.indexOf(entry) >= 0) entry.filesId = entry.at;
+  }
   function logRun(r){
     if (!r.done) return;
-    histMem.unshift({at: r.end, files: r.done, failed: r.failed, bytes: r.doneBytes, ms: r.end - r.start, cancelled: !!r.cancelled});
-    histMem = histMem.slice(0, 50); saveHist();
+    var entry = {at: r.end, files: r.done, failed: r.failed, bytes: r.doneBytes, ms: r.end - r.start, cancelled: !!r.cancelled};
+    // a repeat of a saved run points at the same stored files
+    if (r.filesId && !r.cancelled && r.done === r.expected) entry.filesId = r.filesId;
+    else entry.saving = entry.bytes <= KEEP_MAX;
+    histMem.unshift(entry); histMem = histMem.slice(0, 50); saveHist();
+    var list = r.list; r.list = null;
+    if (entry.filesId) return;
+    storing = storing.then(function(){ return keepFiles(entry, list); }).catch(function(){})
+      .then(function(){ entry.saving = false; saveHist(); return pruneFiles(); }).catch(function(){});
+  }
+  async function runAgain(h){
+    if (q.done < q.total){ say('Wait for the current conversion to finish.'); return; }
+    if (!confirm('Convert these ' + h.files + ' file' + (h.files === 1 ? '' : 's') + ' again?' + (items.length ? ' The current list will be cleared.' : ''))) return;
+    var list;
+    try { list = await fileStore('readonly', function(s){ return s.get(h.filesId); }); } catch (e){}
+    if (!list || !list.length){ h.filesId = null; saveHist(); say('The saved files are no longer available.'); return; }
+    if (q.done < q.total) return;
+    wipeList();
+    var files = list.map(function(x){ x.file._path = x.path; return x.file; });
+    document.getElementById('histBox').open = false;
+    window.scrollTo(0, 0);
+    handle(files, {filesId: h.filesId, expected: files.length});
   }
   function renderHist(){
     var ul = document.getElementById('histList'); ul.textContent = '';
     histMem.forEach(function(h){
-      var li = document.createElement('li'), sub = document.createElement('span');
-      li.textContent = h.files + ' file' + (h.files === 1 ? '' : 's') + ' in ' + fmtTime(h.ms) +
+      var li = document.createElement('li'), title = document.createElement('b'), sub = document.createElement('span'), note = document.createElement('em');
+      title.textContent = h.files + ' file' + (h.files === 1 ? '' : 's') + ' in ' + fmtTime(h.ms) +
         (h.failed ? ' \u00b7 ' + h.failed + ' failed' : '') + (h.cancelled ? ' \u00b7 cancelled' : '');
       sub.textContent = new Date(h.at).toLocaleString() + ' \u00b7 ' + fmtSize(h.bytes) + ' input';
-      li.appendChild(sub); ul.appendChild(li);
+      var box = li;
+      if (h.filesId){
+        box = document.createElement('button'); box.type = 'button'; box.onclick = function(){ runAgain(h); };
+        note.textContent = 'Tap to convert again'; li.appendChild(box);
+      } else note.textContent = h.saving ? 'Saving files\u2026' : 'Files not saved';
+      box.appendChild(title); box.appendChild(sub); box.appendChild(note); ul.appendChild(li);
     });
     if (!histMem.length) ul.innerHTML = '<li>No conversions yet.</li>';
     document.getElementById('histClear').disabled = !histMem.length;
   }
+  // "saving" left over from a closed app means the files never arrived
+  histMem.forEach(function(h){ h.saving = false; });
   document.getElementById('histClear').addEventListener('click', function(){
-    if (confirm('Clear the conversion history?')){ histMem = []; saveHist(); }
+    if (confirm('Clear the conversion history and its saved files?')){ histMem = []; saveHist(); storing = storing.then(pruneFiles).catch(function(){}); }
   });
   function fmtSize(n){ return n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1) + ' KB' : (n/1048576).toFixed(1) + ' MB'; }
   function okItems(){ return items.filter(function(x){ return x.ok; }); }
@@ -908,10 +973,12 @@ main:has(#grid:empty) #histBox{display:block}
     if (grid.children.length < LIVE_CARDS || q.done >= q.total) grid.appendChild(d);
   }
 
-  async function handle(files){
+  async function handle(files, again){
     files = Array.prototype.slice.call(files);
     if (!files.length) return;
     if (q.done >= q.total) q = {total: 0, done: 0, bytes: 0, doneBytes: 0, failed: 0, start: Date.now()};
+    if (again){ q.filesId = again.filesId; q.expected = again.expected; }
+    else q.filesId = null; // new files added, so this is no longer a plain repeat
     cancelRun = false;
     files.forEach(function(f){ q.total++; q.bytes += f.size; });
     renderProg();
@@ -929,7 +996,7 @@ main:has(#grid:empty) #histBox{display:block}
       var done = await Promise.all(files.slice(i, i + LANES).map(convert));
       done.forEach(function(it){
         it.seq = ++seqN; items.push(it); addCard(it);
-        q.done++; q.doneBytes += it.file.size; if (!it.ok) q.failed++;
+        q.done++; q.doneBytes += it.file.size; if (!it.ok) q.failed++; (q.list || (q.list = [])).push({file: it.file, path: it.path});
       });
       var now = Date.now();
       if (now - lastPaint > 100){
@@ -948,12 +1015,16 @@ main:has(#grid:empty) #histBox{display:block}
 
   renderHist();
 
-  clearBtn.addEventListener('click', function(){
-    if (!items.length) return;
-    if (items.length > 1 && !confirm('Remove all ' + items.length + ' items from the list?')) return;
+  function wipeList(){
     items.forEach(function(it){ if (it.url) URL.revokeObjectURL(it.url); });
     items.length = 0; grid.textContent = ''; updateCount();
     say('');
+  }
+
+  clearBtn.addEventListener('click', function(){
+    if (!items.length) return;
+    if (items.length > 1 && !confirm('Remove all ' + items.length + ' items from the list?')) return;
+    wipeList();
   });
 
   // ---------- Fullscreen preview ----------
