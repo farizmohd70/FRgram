@@ -15,6 +15,7 @@ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:en
 :root[data-theme="dark"]{--bg:#0a0c10;--card:#13161c;--text:#eceef3;--muted:#8d95a5;--line:#232832;--accent:#8b8cf8;--accent-text:#0a0c10;--soft:#1a1e26;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);color-scheme:dark}
 *{box-sizing:border-box}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{overscroll-behavior-y:contain}
 body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
 main{max-width:1040px;margin:0 auto;padding:28px 18px 56px}
 .brand{position:relative;display:flex;align-items:center;gap:14px;margin-bottom:24px}
@@ -953,6 +954,7 @@ main:has(#grid:empty) #histBox{display:block}
   function removeItem(it){
     var i = items.indexOf(it); if (i < 0) return;
     items.splice(i, 1);
+    sesDrop(it);
     if (it.url) URL.revokeObjectURL(it.url);
     if (it.el) it.el.remove();
     updateCount();
@@ -1022,6 +1024,7 @@ main:has(#grid:empty) #histBox{display:block}
         it.seq = ++seqN; items.push(it); addCard(it);
         q.done++; q.doneBytes += it.file.size; if (!it.ok) q.failed++; (q.list || (q.list = [])).push({file: it.file, path: it.path});
       });
+      sesKeep(done.filter(function(it){ return items.indexOf(it) >= 0; }));
       var now = Date.now();
       if (now - lastPaint > 100){
         updateCount(true); renderProg(); await pause(); lastPaint = Date.now();
@@ -1030,7 +1033,7 @@ main:has(#grid:empty) #histBox{display:block}
     updateCount();
     if (q.done >= q.total && !q.end){ q.end = Date.now(); logRun(q); }
     renderProg();
-    say('');
+    say(''); sesWarn();
   }
   // lets the screen repaint; unlike setTimeout it is not slowed to 4 ms (or 1 s in a background tab)
   function pause(){
@@ -1038,6 +1041,77 @@ main:has(#grid:empty) #histBox{display:block}
   }
 
   renderHist();
+
+  // ---------- keep the current list, so a refresh does not clear it ----------
+  var SES_MAX = 1024 * 1048576, sesDb = null, sesBytes = 0, sesChain = Promise.resolve(), sesPending = 0, sesMissed = new Set(), sesId = 0;
+  function sesStore(mode, work){
+    if (!sesDb) sesDb = new Promise(function(res, rej){
+      var r = indexedDB.open('btx-session', 1);
+      r.onupgradeneeded = function(){ r.result.createObjectStore('items'); };
+      r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); };
+    });
+    return sesDb.then(function(db){ return new Promise(function(res, rej){
+      var tx = db.transaction('items', mode), req = work(tx.objectStore('items'));
+      tx.oncomplete = function(){ res(req && req.result); };
+      tx.onerror = tx.onabort = function(){ rej(tx.error); };
+    }); });
+  }
+  function sizeOf(it){ return (it.file.size || 0) + (it.blob ? it.blob.size : 0); }
+  function sesKeep(list){
+    var take = [];
+    list.forEach(function(it){
+      it.key = Date.now() * 1000 + (sesId++ % 1000); // sorts in the order added
+      if (sesBytes + sizeOf(it) > SES_MAX){ sesMissed.add(it); return; }
+      sesBytes += sizeOf(it); it.kept = true; take.push(it);
+    });
+    if (!take.length) return;
+    // one write per file, so a file that does not fit cannot take others down with it
+    take.forEach(function(it){
+      sesPending++;
+      sesChain = sesChain.then(function(){
+        if (!it.kept) return; // removed again before it was written
+        return sesStore('readwrite', function(st){
+          st.put({name: it.name, path: it.path, file: it.file, blob: it.blob, w: it.w, h: it.h, ok: it.ok, error: it.error}, it.key);
+        });
+      }).catch(function(){
+        if (it.kept){ it.kept = false; sesBytes -= sizeOf(it); sesMissed.add(it); sesWarn(); }
+      }).then(function(){ sesPending--; });
+    });
+  }
+  function sesDrop(it){
+    sesMissed.delete(it);
+    if (!it.kept) return;
+    it.kept = false; sesBytes -= sizeOf(it);
+    sesChain = sesChain.then(function(){ return sesStore('readwrite', function(st){ st.delete(it.key); }); }).catch(function(){});
+  }
+  function sesClear(){
+    items.forEach(function(it){ it.kept = false; }); sesBytes = 0; sesMissed.clear();
+    sesChain = sesChain.then(function(){ return sesStore('readwrite', function(st){ st.clear(); }); }).catch(function(){});
+  }
+  function sesWarn(){
+    if (sesMissed.size) say(sesMissed.size + ' file(s) could not be kept (storage limit 1024 MB) and will be lost if you refresh. Save them first.');
+  }
+  async function sesRestore(){
+    var keys, rows;
+    try {
+      var kq, rq;
+      await sesStore('readonly', function(st){ kq = st.getAllKeys(); rq = st.getAll(); });
+      keys = kq.result; rows = rq.result;
+    } catch (e){ return; }
+    if (!rows.length) return;
+    rows.forEach(function(r, i){
+      var it = {name: r.name, path: r.path, file: r.file, blob: r.blob, w: r.w, h: r.h, ok: r.ok, error: r.error, key: keys[i], kept: true, seq: ++seqN};
+      it.file._path = r.path; // used if a failed file is retried
+      if (it.ok) it.url = URL.createObjectURL(it.blob);
+      sesBytes += sizeOf(it); items.push(it); addCard(it);
+    });
+    updateCount();
+    if (q.done >= q.total) note('Restored ' + rows.length + ' file' + (rows.length === 1 ? '' : 's') + ' from last time');
+  }
+  // ask before leaving only when something would actually be lost
+  window.addEventListener('beforeunload', function(e){
+    if (q.done < q.total || sesPending || sesMissed.size){ e.preventDefault(); e.returnValue = ''; }
+  });
 
   // ---------- ZIP input: pick one archive instead of thousands of files ----------
   // Reads the ZIP piece by piece, so the whole archive is never loaded into memory at once.
@@ -1112,6 +1186,7 @@ main:has(#grid:empty) #histBox{display:block}
   }
 
   function wipeList(){
+    sesClear();
     items.forEach(function(it){ if (it.url) URL.revokeObjectURL(it.url); });
     items.length = 0; grid.textContent = ''; updateCount();
     say('');
@@ -1205,6 +1280,8 @@ main:has(#grid:empty) #histBox{display:block}
     var dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
     if (Math.abs(dx) > 60 && Math.abs(dy) < 50) lbStep(dx < 0 ? 1 : -1);
   }, {passive: true});
+
+  sesRestore();
 
   input.addEventListener('change', function(){ intake(input.files); input.value = ''; });
   var fd = document.getElementById('fd');
