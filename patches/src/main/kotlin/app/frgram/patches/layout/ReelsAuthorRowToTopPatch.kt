@@ -1,5 +1,6 @@
 package app.frgram.patches.layout
 
+import app.frgram.patches.settings.frgramSettingsPatch
 import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
@@ -13,6 +14,8 @@ val reelsAuthorRowToTopPatch = patch(
     default = true
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
+
+    dependsOn(frgramSettingsPatch)
 
     extendWith("extensions/extension.mpe")
 

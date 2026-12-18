@@ -1,12 +1,13 @@
 package app.frgram.extension.settings;
 
-import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.Context;
+import android.view.View;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Simple dialog with one switch per FRgram patch. Changes apply after Instagram restarts. */
+/** Builds the list of switches, one per FRgram patch. Changes apply after Instagram restarts. */
 public final class FrgramSettings {
 
     private static final String[][] ROWS = {
@@ -16,34 +17,35 @@ public final class FrgramSettings {
 
     private FrgramSettings() {}
 
-    public static void show(final Activity activity) {
-        try {
-            int pad = (int) (20 * activity.getResources().getDisplayMetrics().density);
-            LinearLayout list = new LinearLayout(activity);
-            list.setOrientation(LinearLayout.VERTICAL);
-            list.setPadding(pad, pad / 2, pad, 0);
+    public static View buildContent(final Context context) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int pad = (int) (20 * density);
 
-            for (final String[] row : ROWS) {
-                CheckBox box = new CheckBox(activity);
-                box.setText(row[1]);
-                box.setChecked(FrgramPrefs.isEnabled(row[0]));
-                box.setOnCheckedChangeListener((button, checked) ->
-                        FrgramPrefs.setEnabled(activity, row[0], checked));
-                list.addView(box);
+        LinearLayout list = new LinearLayout(context);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(pad, pad, pad, pad);
 
-                TextView summary = new TextView(activity);
-                summary.setText(row[2]);
-                summary.setPadding(pad * 2 / 3, 0, 0, pad / 2);
-                list.addView(summary);
-            }
+        TextView note = new TextView(context);
+        note.setText("Restart Instagram after changing a switch.");
+        note.setPadding(0, 0, 0, pad);
+        list.addView(note);
 
-            new AlertDialog.Builder(activity)
-                    .setTitle("FRgram")
-                    .setView(list)
-                    .setMessage("Restart Instagram after changing a switch.")
-                    .setPositiveButton("Done", null)
-                    .show();
-        } catch (Throwable ignored) {
+        for (final String[] row : ROWS) {
+            CheckBox box = new CheckBox(context);
+            box.setText(row[1]);
+            box.setChecked(FrgramPrefs.isEnabled(row[0]));
+            box.setOnCheckedChangeListener((button, checked) ->
+                    FrgramPrefs.setEnabled(context, row[0], checked));
+            list.addView(box);
+
+            TextView summary = new TextView(context);
+            summary.setText(row[2]);
+            summary.setPadding(pad * 2 / 3, 0, 0, pad / 2);
+            list.addView(summary);
         }
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(list);
+        return scroll;
     }
 }
