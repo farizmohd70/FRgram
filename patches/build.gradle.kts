@@ -16,8 +16,8 @@ patches {
     // TODO: Update this section with your project details.
     about {
         name = "FRgram Patches"
-        description = "FRgram Instagram patches for Morphe"
-        source = "git@github.com:farizmohd70/frgram-patches.git"
+        description = "Instagram UI layout patches for Morphe"
+        source = "git@github.com:farizmohd70/FRgram.git"
         author = "farizmohd70"
         contact = "na"
         website = "na"
