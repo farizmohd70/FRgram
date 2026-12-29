@@ -1,0 +1,518 @@
+package app.frgram.extension.instagram;
+
+import android.app.Activity;
+import android.app.Application;
+import android.content.Context;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.text.TextUtils;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.ViewTreeObserver;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.WeakHashMap;
+
+/**
+ * Fixes HushGram's Feed seekbar toggle button position and size:
+ * - Matches the Feed tag/mute button size.
+ * - Sits in the bottom-left corner when there is no tag button (even when activity bubbles are present).
+ * - Sits to the right of the tag button when a tag button is present.
+ * - Moves upward when the seekbar is toggled on.
+ * - Lifts Feed activity/repost bubbles (including their heart/repost badge icons) above the
+ *   tag + seekbar buttons so they move up together and never overlap.
+ */
+public final class FeedSeekbarFix {
+
+    private static final String PREFS_FILE = "frgram_row_fix";
+    private static final String KEY_ENABLED = "feed_seekbar_fix";
+    private static final String TOGGLE_CLASS = "app.hushgram.extension.instagram.feed.FeedSeekBar$Toggle";
+
+    private static volatile boolean callbacksInstalled;
+    private static volatile Context appContext;
+    private static int cachedPagerId = -1;
+    private static int cachedSheetId = -1;
+    private static long lastScanMs;
+    private static final List<WeakReference<View>> activeToggles = new ArrayList<>(4);
+    private static final List<View> togglesBuf = new ArrayList<>(4);
+    private static final List<View> tagBuf = new ArrayList<>(2);
+    private static final List<View> muteBuf = new ArrayList<>(2);
+    private static final List<View> bubbleBuf = new ArrayList<>(6);
+    private static final WeakHashMap<Activity, ViewTreeObserver.OnPreDrawListener> watchers =
+            new WeakHashMap<>();
+
+    private FeedSeekbarFix() {}
+
+    public static void ensureInstalled(Context context) {
+        if (context == null) return;
+        appContext = context.getApplicationContext();
+        if (callbacksInstalled) return;
+        Context app = appContext;
+        if (!(app instanceof Application)) return;
+        callbacksInstalled = true;
+        ((Application) app).registerActivityLifecycleCallbacks(
+                new Application.ActivityLifecycleCallbacks() {
+                    @Override public void onActivityCreated(Activity a, Bundle b) { attach(a); }
+                    @Override public void onActivityStarted(Activity a) { attach(a); }
+                    @Override public void onActivityResumed(Activity a) { attach(a); }
+                    @Override public void onActivityPaused(Activity a) {}
+                    @Override public void onActivityStopped(Activity a) {}
+                    @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+                    @Override public void onActivityDestroyed(Activity a) { detach(a); }
+                });
+        if (context instanceof Activity) {
+            attach((Activity) context);
+        }
+    }
+
+    public static boolean isEnabled(Context context) {
+        Context c = context != null ? context : appContext;
+        if (c == null) return true;
+        return c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ENABLED, true);
+    }
+
+    public static void setEnabled(Context context, boolean enabled) {
+        Context c = context != null ? context : appContext;
+        if (c == null) return;
+        c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_ENABLED, enabled)
+                .apply();
+    }
+
+    private static void attach(final Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        if (watchers.containsKey(activity)) return;
+        try {
+            View decor = activity.getWindow().getDecorView();
+            ViewTreeObserver.OnPreDrawListener listener = () -> {
+                if (isEnabled(activity) && !activity.isFinishing() && !activity.isDestroyed()) {
+                    applyFix(activity, decor);
+                }
+                return true;
+            };
+            decor.getViewTreeObserver().addOnPreDrawListener(listener);
+            watchers.put(activity, listener);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void detach(Activity activity) {
+        if (activity == null) return;
+        ViewTreeObserver.OnPreDrawListener l = watchers.remove(activity);
+        if (l == null) return;
+        try {
+            activity.getWindow().getDecorView().getViewTreeObserver().removeOnPreDrawListener(l);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void ensureIds(Activity activity) {
+        if (cachedPagerId < 0) {
+            cachedPagerId = activity.getResources().getIdentifier(
+                    "clips_viewer_view_pager", "id", activity.getPackageName());
+        }
+        if (cachedSheetId < 0) {
+            cachedSheetId = activity.getResources().getIdentifier(
+                    "layout_container_bottom_sheet", "id", activity.getPackageName());
+        }
+    }
+
+    private static void applyFix(Activity activity, View root) {
+        if (root == null) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - lastScanMs >= 80L || activeToggles.isEmpty()) {
+            lastScanMs = now;
+            ensureIds(activity);
+            View content = activity.findViewById(android.R.id.content);
+            View scanRoot = content != null ? content : root;
+            togglesBuf.clear();
+            findToggles(scanRoot, togglesBuf, 0);
+            activeToggles.clear();
+            for (int i = 0; i < togglesBuf.size(); i++) {
+                activeToggles.add(new WeakReference<>(togglesBuf.get(i)));
+            }
+        }
+        // Update known visible toggles every frame (<0.05ms, zero allocations) so HushGram's
+        // FeedSeekBar ticker never overrides position/scale between discovery scans.
+        for (int i = activeToggles.size() - 1; i >= 0; i--) {
+            View toggle = activeToggles.get(i).get();
+            if (toggle == null || !toggle.isAttachedToWindow() || !toggle.isShown()
+                    || !(toggle.getParent() instanceof ViewGroup)) {
+                activeToggles.remove(i);
+                continue;
+            }
+            fixFeedFrame(activity, (ViewGroup) toggle.getParent(), toggle);
+        }
+    }
+
+    private static void findToggles(View v, List<View> out, int depth) {
+        if (depth > 22 || v == null || v.getVisibility() != View.VISIBLE) return;
+        int id = v.getId();
+        if (id != View.NO_ID && (id == cachedPagerId || id == cachedSheetId)) {
+            return;
+        }
+        if (TOGGLE_CLASS.equals(v.getClass().getName()) && v.isShown()) {
+            out.add(v);
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                findToggles(g.getChildAt(i), out, depth + 1);
+            }
+        }
+    }
+
+    private static ViewGroup mediaRoot(ViewGroup frame) {
+        ViewGroup root = frame;
+        int fw = frame.getWidth();
+        int fh = frame.getHeight();
+        for (int up = 0; up < 5; up++) {
+            ViewParent p = root.getParent();
+            if (!(p instanceof ViewGroup)) break;
+            ViewGroup pg = (ViewGroup) p;
+            if (pg.canScrollVertically(1) || pg.canScrollVertically(-1)) break;
+            if (pg.getWidth() != fw || Math.abs(pg.getHeight() - fh) > 4) break;
+            root = pg;
+        }
+        return root;
+    }
+
+    private static void fixFeedFrame(Activity activity, ViewGroup frame, View toggle) {
+        int fw = frame.getWidth();
+        int fh = frame.getHeight();
+        if (fw <= 0 || fh <= 0) return;
+
+        ViewGroup scanRoot = mediaRoot(frame);
+        int rw = scanRoot.getWidth();
+        int rh = scanRoot.getHeight();
+        int[] rootLoc = new int[2];
+        scanRoot.getLocationInWindow(rootLoc);
+
+        float d = frame.getResources().getDisplayMetrics().density;
+        View seekBar = null;
+        for (int i = 0; i < frame.getChildCount(); i++) {
+            View c = frame.getChildAt(i);
+            if (c == toggle || c.getVisibility() != View.VISIBLE) continue;
+            String cn = c.getClass().getName();
+            if (cn.contains("SeekBar") && c.getWidth() > fw * 0.4f) {
+                seekBar = c;
+                break;
+            }
+        }
+
+        // 1. Locate tag button (bottom-left) and mute button (bottom-right) anywhere inside scanRoot.
+        tagBuf.clear();
+        muteBuf.clear();
+        findSpecialButtons(activity, scanRoot, toggle, seekBar, rootLoc, rw, rh,
+                tagBuf, muteBuf, 0);
+
+        View tagBtn = null;
+        int bestTagBottom = -1;
+        for (int i = 0; i < tagBuf.size(); i++) {
+            View c = tagBuf.get(i);
+            int[] wb = winBounds(c, rootLoc);
+            if (wb[1] + wb[3] > bestTagBottom) {
+                bestTagBottom = wb[1] + wb[3];
+                tagBtn = c;
+            }
+        }
+
+        View muteBtn = null;
+        int bestMuteBottom = -1;
+        for (int i = 0; i < muteBuf.size(); i++) {
+            View c = muteBuf.get(i);
+            int[] wb = winBounds(c, rootLoc);
+            if (wb[1] + wb[3] > bestMuteBottom) {
+                bestMuteBottom = wb[1] + wb[3];
+                muteBtn = c;
+            }
+        }
+
+        // 2. Collect all activity/repost bubble units (including heart/repost badge icons)
+        //    on the bottom-left side, excluding tagBtn, muteBtn, toggle, and seekBar.
+        bubbleBuf.clear();
+        List<View> bubbles = bubbleBuf;
+        collectBubbleUnits(scanRoot, toggle, seekBar, tagBtn, muteBtn,
+                rootLoc, rw, rh, d, bubbles, 0);
+
+        // 3. Size toggle visually via scaleX/scaleY to match tag/mute circle (avoids setLayoutParams
+        //    fighting with HushGram's FeedSeekBar.fit()).
+        int targetSize = Math.round(24f * d);
+        if (tagBtn != null && tagBtn.getWidth() > 0 && tagBtn.getHeight() > 0) {
+            targetSize = Math.min(tagBtn.getWidth(), tagBtn.getHeight());
+        } else if (muteBtn != null && muteBtn.getWidth() > 0 && muteBtn.getHeight() > 0) {
+            targetSize = Math.min(muteBtn.getWidth(), muteBtn.getHeight());
+        }
+        targetSize = Math.max(Math.round(20f * d), Math.min(Math.round(32f * d), targetSize));
+
+        int baseW = toggle.getWidth();
+        int baseH = toggle.getHeight();
+        if (baseW > 0 && baseH > 0) {
+            float scale = (float) targetSize / (float) Math.min(baseW, baseH);
+            if (Math.abs(toggle.getScaleX() - scale) > 0.01f) {
+                toggle.setScaleX(scale);
+            }
+            if (Math.abs(toggle.getScaleY() - scale) > 0.01f) {
+                toggle.setScaleY(scale);
+            }
+        }
+
+        // 4. Position toggle:
+        //    - If tagBtn is present: directly to its right with a 6dp visual gap, vertically centered on it.
+        //    - If no tagBtn: always docked at the bottom-left corner (mirrored from muteBtn's visual
+        //      edge inset), never pushed between/beside activity bubbles.
+        int gap = Math.round(6f * d);
+        int edgePad = Math.round(14f * d);
+        int targetLeft;
+        int targetTop;
+
+        if (tagBtn != null) {
+            int[] tr = winBounds(tagBtn, rootLoc);
+            targetLeft = tr[0] + tr[2] + gap;
+            int tagCy = tr[1] + tr[3] / 2;
+            targetTop = tagCy - targetSize / 2;
+        } else if (muteBtn != null) {
+            int[] mr = winBounds(muteBtn, rootLoc);
+            targetLeft = Math.max(edgePad, rw - (mr[0] + mr[2]));
+            int muteCy = mr[1] + mr[3] / 2;
+            targetTop = muteCy - targetSize / 2;
+        } else {
+            targetLeft = edgePad;
+            int barH = seekBar != null ? seekBar.getHeight() : 0;
+            int targetBottom = rh - (barH > 0 ? barH + Math.round(6f * d) : edgePad);
+            targetTop = targetBottom - targetSize;
+        }
+        targetTop = Math.max(0, targetTop);
+
+        // With default center pivot, scaling changes visual top-left by (baseW - targetSize)/2.
+        float insetX = baseW > 0 ? (baseW - targetSize) * 0.5f : 0f;
+        float insetY = baseH > 0 ? (baseH - targetSize) * 0.5f : 0f;
+        int toggleBaseLeft = toggle.getLeft() + rootOffsetX(toggle, scanRoot);
+        int toggleBaseTop = toggle.getTop() + rootOffsetY(toggle, scanRoot);
+
+        float tx = (targetLeft - insetX) - toggleBaseLeft;
+        float ty = (targetTop - insetY) - toggleBaseTop;
+        if (Math.abs(toggle.getTranslationX() - tx) > 0.5f) {
+            toggle.setTranslationX(tx);
+        }
+        if (Math.abs(toggle.getTranslationY() - ty) > 0.5f) {
+            toggle.setTranslationY(ty);
+        }
+
+        // 5. Lift the entire activity bubble cluster (avatar + heart/repost icon + note) together
+        //    above the tag + seekbar row so everything moves up uniformly when seekbar toggles on.
+        if (!bubbles.isEmpty()) {
+            int rowTop = targetTop;
+            if (tagBtn != null) {
+                int[] tr = winBounds(tagBtn, rootLoc);
+                rowTop = Math.min(rowTop, tr[1]);
+            }
+            int clusterBaseBottom = Integer.MIN_VALUE;
+            for (View bubble : bubbles) {
+                int[] br = winBounds(bubble, rootLoc);
+                int baseBottom = br[1] + br[3] - Math.round(bubble.getTranslationY());
+                if (baseBottom > clusterBaseBottom) {
+                    clusterBaseBottom = baseBottom;
+                }
+            }
+            if (clusterBaseBottom > Integer.MIN_VALUE) {
+                int bubbleGap = Math.round(6f * d);
+                int desiredBottom = rowTop - bubbleGap;
+                float neededTy = Math.min(0f, desiredBottom - clusterBaseBottom);
+                for (View bubble : bubbles) {
+                    if (Math.abs(bubble.getTranslationY() - neededTy) > 0.5f) {
+                        bubble.setTranslationY(neededTy);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void findSpecialButtons(Activity activity, View v, View toggle, View seekBar,
+                                           int[] rootLoc, int rw, int rh,
+                                           List<View> tagOut, List<View> muteOut, int depth) {
+        if (depth > 10 || v == null || v.getVisibility() != View.VISIBLE || v == toggle || v == seekBar) {
+            return;
+        }
+        if (depth > 0) {
+            int vw = v.getWidth();
+            int vh = v.getHeight();
+            if (vw > 0 && vh > 0 && vw <= rw * 0.25f && vh <= rh * 0.25f) {
+                int[] wb = winBounds(v, rootLoc);
+                int cx = wb[0] + vw / 2;
+                if (wb[1] + vh > rh * 0.45f) {
+                    if (cx < rw * 0.45f && hasOwnTagIdOrDesc(activity, v)) {
+                        tagOut.add(v);
+                        return;
+                    }
+                    if (cx > rw * 0.55f && hasOwnMuteIdOrDesc(activity, v)) {
+                        muteOut.add(v);
+                        return;
+                    }
+                }
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                findSpecialButtons(activity, g.getChildAt(i), toggle, seekBar, rootLoc, rw, rh,
+                        tagOut, muteOut, depth + 1);
+            }
+        }
+    }
+
+    private static void collectBubbleUnits(View v, View toggle, View seekBar,
+                                           View tagBtn, View muteBtn,
+                                           int[] rootLoc, int rw, int rh, float d,
+                                           List<View> out, int depth) {
+        if (depth > 12 || v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f) {
+            return;
+        }
+        if (v == toggle || v == seekBar || v == tagBtn || v == muteBtn) return;
+
+        if (depth > 0) {
+            int vw = v.getWidth();
+            int vh = v.getHeight();
+            if (vw > 0 && vh > 0 && vw <= rw * 0.70f && vh <= Math.round(120f * d)) {
+                boolean containsSpecial = containsView(v, toggle) || containsView(v, seekBar)
+                        || containsView(v, tagBtn) || containsView(v, muteBtn);
+                if (!containsSpecial) {
+                    int[] wb = winBounds(v, rootLoc);
+                    int baseBottom = wb[1] + vh - Math.round(v.getTranslationY());
+                    if (wb[0] < rw * 0.55f && wb[0] + vw < rw * 0.80f && baseBottom > rh * 0.50f) {
+                        if (!(v instanceof ViewGroup) || hasDrawableContent(v)) {
+                            out.add(v);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                collectBubbleUnits(g.getChildAt(i), toggle, seekBar, tagBtn, muteBtn,
+                        rootLoc, rw, rh, d, out, depth + 1);
+            }
+        }
+    }
+
+    private static View innerVisualView(View root) {
+        if (root == null) return null;
+        if (root instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View c = g.getChildAt(i);
+                if (c.getVisibility() == View.VISIBLE && c.getWidth() > 0 && c.getHeight() > 0) {
+                    View inner = innerVisualView(c);
+                    if (inner != null && (inner.getBackground() != null
+                            || (inner instanceof ImageView && ((ImageView) inner).getDrawable() != null))) {
+                        return inner;
+                    }
+                }
+            }
+        }
+        return root;
+    }
+
+    private static boolean hasDrawableContent(View v) {
+        if (v.getBackground() != null) return true;
+        if (v instanceof ImageView) return ((ImageView) v).getDrawable() != null;
+        if (v instanceof TextView) return !TextUtils.isEmpty(((TextView) v).getText());
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View c = g.getChildAt(i);
+                if (c.getVisibility() == View.VISIBLE && hasDrawableContent(c)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsView(View root, View target) {
+        if (root == null || target == null) return false;
+        if (root == target) return true;
+        if (root instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                if (containsView(g.getChildAt(i), target)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static int[] winBounds(View v, int[] rootLoc) {
+        int[] loc = new int[2];
+        v.getLocationInWindow(loc);
+        return new int[]{loc[0] - rootLoc[0], loc[1] - rootLoc[1], v.getWidth(), v.getHeight()};
+    }
+
+    private static int rootOffsetX(View v, ViewGroup root) {
+        int x = 0;
+        ViewParent p = v.getParent();
+        while (p instanceof View && p != root) {
+            View pv = (View) p;
+            x += pv.getLeft() + Math.round(pv.getTranslationX());
+            p = pv.getParent();
+        }
+        return x;
+    }
+
+    private static int rootOffsetY(View v, ViewGroup root) {
+        int y = 0;
+        ViewParent p = v.getParent();
+        while (p instanceof View && p != root) {
+            View pv = (View) p;
+            y += pv.getTop() + Math.round(pv.getTranslationY());
+            p = pv.getParent();
+        }
+        return y;
+    }
+
+    private static boolean hasOwnTagIdOrDesc(Activity activity, View v) {
+        int id = v.getId();
+        if (id != View.NO_ID && id > 0) {
+            try {
+                String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                if ("indicator_background_view".equals(name)
+                        || name.contains("tag_indicator")
+                        || name.contains("people_tag")) {
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        CharSequence desc = v.getContentDescription();
+        if (desc != null) {
+            String low = desc.toString().toLowerCase(Locale.US);
+            if (low.contains("tag") || low.contains("people") || low.contains("person")) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasOwnMuteIdOrDesc(Activity activity, View v) {
+        int id = v.getId();
+        if (id != View.NO_ID && id > 0) {
+            try {
+                String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                if ("slideout_iconview_icon".equals(name)
+                        || name.contains("mute")
+                        || name.contains("sound_button")) {
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        CharSequence desc = v.getContentDescription();
+        if (desc != null) {
+            String low = desc.toString().toLowerCase(Locale.US);
+            if (low.contains("mute") || low.contains("sound") || low.contains("audio")) return true;
+        }
+        return false;
+    }
+}

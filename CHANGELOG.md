@@ -1,0 +1,838 @@
+# Changelog
+
+All notable changes to FRgram patches are documented in this file.
+
+## [0.1.45] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Fix Home feed snap-up**:
+  - Updated `HomeFeedSnapFix.ensureBackToTop` to always monitor pre-draw for `180–500ms` after `GlassReach.pad` / `StatusBarRoom.backToTop` instead of returning before `RecyclerView`'s `requestLayout()` completes, ensuring `gap_binder_group` and Stories stay below the blurred header when returning from other tabs.
+
+## [0.1.44] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Fix Story open layout glitch**:
+  - Hooked `FullScreenBars$Session.onPreDraw()` via `StoryOpenFix.onSessionPreDraw()` to clear the `100ms` evaluation throttle (`queued = false`, `lastCheck = 0`) the instant `reel_viewer_root` becomes visible or hidden, eliminating the mid-animation inset relayout stall when opening Stories.
+
+## [0.1.43] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Story / Post / Following flyout menus**:
+  - Set `sheetRoot.setVisibility(View.INVISIBLE)` when showing the flyout (and restored `View.VISIBLE` if a sub-sheet opens) so HushGram's `GlassTabBar.showsASheet()` returns `false` instead of disabling the see-through gesture bar while the flyout is open.
+
+## [0.1.42] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Fix Home feed snap-up**:
+  - Hooked HushGram's `GlassReach.pad(View, int)` (`beforeGlassReachPad` / `afterGlassReachPad`) in addition to `StatusBarRoom.backToTop`, since `GlassReach.retreat()` removes `111px` `paddingTop` on tab switch and `GlassReach.pull()`/`pad()` restores `paddingTop` on return without scrolling `MainFeedRecyclerView` back down.
+
+## [0.1.41] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Fix Story open layout glitch**:
+  - Fixed smali compilation error in `StoryOpenFixPatch` by using `const v$reg, 0x3d4ccccd` instead of `const/high16` (which requires zeroed low 16 bits).
+
+## [0.1.40] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Fix Home feed snap-up**:
+  - Hooked HushGram's `StatusBarRoom.backToTop` with `HomeFeedSnapFix.ensureBackToTop` so if `MainFeedRecyclerView` hasn't laid out its restored `paddingTop` yet when returning from another tab or screen, it waits for layout/pre-draw and scrolls back down by `-by` (`111px`), keeping the Story row below the blurred header.
+
+## [0.1.39] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Fix Story open layout glitch**:
+  - Lowered HushGram's `FullScreenBars.screenOf` `reel_viewer_root` coverage threshold from `0.8f` to `0.05f` so Stories are detected on the first frame instead of switching window insets (`111/0` → `111/35`) across 12+ views mid-zoom animation.
+
+## [0.1.38] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Rounded Explore search bar**:
+  - Redirected HushGram's `GlassScreens.SEARCH_BOXES` from `explore_action_bar_container` (which wraps both the search input and the right-side save icon) to `action_bar_search_hints_text_layout`, and cleared any `ViewOverlay` / `RenderEffect` on `explore_action_bar_container` so no glass pill or border appears behind the save icon.
+
+## [0.1.37] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Save collections flyout**:
+  - Kept `sheetRoot` suppressed and `ReelAboveSheets` paused across `activity.onBackPressed()` until `sheetRoot` is actually detached (`cleanupAfterSheetDetached`), eliminating the closing glitch in Reels.
+
+## [0.1.36] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Story / Post / Following flyout menus**:
+  - Preserved HushGram's see-through gesture bar (`FLAG_LAYOUT_NO_LIMITS`, `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`, transparent navigation/status bar colors, `setNavigationBarContrastEnforced(false)`, `setDecorFitsSystemWindows(false)`, and `LAYOUT_HIDE_NAVIGATION`) on the flyout `Dialog` window so opening Post, Story, or Following flyouts no longer disables the transparent gesture bar.
+
+## [0.1.35] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Rounded Explore search bar**:
+  - Cleared `ExploreActionBar`'s own background/foreground, `explore_action_bar_container` foreground, and any plain overlay `View` behind the right-side save icon, and adjusted `ExploreActionBar` bottom padding/height so the bar reaches the full `36dp` height.
+- **Save collections flyout**:
+  - Pre-suppressed `sheetRoot`, `background_dimmer`, mute buttons, and HushGram `ReelAboveSheets` immediately on the first `OnPreDrawListener` frame while `fingerDown` and `verdict == 0` (before sheet text inflates), eliminating the 1–3 frame jump/glitch when opening the collection flyout in Reels.
+
+## [0.1.34] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Rounded Explore search bar**:
+  - Fixed startup `NoSuchMethodError` by adding the `Context` parameter to `ExploreSearchBarFix.markPatchInstalled(Context)` required by `hookInstagramOnCreate`.
+
+## [0.1.33] - 2026-12-21
+
+### ✨ New Features
+- **Rounded Explore search bar**:
+  - Makes the Search (Explore) page top search bar taller (`36dp`) and full pill-rounded to match the search typing bar.
+  - Clears `explore_action_bar_container`'s stray pill/border background behind the right-side save icon.
+
+### 🐛 Bug Fixes
+- **Direct accounts in search**:
+  - Hooked `RecentSearchSkwMappingCache` (`<init>` and save) to clear/bypass `recent_skw_mappings` when enabled so `MainSearchResultsProvider` nullstate recent searches keep direct `@account` entries instead of converting them into super-keyword rows.
+
+## [0.1.32] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Save collections flyout** (verified via live ADB inspection):
+  - Hid Instagram's `watch_and_comment_audio_toggle_component` mute toggle that appears when the Save sheet opens in Reels, and restored it on dismiss.
+  - Hid `background_dimmer` (`alpha = 0f`) while the flyout is open so the Reel doesn't dim, and deepened `collectVideoSnapshots` (`depth <= 12`) to include `clips_video_container` / `TextureView`.
+  - Extended `scheduleThumbRefresh` up to `2400ms` comparing against `activeTiles.size()` so collections bound asynchronously after the first ~1s still load automatically into the flyout without cancelling an active drag.
+
+## [0.1.31] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Fix Feed seekbar button**:
+  - Identified exact Instagram Feed tag (`indicator_background_view`, 53x53px) and mute (`slideout_iconview_icon`, 51x51px) views via ADB UI hierarchy inspection.
+  - Replaced `setLayoutParams` resizing with `scaleX`/`scaleY` matching the exact visual circle size so HushGram's `FeedSeekBar.fit()` never fights over layout params or causes frame-to-frame glitching.
+  - Kept `activeToggles` updated every frame while throttling full discovery scans (`80ms`), eliminating flicker between frames.
+
+## [0.1.30] - 2026-12-21
+
+### ⚡ Performance Improvements
+- **Lighter Feed & Reels scrolling**:
+  - **`FeedSeekbarFix`**: Cached resource IDs (eliminated per-frame `getResourceEntryName` lookups), scanned from `android.R.id.content`, reused `ArrayList` buffers (zero per-frame allocations), and throttled full tree scans (`64ms`).
+  - **`HushGramRowFix`**: Used direct `findViewById` for `clips_viewer_view_pager` instead of walking `decorView` every frame in Feed, and skipped `findHorizontalShareButton` tree walks in Reels unless a `PopupDecorView` is actually open.
+  - **`ReelsOverlayPositionFix`**: Cached `clips_viewer_view_pager` and `clips_ufi_component` IDs and throttled overlay scans (`48ms`).
+  - **`SaveCollectionsFlyout`**: Cached `layout_container_bottom_sheet` resource ID instead of calling `getIdentifier` every frame.
+
+## [0.1.29] - 2026-12-21
+
+### ✨ Improvements
+- **Fix Feed seekbar button**:
+  - Matched the seekbar toggle button's size and vertical centering to the inner visual circle (`innerVisualView`, `24–32dp`) of the tag/mute button instead of its outer padded touch container.
+  - Widened activity bubble cluster scanning (`rw * 0.70f`) so wide repost/note bubbles and their heart/repost badges are always lifted together cleanly above the tag + seekbar row.
+
+## [0.1.28] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels long-press buttons (Menu theme)**: Fixed Reels and floating buttons flickering when using Frosted menu themes by not toggling `overlay` visibility (`INVISIBLE`/`VISIBLE`) during `FrostedSurfaceDrawable.drawFrostedBackdrop` when `overlay` is outside `contentRoot`.
+
+## [0.1.27] - 2026-12-21
+
+### 🐛 Bug Fixes
+- **Fix Feed seekbar button**:
+  - Scanned `mediaRoot` (`wraps(parent, frame)`) in window coordinates so tag buttons, mute buttons, and activity bubble containers/badges are all found accurately across nested Feed overlays.
+  - Removed the false tag-button fallback so when no tag button is present (even with activity bubbles visible), the seekbar button stays anchored in the bottom-left corner and lifts the bubble above it.
+  - Lifted the entire activity bubble cluster (avatar + heart/repost badge icon + note) together with one uniform offset above the tag + seekbar row.
+
+## [0.1.26] - 2026-12-20
+
+### ✨ New Features
+- **Fix Feed seekbar button** (`FeedSeekbarFix`):
+  - Matches HushGram's Feed seekbar toggle button size to the post's tag/mute button size.
+  - Keeps it in the bottom-left corner when no tag button is present, or right beside the tag button when present, and moves it upward when the seekbar is toggled on.
+  - Lifts Feed activity/repost bubbles cleanly above the tag + seekbar buttons (moving up with them when the seekbar is toggled) so they never overlap.
+  - Added toggle, Details explanation, and preview in FRgram Settings (`Feed` → `Seekbar Button`).
+
+## [0.1.25] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Save collections flyout**:
+  - Snapshotted and locked all video container descendants inside `clips_viewer_view_pager` (`pagerVideoSnaps` — `translationX/Y`, `scaleX/Y`, `paddingBottom`, `bottomMargin`, `lp.height`) on `ACTION_DOWN` so Instagram's Save sheet cannot shift or shrink the Reel video upward.
+  - Scanned `decorView` directly in `hideMuteButtons` and hid matched mute/audio indicators with both `EMPTY_CLIP` and `scale = 0` (restored on dismiss).
+
+## [0.1.24] - 2026-12-20
+
+### ✨ Improvements & Bug Fixes
+- **Fix HushGram Reels long-press buttons**:
+  - Kept tilted speed choice pills tight (`8dp` clearance) next to the Speed button at all angles by using the rotated pill bar's radial thickness (`ch/2`) and segment-distance overlap check.
+  - Placed each highlighted button's label directly above its button (or above the speed choices when open), tilted to match the button's radial arch angle.
+- **Save collections flyout**:
+  - Added `bottomMargin` and `lpHeight` locking to `AncestorSnap` so Reels ancestors cannot shrink or shift up when the Save flyout opens.
+  - Broadened mute/sound button detection (`sound`, `mute`, `audio`, `volume` up to `64dp`).
+
+## [0.1.23] - 2026-12-20
+
+### ✨ Improvements & Bug Fixes
+- **Fix HushGram Reels long-press buttons**: Tilted the speed choice pills tangent to the arch angle (`[-90°, +90°]` upright) and updated drag hit-testing to inverse-rotate coordinates so tilted speed pills highlight accurately.
+- **Save collections flyout**:
+  - Snapshotted and preserved all Reels pager ancestors (up to `android.R.id.content`) and `tab_bar` state so the Reels screen never shifts up when opening the Save flyout.
+  - Deepened mute/audio indicator scanning (`depth <= 22`, including HushGram's `ReelMuteButton` and Instagram audio indicators) to keep the mute button hidden while the flyout is open.
+
+## [0.1.22] - 2026-12-20
+
+### ✨ Improvements
+- **Fix HushGram Reels long-press buttons**: Normalized the radial arch spacing (`normalizeArchLayout`) so every floating button has the exact same angular gap at all angles and screen positions, shifting the arch as a whole near edges instead of compressing individual buttons.
+
+## [0.1.21] - 2026-12-20
+
+### 🐛 Bug Fixes & Improvements
+- **Save collections flyout**:
+  - Hid the Reels mute/audio indicator while the Save flyout is open and restored it on dismiss.
+  - Prevented Reels from shifting upward by snapshotting and preserving `clips_viewer_view_pager` (and parent) `paddingBottom` / `translationY` plus `FLAG_LAYOUT_NO_LIMITS` on the flyout window.
+  - Updated the collection grid in-place when new collections finish loading during an active drag so dragging is never cancelled.
+
+## [0.1.20] - 2026-12-20
+
+### ✨ Improvements
+- **FRgram settings**: Added a live preview illustration for **Pin collections (up to 3)** showing the 3 pinned collections highlighted with pin badges at the bottom-right of the 4x2 Save flyout.
+
+## [0.1.19] - 2026-12-20
+
+### ✨ Improvements
+- **Save collections flyout**:
+  - Ordered rows bottom-to-top (starting at the bottom-right closest to the Save button/thumb and continuing upward), and kept scroll anchored at the bottom so expanding reveals older collections above.
+  - Increased initial collection extraction wait (`~1.2s`) and added automatic live refresh if more collections finish loading in Instagram's sheet after the flyout opens.
+
+## [0.1.18] - 2026-12-20
+
+### ✨ New Features & Improvements
+- **Save collections flyout**:
+  - Kept the Reel video & bottom bar completely steady in place by marking the hidden Save sheet `INVISIBLE` once collections are extracted so HushGram's `GlassTabBar.showsASheet()` doesn't shift or dim the Reel.
+  - Centered the flyout heading (`Save to collection`) and dynamically replaced it with the hovered collection name while dragging over a tile.
+- **Fix HushGram Reels long-press buttons**:
+  - Replaced HushGram's 2x2 square grid fallback near edges/corners with a true radial arch layout (`enforceArchLayoutIfSquare`).
+
+## [0.1.17] - 2026-12-20
+
+### ✨ Improvements
+- **Fix HushGram Reels long-press buttons**: Speed choice pills now follow the outward radial angle of the arch at any screen position (below when opened at the top, left/right when opened at the sides, diagonally at corners) with collision avoidance so they never overlap other buttons.
+
+## [0.1.16] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Save collections flyout**: Immediately cancels the underlying Activity touch (`ACTION_CANCEL`) when the flyout opens so HushGram's auto-hide nav bar (`GlassScrollHide`) never sees a tap-back `ACTION_UP` at the bottom edge of Reels, eliminating the nav bar and Reels bottom section up/down glitch.
+
+## [0.1.15] - 2026-12-20
+
+### ✨ New Features & Improvements
+- **FRgram settings**: Added an unread indicator dot on the left side of cards for new or updated features (automatically marked as read when you tap the card, open Details, or toggle the switch).
+
+## [0.1.14] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Flyouts & sheets overlap**: Fixed `SaveCollectionsFlyout` un-hiding Story, Post, and Following bottom sheets when classifying non-collection sheets, so flyouts and underlying sheets never appear at the same time.
+- **Save collections flyout**:
+  - Stopped `restoreScaledViews` from overwriting `translationY` and `lp.height` on `clips_viewer_view_pager` children so the Reel video stays in its normal position above the bottom buttons.
+  - Kept the hidden Save-to-Collections sheet invisible (`alpha = 0f`) during `onBackPressed()` dismissal so it never flashes after drag-and-release or tapping a collection.
+
+## [0.1.13] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Save collections flyout**: Fixed a regression where all Reels sheets (Like/Play, Comment, Share, Save, More) and Feed Post flyout menus became invisible/broken because `layout_container_bottom_sheet` (`holder`) and `sheetRoot` were suppressed before confirming a sheet was the Save-to-Collections sheet and were not restored on non-collection sheets or dismiss.
+
+## [0.1.12] - 2026-12-20
+
+### ✨ New Features & Improvements
+- **Save collections flyout**:
+  - Blocked Feed/Reels touch & swipe interactions behind the flyout while holding/dragging on Save (`ACTION_CANCEL` + touch consumption).
+  - Paused HushGram's `REEL_ABOVE_SHEETS` while the Save collections flyout is active and restored scaled/clipped/resized Reel video views so Reels never shrink behind the Save flyout.
+  - Ordered collections right-to-left (most recent on the right, closest to the finger/Save button).
+  - Added **Pin collections (up to 3)** in FRgram Settings (`Menus` → `Save Menu`) so pinned collections always appear first on the right.
+  - Added a bottom-center downward arrowtip (`▾` / `▴`) button to expand/collapse the flyout when there are more than 8 collections.
+
+## [0.1.11] - 2026-12-20
+
+### ✨ Improvements
+- **Fix HushGram Reels row buttons**: Repositioned Instagram's long-press Share quick-send flyout (`PopupDecorView`) so it stays right above (`10dp` gap) and centered over HushGram's horizontal Share button instead of floating at the old vertical column position.
+
+## [0.1.10] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Save collections flyout**: Continuously suppressed `layout_container_bottom_sheet` (`alpha = 0` + off-screen `translationY`) on every `onPreDraw` frame while the flyout is active so Instagram's sheet animator can never show the sheet, and restored full-size (`scale = 1f`, `translation = 0f`) on Reels views so HushGram's `Keep the reel above other sheets` doesn't shrink the Reel when the Collections flyout opens.
+
+## [0.1.9] - 2026-12-20
+
+### ✨ Improvements
+- **FRgram settings**: Added distinct accent colors per category (`Reels` pink, `Stories` amber, `Feed` emerald, `Search` sky blue, `Menus` violet) across category chips, headers, row icons, and `Details ▾` hints.
+- **FRgram settings**: Fixed the `Glass refresh pill` icon (`ICON_REFRESH`) so its arrowhead aligns cleanly with the arc endpoint.
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels long-press buttons**: Separated label positioning (`repositionTopHighlightLabel`) from `updateTopHighlightLabel` so `onPreDraw` never cancels the label's visibility/animation or repeatedly triggers `bringToFront()` layout loops.
+
+## [0.1.8] - 2026-12-20
+
+### ✨ New Features
+- **Save collections flyout**: Added a new patch replacing the `Save to collection` bottom sheet (in Feed, Reels, and everywhere Save is available) with a `4 × 2` Menu-themed flyout grid anchored near the Save button. Dragging onto a collection while long-pressing saves on release; releasing without dragging keeps the flyout open to scroll and tap.
+
+## [0.1.7] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Post / Story / Profile flyouts**: Prevented Reels options sheets (`About this reel`, `Use template in Edits`, `Remix and sequence`, `Use as reference`, `Download audio`) from ever converting to flyouts, and ignored `layout_container_bottom_sheet` in Reels occlusion checks so Reels sheets stay as sheets while Feed Post, Story, and Profile Following flyouts continue to work after visiting Reels.
+
+## [0.1.6] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels long-press buttons**: Fixed the highlighted top label not appearing because `tv.layout(ix, iy, ix + tw, iy + th)` wasn't called after measuring inside `LongPressButtons$Overlay`, and cleared stale `withEndAction` callbacks on `ViewPropertyAnimator`.
+
+## [0.1.5] - 2026-12-20
+
+### ✨ Improvements
+- **FRgram settings (Menu theme picker)**: Replaced the plain system alert dialog with a custom card-based picker matching FRgram Settings' theme, featuring live mini-flyout previews for each option (`Dark (Frosted)`, `Light (Frosted)`, `Auto (Frosted)`, and `Solid (Instagram theme)`).
+
+## [0.1.4] - 2026-12-20
+
+### ✨ Improvements
+- **FRgram settings**: Added distinct custom vector icons in `RowIconDrawable` matching every patch's function (Reels row alignment, arch long-press buttons, fullscreen exit, 2x speed, story reply, story flyout, refresh pill, direct search user, menu theme layers, post menu, profile following flyout, and clean profile menu).
+
+## [0.1.3] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **FRgram settings (Menu theme)**: Added the `Details ▾` toggle to the `Menu theme` row and moved both its `PatchPreviewView` and categorized menu list inside the expandable details panel so the preview only appears when `Details ▾` is tapped.
+
+## [0.1.2] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Story / Post / Profile flyout menus**: Fixed `isInReelsSection()` returning `true` after visiting Reels and switching back to Feed, Stories, or Profile (because Reels' `clips_viewer_view_pager` remains attached off-screen or covered in the backstack), which caused flyout menus to fall back to Instagram's default bottom sheets.
+- **Menu theme (HushGram flyouts)**: Added `1px` divider lines reliably across all flyout menus (even before initial layout measurement) and compacted HushGram `GlassMenu` row padding/height (`0` minimum height, `9.5dp` vertical padding) to match FRgram's flyout spacing.
+
+## [0.1.1] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels long-press buttons**: Positioned the highlighted label above the speed options row (and brought it to the front in z-order) when speed choices are open, and automatically hid the speed options row when dragging onto another button.
+
+## [0.1.0] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Post flyout menu**: Tracked the last tapped coordinates via `Window.Callback` so the flyout always anchors to the exact post menu button you tapped instead of an earlier post above it, and when space below the button is tight (e.g., half-visible post), opens cleanly to the left of the menu button within the post's available vertical space.
+
+## [0.0.99] - 2026-12-20
+
+### ✨ Improvements
+- **Menu theme**: Expanded the `Menu theme` description in FRgram Settings with a full categorized breakdown of every Instagram (FRgram) and HushGram menu, flyout, and popup that follows the theme across Feed, Stories, Posts, Reels, Profile, Home/DMs, and Settings.
+
+## [0.0.98] - 2026-12-20
+
+### ✨ Improvements
+- **Fix HushGram Reels long-press buttons**: Matched MyInsta's fan-out label style — hid per-button labels under each disc and added a single bold centered label above the arch that appears only for the currently highlighted button. Updated its `PatchPreviewView` skeleton to match.
+
+## [0.0.97] - 2026-12-20
+
+### ✨ Improvements
+- **Move Reels fullscreen exit button** & **Move Reels 2x speed hint**: Dynamically measure the Reels `SeekBar` (and duration label for the fullscreen exit button) so both sit at an exact `12dp` gap above it instead of floating too high.
+- **Menu theme**: Applied the selected Menu theme (Frosted Dark/Light/Auto or Solid/AMOLED) to Reels long-press floating buttons and speed choice pills.
+
+## [0.0.96] - 2026-12-20
+
+### ✨ Improvements
+- **Menu theme**: Renamed `Frosted glass theme` to `Menu theme` and integrated all HushGram popups, dialogs (`GlassMenu.dialogPane`, `ScreenColors` `AlertDialog`s, and `CustomDialog`s), and flyout menus (`GlassMenu.OPEN` and HushGram `PopupMenu`s) into it, with live theme-change updates, contrast adaptation, and AMOLED black support.
+
+## [0.0.95] - 2026-12-20
+
+### ✨ New Features
+- **Move Reels fullscreen exit button**: Moves the Reels fullscreen exit button up (`54dp`) so it sits cleanly above HushGram's seekbar and duration label instead of behind them.
+- **Move Reels 2x speed hint**: Moves the `"Slide down to lock 2x speed"` indicator up (`44dp`) so it does not overlap with HushGram's Reels seekbar.
+
+## [0.0.94] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Clean profile menu**: Fixed intermittent misses where duplicate HushGram profile extras still appeared in the 3-dots profile menu by wrapping `Window.Callback` (`dispatchTouchEvent` / `onWindowFocusChanged`) with staggered checks and attaching `OnGlobalLayoutListener`, `OnPreDrawListener`, and `OnScrollChangedListener` directly to each `PopupDecorView` root.
+
+### ✨ Improvements
+- **FRgram settings**: Updated the Reels long-press floating buttons preview to show 4 buttons in an arch layout.
+
+## [0.0.93] - 2026-12-20
+
+### ✨ Improvements
+- **FRgram settings**: Redesigned `PatchPreviewView` to match HushGram's side-by-side `Off` / `On` dual mini-phone skeleton previews, showing each patch's exact before/after Instagram screen layout.
+
+## [0.0.92] - 2026-12-20
+
+### ✨ Improvements
+- **Frosted glass theme (Solid + AMOLED)**: When `Solid (Match Instagram theme)` is selected and HushGram's AMOLED / black look (`GLASS_TAB_BAR_TINT = AMOLED`, `SETTINGS_BLACK_LOOK`, or pure black `DecorView` background) is active, flyout menus and pills now use pure AMOLED black (`#000000`).
+
+## [0.0.91] - 2026-12-20
+
+### ✨ New Features
+- **Clean profile menu**: Added a new patch and FRgram Settings toggle (`Menus` → `Profile Menu`) that hides duplicate HushGram extra rows (`Save profile picture`, `View profile picture`, `Save profile`, `Copy username`, `Copy full name`, `Copy bio`, `Select text`) from Instagram's default 3-dots profile menu whenever HushGram's `Profile extras button` setting is enabled.
+
+## [0.0.90] - 2026-12-20
+
+### 🗑️ Removed
+- **Rounded Save button**: Removed the `Rounded Save button` option from `Fix HushGram Reels row buttons` and FRgram Settings.
+
+## [0.0.89] - 2026-12-20
+
+### 🗑️ Removed
+- **Frosted flyout menus**: Removed `Frosted flyout menus` from the patch bundle and FRgram Settings.
+
+## [0.0.88] - 2026-12-20
+
+### 🗑️ Removed
+- **Frosted HushGram popups**: Removed `Frosted HushGram popups` from the patch bundle and FRgram Settings.
+
+## [0.0.87] - 2026-12-20
+
+### ✨ New Features
+- **Frosted glass theme**: Added a `Solid (Match Instagram theme)` option in `Frosted glass theme` (`Menus` → `Appearance`) that disables blur and renders a clean solid Dark (`#181B20`) or Light (`#FFFFFF`) surface matching Instagram's current Dark/Light mode.
+
+## [0.0.86] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Bottom sheets**: Removed frosted glass styling from all bottom sheets (`styleBottomSheets` removed from `FrostedGlassMenus`).
+- **Profile Following flyout**: Fixed `findFollowingButtonAnchor` so it selects the clickable `"Following ▾"` button (width `>= 90dp`, lowest on screen) instead of the `"following"` stats label at the top-right, anchoring the flyout directly underneath the button at its exact width.
+- **No sheet flash**: Kept the underlying bottom sheet invisible (`alpha = 0f`) while executing flyout actions so it never flashes on screen, only restoring visibility if a sub-sheet (like Report or Playback speed) stays open.
+
+## [0.0.85] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Reels exclusion**: Excluded the Reels section (`clips_viewer_view_pager`, `clips_swipe_refresh_container`, `clips_author_info_component`) from `FrostedGlassMenus` and `StoryFlyoutMenu` so Reels menus, sheets, and popups remain completely untouched by frosted glass and flyout conversions.
+
+## [0.0.84] - 2026-12-20
+
+### ✨ New Features
+- **FRgram settings**: Added custom-drawn `PatchPreviewView` mini previews (inspired by HushGram's `GlassPreviewRow`) inside each patch's expandable details card and the `Frosted glass theme` card so every patch visually illustrates what it does.
+
+## [0.0.83] - 2026-12-20
+
+### ✨ Improvements & Fixes
+- **Frosted flyout menus**: Fixed `PopupWindow` card detection (`findInnermostMenuCard` + clearing opaque wrapper/RecyclerView backgrounds) so Instagram flyouts like Profile Notifications and Profile 3-dots overflow menus render live frosted glass blur while keeping all items functional.
+- **Bottom sheets**: Upgraded `styleBottomSheets` (e.g. Account Switcher) to use live GPU frosted glass blur (`FrostedSurfaceDrawable` with `excludeDuringRecord` on `layout_container_bottom_sheet` to avoid recursion).
+- **DMs**: Removed frosted glass blur from Direct message long-press menus/reaction bars as requested.
+
+## [0.0.82] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Crash fix**: Fixed `RenderNode` recursion / crash by using non-recursive `TranslucentFrostDrawable` for views inside the activity's `DecorView` subtree (DM overlays & bottom sheets), stopping `LinearLayout` child mutation on Instagram's own menus, and replacing in-`draw()` `postInvalidateOnAnimation()` with a lifecycle-managed `Handler` tick.
+- **Profile Following flyout**: Matched flyout width to the `"Following"` button container and positioned it directly beneath it.
+- **Flyout actions**: Restored underlying sheet alpha before dispatching row clicks and added `MotionEvent` tap fallback so all flyout options work reliably.
+
+## [0.0.81] - 2026-12-20
+
+### ✨ New Features
+- **Frosted glass theme**: Added a `Frosted glass theme` selector in FRgram Settings (`Menus` → `Appearance`) to choose between **Dark**, **Light**, and **Auto (match surface)** for all frosted glass blur surfaces (flyout menus, popups, bottom sheets, and Refresh pill).
+
+## [0.0.80] - 2026-12-20
+
+### ✨ Improvements
+- **Live frosted glass blur**: Updated `FrostedGlassMenus`, `StoryFlyoutMenu`, and `HushGramRowFix` (`FrostedPillDrawable` and `RefreshBackdropTintView`) to re-record the activity's `contentRoot` `RenderNode` live (~40fps via `postInvalidateOnAnimation()`, guarded against recursion) so playing videos in Reels, Feed, and Stories animate smoothly behind all frosted glass surfaces.
+
+## [0.0.79] - 2026-12-20
+
+### ✨ New Features & Fixes
+- **Frosted glass blur reliability**: Fixed `RenderNode` display-list caching (`!node.hasDisplayList()` + attach/detach cache invalidation) across `FrostedGlassMenus`, `StoryFlyoutMenu`, and `HushGramRowFix` so frosted blur renders reliably every time instead of only on first open.
+- **Flyout row dividers**: Added `1px` hairline dividers between rows in HushGram & Instagram flyout menus (matching Story flyout menu).
+- **DM long-press & bottom sheets**: Added frosted glass blur styling for Instagram Direct long-press message menus / super-react pills (`Frosted flyout menus`) and bottom sheets such as Account Switcher (`Frosted HushGram popups`).
+- **Post flyout menu**: Added patch + settings toggle to turn Feed post options bottom sheets into a slim frosted-glass flyout anchored to the post menu button.
+- **Profile Following flyout**: Added patch + settings toggle to turn Profile `"Following"` bottom sheets into a slim frosted-glass flyout anchored to the `"Following"` button.
+
+## [0.0.78] - 2026-12-20
+
+### ✨ New Features
+- **Frosted flyout menus**: Added a dedicated patch and FRgram Settings toggle (`Menus` → `Flyout Menus`) to restyle all Instagram (`PopupWindow`) and HushGram (`GlassMenu`) flyout menus with a GPU-blurred frosted glass background matching the floating navigation bar and Story flyout menu.
+- **Frosted HushGram popups**: Added a dedicated patch and FRgram Settings toggle (`Menus` → `HushGram Popups`) to restyle HushGram popup dialogs with the same frosted glass blur.
+
+## [0.0.77] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels row buttons**: Matched `RoundedBookmarkDrawable` size to the sibling Like/Comment/Share icon bounds (`measureSiblingIconSizePx`, capped at `24dp` centered inside the `ImageView` bounds) so the rounded Save icon is no longer oversized.
+
+## [0.0.76] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Glass refresh pill**: When HushGram's auto-hide navbar hides `tab_bar` in Reels (via visibility or `translationY`), the Refresh pill now moves down above the system navigation bar and removes the bright navbar cutout from the blurred backdrop tint. Also dynamically tracks `tab_bar` while the pill is open.
+
+## [0.0.75] - 2026-12-20
+
+### ✨ New Features
+- **Fix HushGram Reels row buttons**: Added a `Rounded Save button` option in FRgram Settings (`Reels` → `Row Buttons`) that replaces the sharp-cornered Save bookmark icon with a modern rounded bookmark (`RoundedBookmarkDrawable`) matching the Like, Comment, and Share icons.
+
+## [0.0.74] - 2026-12-20
+
+### ✨ Improvements
+- **Glass refresh pill**: Increased left prompt text size to `18.5sp`, shifted Cancel/Refresh buttons left for symmetric `5.5dp` top/bottom/right margins, and widened the Refresh (`✓`) button into a `56dp` capsule to prevent accidental taps on Cancel.
+
+## [0.0.73] - 2026-12-20
+
+### ✨ New Features
+- **Story flyout menu**: Added a new patch and FRgram Settings toggle (`Stories` → `Menu`) that replaces Instagram's "About this story" bottom sheet with a slim, frosted-glass floating flyout menu anchored directly below the Story top-right menu button (with `RenderNode` + `RenderEffect` blur matching the floating navigation bar).
+
+## [0.0.72] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Direct accounts in search**: Hooked `RecentSearchDataSource` to stop Instagram from converting recent account entries into `Keyword` super-keyword entries (`ig_search_nullstate_recent_account_super_keyword`), so tapping a recent account in Recent search history opens the account profile directly instead of the search results page.
+
+## [0.0.71] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Direct accounts in search**: Applied direct-account filtering to Recent search history as well (empty query now shows direct `@account` entries and hides keyword rows when accounts are present, while typing keeps the single top keyword row + direct accounts below).
+
+## [0.0.70] - 2026-12-20
+
+### ✨ Improvements
+- **Glass refresh pill**:
+  - Added a subtle `6dp` GPU blur (`RenderNode` + `RenderEffect`) to the dimmed backdrop tint while keeping the floating navigation bar cutout completely sharp and full bright.
+  - Replaced `Window.setBackgroundBlurRadius` with `FrostedPillDrawable` (`20dp` GPU blur + `1.25x` saturation + frosted tint + top sheen + hairline rim) so the refresh pill matches the frosted glass look of HushGram's floating navigation bar.
+
+## [0.0.69] - 2026-12-20
+
+### ✨ Improvements
+- **FRgram settings**: Added expandable detailed explanations (`Details ▾` / `Hide details ▴`) for every patch in FRgram settings, and included details in settings search.
+
+## [0.0.68] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **FRgram settings**: Removed the leftover `Keep Home feed position` entry from settings.
+- **Direct accounts in search**: Preserved recent search history when the search query is empty so tapped direct accounts remain as direct accounts and tapped keywords remain as keywords in recent searches.
+
+## [0.0.67] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Glass refresh pill**: Fixed the backdrop tint cutout around the floating navigation bar so the left and right edges of the nav bar are no longer darkened (`RefreshBackdropTintView` now reads HushGram `GlassTabBar`'s exact `shapes`/`rect` bounds and subtracts the `7dp` inner pill padding in the fallback).
+
+## [0.0.66] - 2026-12-20
+
+### ✨ Improvements
+- **Direct accounts in search**: Updated `DirectSearchAccounts.reorder` to keep only the single top keyword search row (`🔍 <query>`) at index 0 and show only direct account results (`SearchItemModel`) below it, hiding all extra keyword suggestion rows.
+
+## [0.0.65] - 2026-12-20
+
+### 🐛 Bug Fixes
+- **Direct accounts in search**: Disabled `enable_account_super_keywords` (`superKeywordFlag`) in both GraphQL (`TypeaheadSearchQuery`) and REST (`fbsearch/ig_typeahead/`, `fbsearch/keyword_typeahead/`) search requests so Instagram returns direct `@account` rows instead of `🔍✨` super-keyword preview rows, while keeping account results prioritized at the top.
+
+## [0.0.64] - 2026-12-19
+
+### ✨ New Patch
+- **Direct accounts in search**: Added `DirectSearchAccounts` (`DirectSearchAccountsPatch.kt`) to place direct account / entity results (`SearchItemModel`) above keyword suggestions (`KeywordSearchModel`) in Instagram's search typeahead list, matching MyInsta's behavior so you can open profiles directly while searching instead of navigating to the search results page and switching to the Accounts tab.
+
+## [0.0.63] - 2026-12-19
+
+### 🧹 Cleanup
+- **Fix Burn-in guard like heart**: Removed from the active patch bundle and FRgram settings (source preserved on disk).
+
+## [0.0.62] - 2026-12-19
+
+### 🐛 Bug Fixes & Updates
+- **Fix Burn-in guard like heart**: Fixed `BurnInHeartFix` getting overwritten by HushGram's `BurnInGuard.DRAW` listener (which attaches later when dimming starts) by invoking HushGram's `BurnInGuard.lift(activeHeart)` directly and re-appending our `OnPreDrawListener` to the end of `ViewTreeObserver`.
+- **Fix HushGram tab bar height**: Removed from the active patch bundle (source preserved on disk).
+
+## [0.0.61] - 2026-12-19
+
+### ✨ Improvements
+- **Fix HushGram tab bar height**: Replaced the custom slider with direct support for HushGram's own `Settings.GLASS_TAB_BAR_HEIGHT` (`SLIM`, `COMPACT`, `STANDARD`, `TALL`, `EXTRA_TALL`), fixing `WRAP_CONTENT` / live updates on Instagram 459.
+- **Glass refresh pill**: Replaced the refresh SVG icon with a checkmark (`✓`) drawn at the exact same `3.0 px` stroke thickness and round cap/join as the cancel (`✕`) icon.
+
+## [0.0.60] - 2026-12-19
+
+### ✨ New Patch & Updates
+- **Fix HushGram tab bar height**: Added `TabBarHeightFix` (`TabBarHeightFixPatch.kt`) and `Tab Bar Height` dialog (`36–84 dp`, default `52 dp`) to enforce a consistent height on HushGram's Glass tab bar (`tab_bar`).
+- **Fix HushGram Reels row buttons**: Locked `Vertical Offset` to `+12 dp` (`getVerticalOffsetDp`) and removed the `Reels Row Position` controls from FRgram settings.
+- **Lock Reels sheets at half screen**: Removed from the active patch bundle (source preserved on disk).
+
+## [0.0.59] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels long-press buttons**: Suppressed the split-second flash of Instagram's pause and mute icons (`clips_pause_and_mute_component`, `clips_pause_button`, `clips_mute_button`) for `450ms` after releasing/dismissing the floating long-press buttons (`hidePauseMuteIcons`).
+
+## [0.0.58] - 2026-12-19
+
+### ✨ Improvements
+- **Glass refresh pill**: Locked in `3.0 px` icon thickness and `+5 dp` cancel button horizontal offset as defaults, removed the `Refresh Pill Style` controls from settings, and made the Refresh button a circular icon-only button matching the Cancel button.
+
+## [0.0.57] - 2026-12-19
+
+### ✨ Improvements
+- **Glass refresh pill**: Added **Refresh Icon-Text Gap** (`-4` to `16 dp`, default `6 dp`) slider to `GlassRefreshPillDialog` with live preview and persistence in `HushGramRowFix`.
+
+## [0.0.56] - 2026-12-19
+
+### ✨ Improvements
+- **Glass refresh pill**: Locked in the requested pill defaults (`0 dp` width offset matching nav bar, `45 dp` height, `100%` text size, `28 dp` icon size, `+4 dp` horizontal button offset), removed the old size/position sliders, and added **Icon Thickness** (`1.2–4.5 px`, default `1.9 px`) and **Cancel Button Horizontal** (`-48` to `+16 dp`, default `0 dp`) sliders to `GlassRefreshPillDialog`.
+
+## [0.0.55] - 2026-12-19
+
+### ✨ New Patch
+- **Fix Burn-in guard like heart**: Added `BurnInHeartFix` (`BurnInHeartFixPatch.kt`) so Instagram's double-tap `LikeActionView` heart animation stays at full brightness while HushGram's `BurnInGuard` dims Reels controls (when `dimHeart()` is off), lifting the dimmed ancestor to `1f` and keeping non-heart sibling controls dimmed at `0.25f` regardless of whether HushGram's `Change the like animation` patch is active.
+
+## [0.0.54] - 2026-12-19
+
+### ✨ Improvements
+- **Glass refresh pill**: Matched the refresh (`Paint.Style.FILL`) and close `✕` (`1.9f * s`) icon stroke thickness to Instagram's floating nav bar icons, and added a **Buttons Horizontal** (`-48` to `+16 dp`) slider to `Refresh Pill Size` (`GlassRefreshPillDialog`) with live preview.
+
+## [0.0.53] - 2026-12-19
+
+### ✨ Improvements
+- **Glass refresh pill**: Added **Text Size** (`60%–150%`, default `100%`) and **Icon Size** (`12–28 dp`, default `20 dp`) sliders to `Refresh Pill Size` (`GlassRefreshPillDialog`) with live preview scaling and persistence in `HushGramRowFix`.
+
+## [0.0.52] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Lock Reels sheets at half screen**: Removed all height/`translationY` overrides so HushGram's sheet height is untouched, skipped Comments and Likes & Plays sheets (`isCommentOrLikesSheet`), and kept only content-scroll locking (`disableNested`/`restoreNested`) for Share, Save, and More sheets.
+- **Fix HushGram Reels long-press buttons**: Dismisses the floating long-press menu (`overlay.performClick()`) when releasing in the same position without sliding onto any button.
+
+## [0.0.51] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Lock Reels sheets at half screen**: Fixed the regression in `ReelsSheetLock` by restoring `bottom_sheet_container_view` (`findShownSheet`) as the primary Y-anchor via `getLocationInWindow` (`[20%, 85%]` of window height), disabling `isNestedScrollingEnabled()` across the entire `layout_container_bottom_sheet` hierarchy during upward swipes (covering Share, Save, and More sheets without breaking touch handling), and clamping the translated sheet ancestor so the small Reel stays visible on top across all sheets.
+
+## [0.0.50] - 2026-12-19
+
+### ✨ New Patch
+- **Fix HushGram Reels long-press buttons**: Copies `MyInsta.apk`'s `reels_long_press_fanout_menu` interaction behavior onto HushGram's `LongPressButtons$Overlay` — smooth fan-out entrance animation, generous `48dp` radial nearest-button drag-to-highlight around disc centers, haptic ticks on option focus change, `1.24x` highlight scale with brightened disc & dimmed neighbors, `220ms` hover-to-open Speed choices while dragging, and deterministic release-to-select (or release-off-buttons to exit) without double-firing.
+
+## [0.0.49] - 2026-12-19
+
+### 🔄 Reworked
+- **Lock Reels sheets at half screen**: Fully reworked `ReelsSheetLock` so Share, Save, and More sheets behave identically to Comments and Likes & Plays — targets the actual sliding sheet root inside `layout_container_bottom_sheet` (`findSlidingSheet`), blocks both nested scroll and parent touch interception (`requestDisallowInterceptTouchEvent`) when swiping up outside the drag handle, clamps `translationY` immediately after every touch event as well as in `OnPreDraw`, and uses stability-based settling across `[15%, 88%]` window height.
+
+## [0.0.48] - 2026-12-19
+
+### ✨ Improvements
+- **Glass refresh pill**: Enlarged the refresh (`20dp`) and close (`18dp`) icons, unified button padding to `8dp` on all 4 sides (and matched the pill's outer button margin), and added a dimmed backdrop tint (`RefreshBackdropTintView`) that clips out the floating nav bar pill so only the refresh pill and nav bar remain at full brightness.
+
+## [0.0.47] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels row buttons**: Fixed the Reels option menu (`More`) button disappearing by keeping `More` and faded UFI buttons/wrappers inside `clips_ufi_component` visible at full alpha (`restoreMoreInColumn`), requesting layout when restored so `ReelButtonRow` never drops them, and clamping `fit` scaling to `MIN_FIT_SCALE`.
+
+## [0.0.46] - 2026-12-19
+
+### ✨ Improvements
+- **Glass refresh pill**: Made both the refresh SVG icon (`Paint.Style.FILL_AND_STROKE`, `strokeWidth = 3.2f`) and close `✕` icon (`2.8f * s`) bold and thick.
+
+## [0.0.45] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Lock Reels sheets at half screen**: Fixed `ReelsSheetLock` by tracking `sheet.getTop() + sheet.getTranslationY()` (handling sheets positioned via layout top or `translationY`), adding a direct `bottom_sheet_container_view` fallback lookup, and disabling nested scrolling (`setNestedScrollingEnabled(false)`) on inner `RecyclerView` / `AbsListView` / `ScrollView` content during upward swipes so only the list content scrolls while the sheet stays at half-screen unless the top handle is grabbed.
+
+## [0.0.44] - 2026-12-19
+
+### 🧹 Cleanup
+- Removed **Keep Home feed position** and **Stabilize Reels seekbar** from the active patch bundle (source files preserved on disk).
+- Removed the **Fixed height (no drop)** option from `HushGramRowFix`, `HushGramRowFixDialog`, and `FrgramSettings`.
+
+## [0.0.43] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Keep Home feed position**: Fixed `findHomeList` so it always targets the actual Home `RecyclerView`/`ListView` (never the `refreshable_container` wrapper) and enforces `ensureStoriesBelowTopBar` whenever `curOffset <= 2`.
+- **Stabilize Reels seekbar**: Fixed settled-page detection (`page.getLocationInWindow` vs `pagerTopInWindow` instead of `page.getTop()`, which is non-zero in `ViewPager2`/`RecyclerView`) and added `lastKnownSeekTy` fallback for incoming pages.
+- **Fix HushGram Reels row buttons**: Applied the user's `Vertical Offset` slider (`offsetPx`) *after* the automatic seekbar-clearance clamp so `Reels Row Position` can freely adjust the row vertically.
+
+## [0.0.42] - 2026-12-19
+
+### ✨ Improvements
+- **Glass refresh pill**: Replaced `RefreshIconDrawable`'s refresh arrow with the exact filled SVG path (`256x256` viewBox, `translate(161.9206, 1.4066) rotate(60) scale(2.06)`).
+
+## [0.0.41] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Glass refresh pill**: Fixed the pill sitting too high above the floating nav bar by switching to `FLAG_LAYOUT_IN_SCREEN` + `Gravity.TOP` with `computeRefreshPillTopY` (`tab_bar` screen Y + `paddingTop` - pill height - `10 dp`), eliminating double-counted navigation bar insets and `tab_bar` padding.
+
+## [0.0.40] - 2026-12-19
+
+### ✨ New Features
+- **Layout / Reels (`Lock Reels sheets at half screen`)**: Added a new Morphe patch ([ReelsSheetLockPatch.kt](patches/src/main/kotlin/app/frgram/patches/layout/ReelsSheetLockPatch.kt)) and **FRgram settings** toggle (**Reels → Sheets**) that keeps Reels comment, share, likes/plays, options, and save sheets at half-screen while scrolling their content, expanding only when grabbing and swiping up the top bar handle.
+
+## [0.0.39] - 2026-12-19
+
+### ✨ New Features
+- **Feed (`Keep Home feed position`)**: Added a new Morphe patch ([KeepHomeFeedPatch.kt](patches/src/main/kotlin/app/frgram/patches/layout/KeepHomeFeedPatch.kt)) and **FRgram settings** toggle (**Feed → Home Feed**) that preserves the Home feed's vertical scroll offset when returning from other tabs/sections and prevents the Story tray from sliding under the blurred top bar (`ensureStoriesBelowTopBar`).
+
+## [0.0.38] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels row buttons**: Prevented action buttons and counts from overlapping the seekbar duration label (`0:04 / 0:08`) when a Reel has no song line (clamped `targetTop + newRowH` at `20 dp` above `SeekBar`, and updated `Fixed height (no drop)` to preserve `observedMaxUnderLineDp` across song+time vs time-only Reels).
+- **Glass refresh pill**: Fixed the circular refresh arrow geometry in `RefreshIconDrawable` and added a frosted glass look matching the floating nav bar (`Window.setBackgroundBlurRadius` on Android 12+ with translucent gradient sheen & rim).
+
+## [0.0.37] - 2026-12-19
+
+### ✨ Improvements
+- **Glass refresh pill**: Matched the default pill width to the floating nav bar's exact inner pill width (`computeNavBarPillWidthPx`) and added **Refresh Pill Size** (`GlassRefreshPillDialog`) under **Feed → Refresh Popup** with **Pill Width Offset** (`-80 dp` to `+80 dp`) and **Pill Height** (`40 dp` to `84 dp`) sliders and a live preview alongside the real floating nav bar proportions.
+
+## [0.0.36] - 2026-12-19
+
+### ✨ Improvements
+- **Modularized Patches & Settings**: Split all features into separate Morphe patches and matching Instagram Settings categories/toggles:
+  - **Settings**: `FRgram settings`
+  - **Layout / Reels**: `Fix HushGram Reels row buttons` (`Reels row fix`, `Fixed height (no drop)`, `Reels Row Position`) and `Stabilize Reels seekbar`
+  - **Layout / Stories**: `Minimal Story reply bar`
+  - **Layout / Feed**: `Glass refresh pill`
+
+## [0.0.35] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels row buttons**: Fixed the Reels bottom section glitching and showing duplicate names/buttons by removing the `band.scrollTo` override from `stabilizeSeekBar` and instead only holding the seekbar holder's settled `translationY` while a page is actively scrolling.
+
+## [0.0.34] - 2026-12-19
+
+### ✨ New Features
+- **Feed / Refresh Popup (`Glass refresh pill`)**: Restyles HushGram's `"Refresh this list?"` confirmation dialog into a floating translucent glass pill positioned right above the bottom navigation bar (`tab_bar`) with no background dim, a circular `✕` dismiss button, and a `↻ Refresh` pill button. Toggleable in **FRgram settings**.
+
+## [0.0.33] - 2026-12-19
+
+### ✨ Improvements
+- **FRgram Settings**: Restored the full-screen, HushGram-style modern settings UI (`FrgramSettings`) with search, category chips (**Reels**, **Stories**), sub-categories (**Row Buttons**, **Reply Bar**), and tinted vector row icons (lock, sliders, and the custom Story message icon).
+
+## [0.0.32] - 2026-12-19
+
+### ✨ New Features
+- **Minimal Story reply bar**: Added a **Minimal Story reply bar** toggle in the FRgram settings dialog (`HushGramRowFixDialog`) that removes the pill outline/background on Stories (`message_composer_container`), adds the custom 24x24 rounded-square message SVG icon (`22dp` matching Like & Share), enlarges `"Send message"` text by `1.3x` at `60%` opacity (`0x99FFFFFF`), and aligns it on the same vertical midline as Like & Share (restoring automatically when typing or toggled off).
+
+## [0.0.31] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels row buttons**: Fixed the Reels seekbar jumping while scrolling vertically by computing `ReelSeekRoom`'s lift from the seekbar's resting position inside `page` relative to `clips_viewer_view_pager` (rather than `getLocationInWindow` mid-scroll) and keeping the seekbar holder and `clips_media_info_component` band steady on every frame.
+
+## [0.0.30] - 2026-12-19
+
+### ✨ New Features
+- **Fix HushGram Reels row buttons**: Added a **Fixed height (no drop)** switch to the **Reels Row Position** screen. When enabled, the button row stays at the under-name line height on all Reels instead of dropping down on Reels that have nothing under the username.
+
+## [0.0.29] - 2026-12-19
+
+### ✨ New Features
+- **Fix HushGram Reels row buttons**: Added **Button Gap** (`-6 dp` to `+20 dp`, default `4 dp`) and **Count Gap** (`-10 dp` to `+20 dp`, default `0 dp`) sliders with `-1` / `+1` step buttons to the **Reels Row Position** dialog, updating both the 9:16 real skeleton preview and HushGram's live Reels button row.
+
+## [0.0.28] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Fix HushGram Reels row buttons**: Prevented the menu (`More`) button in HushGram's `ReelButtonRow` from disappearing after a few seconds by keeping `ReelButtonRow$Button` stand-ins visible at `clips_ufi_component`'s effective alpha (`colAlpha`) whenever the column itself is not dimmed by Clear mode or Burn-in guard.
+
+## [0.0.27] - 2026-12-19
+
+### ✨ New Features
+- **Fix HushGram Reels row buttons**: Added a **Reels Row Position** screen (accessible from the pinned **FRgram settings** row in Instagram Settings) with a real 9:16 Reels skeleton preview and a `-40 dp` to `+40 dp` vertical offset slider (`-1` / `+1` fine steps + `Reset` + `Save`) to move the button row vertically in real time.
+
+## [0.0.26] - 2026-12-19
+
+### ✨ New Features
+- **Fix HushGram Reels row buttons**: Scrapped previous FRgram patches from the active bundle (all existing files preserved on disk) and added a focused patch that lowers HushGram's `ReelButtonRow` stand-in buttons so they align on the same line as the author's `@username` instead of sitting too high.
+
+## [0.0.25] - 2026-12-19
+
+### ✨ New Features
+- **Layout / Reels (`Layout / Reels`)**: Added **Copy Reels UI params** and **Paste Reels UI params** (JSON export/import via clipboard or text input) in both **FRgram Settings** and the **Reels Layout Editor** top bar, including `enabled`, `countGapDp`, and every element's position, size, opacity, and visibility.
+
+## [0.0.24] - 2026-12-19
+
+### ✨ New Features
+- **Layout / Reels (`Layout / Reels`)**: Added an **On/Off** toggle for **Reels UI elements** both in FRgram Settings and as a `UI: ON` / `UI: OFF` pill in the Reels Layout Editor top bar. Turning it off disables FRgram's custom Reels overlay live (no restart needed) so HushGram's Reels UI settings apply.
+
+## [0.0.23] - 2026-12-19
+
+### ✨ Improvements
+- **Layout / Reels (`Layout / Reels`)**: Mirrored `effectiveAlpha(target, root)` across all `StandIn` elements (top bar, author, extras, and action buttons) so HushGram's **Burn-in guard** dims and restores every customized Reels element in sync.
+
+## [0.0.22] - 2026-12-19
+
+### ✨ Improvements
+- **Layout / Reels (`Layout / Reels`)**: Made the Reels overlay reactive to HushGram patches: tracks `tab_bar` auto-hide (`visibility` and `translationY`) so action buttons, `@username`, `Audio / Info`, `Followed by`, and `Caption` glide down smoothly when the navbar hides, mirrors `clips_viewer_action_bar` cutout translation, and respects `View.GONE` set by other patches.
+
+## [0.0.21] - 2026-12-19
+
+### ✨ New Features
+- **Layout / Reels (`Layout / Reels`)**: Added a global **Count Gap** slider (`-10dp` to `+20dp`) in the **Reels Layout Editor** Style tab to adjust the spacing between all Reels action icons and their counts at once.
+
+## [0.0.20] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Layout / Reels (`Layout / Reels`)**: Fixed **Followed by** and **Search pill** hiding by dynamically resolving `TextContent`'s obfuscated `List` getter, reading `AccessibilityNodeInfo` text/contentDescription, and scanning extras leaf-first so exact rows/pills are bound.
+
+## [0.0.19] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Layout / Reels (`Layout / Reels`)**: Fixed the `More` (`⋮`) menu button disappearing/reappearing during UFI fade animations by keeping buttons collected regardless of transient `alpha == 0`.
+- **Layout / Reels (`Layout / Reels`)**: Fixed action buttons without counts dropping lower than buttons with counts by anchoring `StandIn` vertical center (`y` and `pivotY`) to the icon height rather than `icon + count` height.
+
+## [0.0.18] - 2026-12-19
+
+### ✨ Improvements
+- **Layout / Reels (`Layout / Reels`)**: Modernized the **Reels Layout Editor** controls with an **Undo** stack, a horizontal **element selector chip strip** (easy 1-tap selection of hidden or overlapping items), a tabbed **Style** (`Size`/`Opacity` with live `%` readouts) & **Move** (`1px`/`5px`/`10px` step toggle, `Center H`, and D-pad arrows) inspector.
+
+## [0.0.17] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Layout / Reels (`Layout / Reels`)**: Fixed **Followed by** and **Search pill** detection by raising the view-tree scan depth to `18`, reading Litho `ComponentHost.getTextContent()` text items, and detecting clickable in-stream search pills positioned above `clips_author_info_component`.
+
+## [0.0.16] - 2026-12-19
+
+### ✨ Improvements
+- **Layout / Reels (`Layout / Reels`)**: Left-anchored author elements (`@username`, `Audio / Info`, `Followed by`, `Caption`) now clamp inside the screen edges and automatically scale down when long so they never go off-screen or overlap `Follow` or right-side action buttons.
+
+## [0.0.15] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Layout / Reels (`Layout / Reels`)**: Left-anchored `@username`, `Audio / Info` (line under name), `Followed by`, and `Caption` in both the Layout Editor preview and runtime `StandIn` overlay so varying text lengths stay aligned identically on both screens, and sorted `clips_author_info_component` children top-to-bottom when selecting `NAME_LINE`.
+
+## [0.0.14] - 2026-12-19
+
+### 🔧 Changes
+- Restored **FRgram settings** (`frgramSettingsPatch`, `default = true`, `category("Settings")`) in Morphe Patcher's patch list, matching HushGram's setup.
+
+## [0.0.13] - 2026-12-19
+
+### ✨ New Features & Fixes
+- **Layout / Reels (`Layout / Reels`)**: Added **Followed by** (`clips_follow_prompt_followed_by_others_you_know`, `clips_follow_prompt_mutuals`, `clips_follow_prompt_redesign_content`) to the Reels Layout Editor and overlay.
+- **Layout / Reels (`Layout / Reels`)**: Fixed **Audio / Info** (line under name) to match single-line Litho `ComponentHost`s (`<= 32dp`) below `@username`, and improved **Search pill** detection via child text hints and in-stream pill bounds.
+
+## [0.0.12] - 2026-12-19
+
+### 🔧 Changes
+- Removed **Move Reels author row to top** (`ReelsAuthorRowToTopPatch` and `ReelsLayout.java`) — author/caption positioning is now handled directly by the Reels Layout Editor.
+- Made **FRgram settings** an internal default-on dependency patch (`name = null`) so it is hidden from the Morphe Patcher patch list while still automatically applied whenever FRgram patches are installed.
+
+## [0.0.11] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Settings & Layout Editor**: Applied `WindowInsets` (`systemBars` + `displayCutout`) padding to both `FrgramSettings` and `ReelsLayoutEditor` dialogs so content no longer goes behind the status bar or gesture navigation bar on Android 15+.
+
+## [0.0.10] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Layout / Reels (`Layout / Reels`)**: Fixed blank Reels screen regression from `0.0.9` by removing `setAlpha(0f)` on hidden original views (which caused `StandIn` draws and matched containers to vanish), guarding against binding full-screen/large containers, and throttling deferred view scans to every `250ms`.
+
+## [0.0.9] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Layout / Reels (`Layout / Reels`)**: Fixed `Follow`, `Story ring` (avatar siblings + container), and `Caption` (`clips_caption_component`) by re-checking deferred-layout views on every `PreDraw` tick, adding exact Follow resource IDs + geometric fallback beside `@username`, and enforcing both `View.INVISIBLE` and `alpha = 0f` on hidden views.
+
+## [0.0.8] - 2026-12-19
+
+### ✨ New Features
+- **Layout / Reels (`Layout / Reels`)**: Added **Activity bubbles** (`clips_follow_prompt_social_context_view`, `clips_viewer_blend_social_context_pill`, `clips_reactions_overlay`, `clips_viewer_emoji_reaction_bar`), **Search pill** (`clips_viewer_high_intent_discovery_header_entrypoint`, `clips_viewer_pill`), **Reply bar** (`clips_reply_bar_pill`), and **Sponsored** (`clips_sponsored_label`) to the Reels Layout Editor and runtime overlay.
+
+## [0.0.7] - 2026-12-19
+
+### 🐛 Bug Fixes
+- **Layout / Reels (`Layout / Reels`)**: Fixed Reels top bar (`clips_viewer_action_bar`, `clips_viewer_camera_button`, `clips_viewer_action_bar_title_container`, `Friends`), `clips_caption_component`, `Follow`, `PFP` + story ring, and `clips_viewer_below_profile_pic_subtitle_text` / `clips_viewer_subtitle_text` (line under name) being reset to visible by Litho re-binds and missing non-`TextView` `ComponentHost` nodes.
+
+## [0.0.6] - 2026-12-19
+
+### ✨ New Features
+- **Layout / Reels (`Layout / Reels`)**: Added 1px directional arrow nudge controls (`◀`, `▲`, `▼`, `▶`) to the **Reels Layout Editor** inspector — tap for 1px precision movement, or long-press for fast continuous movement.
+
+## [0.0.5] - 2026-12-19
+
+### 🐛 Bug Fixes & Improvements
+- **Layout / Reels (`Layout / Reels`)**: Fixed action button count labels overlapping icons by pairing each button with its count view in a single stand-in.
+- **Layout / Reels (`Layout / Reels`)**: Fixed hiding/moving for the Reels top bar (`Create`, `Reels`, `Friends`), `Follow` button, `PFP` + Story ring container, and the line under the author name.
+- **Layout / Reels (`Layout / Reels`)**: Added the `Repost` button to the Reels layout editor and overlay, and reworked the live preview to match Instagram's real Reels UI.
+
+## [0.0.4] - 2026-12-19
+
+### ✨ New Features
+- **Settings (`Settings`)**: Redesigned **FRgram settings** as a full-screen, HushGram-style modern UI with a pure-black/light-adaptive theme, top back bar, `FRgram` header, live search bar, category filter chips, rounded cards with modern `Switch` toggles, and a bottom **Restart now** bar.
+
+## [0.0.3] - 2026-12-19
+
+### ✨ New Features
+- **Layout / Reels (`Layout / Reels`)**: Upgraded the Reels layout editor with a centered 9:16 live preview canvas and outer controls, added top bar (`Reels` heading, `Friends`, `Create`) and author elements (`PFP`, `@username`, `Follow`, `Audio / Info`, `Caption`), and added PicsArt-style magnetic snapping & alignment guide lines (`Snap: ON/OFF`).
+
+## [0.0.2] - 2026-12-19
+
+### ✨ New Features
+- **Layout / Reels (`Layout / Reels`)**: Added **Reels button layout editor** (`ReelsButtonLayoutPatch`) with a PUBG-style full-screen live preview editor in **FRgram settings** to drag, resize, adjust opacity, hide/show, and apply presets to Reels action buttons (`Like`, `Comment`, `Share`, `Save`, `More`, `Audio`).
+
+## [0.0.1] - 2026-12-19
+
+### ✨ New Features
+- **Settings (`Settings`)**: Added **FRgram settings** row at the top of Instagram's **Settings and activity** screen (`FrgramSettingsPatch`), opening an in-app settings dialog without adding a launcher icon.
+- **Layout / Reels (`Layout / Reels`)**: Added **Move Reels author row to top** (`ReelsAuthorRowToTopPatch`) for Instagram `459.0.0.47.68`, moving the Reels author row (profile picture, username, Follow) to the top.
+- **Settings UI**: Grouped switches in the in-app **FRgram settings** dialog by category and sub-category (`Layout` → `Reels`) and categorized patches in Morphe Patcher.
