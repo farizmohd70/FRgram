@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.68] - 2026-12-30
+
+### Fixes
+- **Fix HushGram Reels long-press buttons**: Consumed `ACTION_MOVE` events while the floating buttons overlay is active so dragging your finger in any direction keeps the Reel paused until lift instead of letting Instagram briefly resume playback.
+
 ## [0.1.67] - 2026-12-30
 
 ### Performance

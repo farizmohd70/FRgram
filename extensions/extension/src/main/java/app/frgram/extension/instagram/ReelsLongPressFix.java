@@ -308,6 +308,9 @@ public final class ReelsLongPressFix {
                     View target = findTargetButton(overlay, state.lastRawX, state.lastRawY, density);
                     setHighlighted(state, overlay, target);
                 }
+                // Consume drag events while the floating buttons overlay is active so Instagram
+                // doesn't see touch movement exceeding slop and briefly resume the Reel.
+                return true;
             }
             return base.dispatchTouchEvent(ev);
         }
