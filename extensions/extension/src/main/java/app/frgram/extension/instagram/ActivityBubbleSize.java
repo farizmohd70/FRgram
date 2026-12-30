@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -11,6 +12,7 @@ import android.view.SurfaceView;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -34,6 +36,7 @@ public final class ActivityBubbleSize {
     private static final String KEY_SIZE_INDEX = "activity_bubble_size_idx";
 
     private static final String TOGGLE_CLASS = "app.hushgram.extension.instagram.feed.FeedSeekBar$Toggle";
+    private static final String MAIN_FEED_RV_CLASS = "MainFeedRecyclerView";
 
     /** Exactly 4 size choices: only the first is bigger; the other three are smaller. */
     public static final String[] SIZE_LABELS = {
@@ -58,16 +61,19 @@ public final class ActivityBubbleSize {
     private static volatile Boolean cachedEnabled;
     private static volatile Integer cachedSizeIndex;
 
-    private static int cachedListId = -1;
     private static int cachedMediaGroupId = -1;
+    private static int cachedVideoContainerId = -1;
+    private static int cachedPhotoId = -1;
     private static int cachedPagerId = -1;
     private static int cachedSheetId = -1;
     private static long lastScanMs;
 
     private static final int[] ROOT_LOC = new int[2];
     private static final int[] TMP_LOC = new int[2];
-    private static final List<View> mediaBuf = new ArrayList<>(6);
-    private static final List<View> bubbleBuf = new ArrayList<>(8);
+    private static final Rect VIS_RECT = new Rect();
+    private static final List<ViewGroup> feedRootsBuf = new ArrayList<>(4);
+    private static final List<ViewGroup> postMediaBuf = new ArrayList<>(6);
+    private static final List<View> bubbleBuf = new ArrayList<>(10);
     private static final Set<View> scaledViews = Collections.newSetFromMap(new WeakHashMap<>());
     private static final WeakHashMap<Activity, ViewTreeObserver.OnPreDrawListener> watchers =
             new WeakHashMap<>();
@@ -120,6 +126,7 @@ public final class ActivityBubbleSize {
                     .putBoolean(KEY_ENABLED, enabled)
                     .apply();
         }
+        lastScanMs = 0L;
         if (!enabled) {
             restoreAll();
         }
@@ -196,17 +203,21 @@ public final class ActivityBubbleSize {
     }
 
     private static void ensureIds(Activity activity) {
-        if (cachedListId < 0) {
-            cachedListId = activity.getResources().getIdentifier("list", "id", activity.getPackageName());
-        }
+        String pkg = activity.getPackageName();
         if (cachedMediaGroupId < 0) {
-            cachedMediaGroupId = activity.getResources().getIdentifier("media_group", "id", activity.getPackageName());
+            cachedMediaGroupId = activity.getResources().getIdentifier("media_group", "id", pkg);
+        }
+        if (cachedVideoContainerId < 0) {
+            cachedVideoContainerId = activity.getResources().getIdentifier("video_container", "id", pkg);
+        }
+        if (cachedPhotoId < 0) {
+            cachedPhotoId = activity.getResources().getIdentifier("row_feed_photo_imageview", "id", pkg);
         }
         if (cachedPagerId < 0) {
-            cachedPagerId = activity.getResources().getIdentifier("clips_viewer_view_pager", "id", activity.getPackageName());
+            cachedPagerId = activity.getResources().getIdentifier("clips_viewer_view_pager", "id", pkg);
         }
         if (cachedSheetId < 0) {
-            cachedSheetId = activity.getResources().getIdentifier("layout_container_bottom_sheet", "id", activity.getPackageName());
+            cachedSheetId = activity.getResources().getIdentifier("layout_container_bottom_sheet", "id", pkg);
         }
     }
 
@@ -220,58 +231,138 @@ public final class ActivityBubbleSize {
                 return;
             }
             long now = SystemClock.uptimeMillis();
-            if (now - lastScanMs < 180L) return;
+            if (now - lastScanMs < 140L) return;
             lastScanMs = now;
 
             ensureIds(activity);
-            if (cachedMediaGroupId == 0) return;
+            View content = activity.findViewById(android.R.id.content);
+            if (content == null || !content.isShown()) return;
 
-            // Only scan while the Feed list is actually visible on screen (skips Reels, Stories, DMs, Profile).
-            View feedList = cachedListId != 0 ? activity.findViewById(cachedListId) : null;
-            if (!(feedList instanceof ViewGroup) || !feedList.isShown()) return;
-            if (cachedPagerId > 0) {
-                View pager = activity.findViewById(cachedPagerId);
-                if (pager != null && pager.isShown()) return;
-            }
+            int screenW = content.getWidth();
+            int screenH = content.getHeight();
+            if (screenW <= 0 || screenH <= 0) return;
+
+            // Find only actually on-screen MainFeedRecyclerView instances (avoids wrong `id list`
+            // and ignores off-screen ViewPager2 tabs).
+            feedRootsBuf.clear();
+            findVisibleMainFeeds(content, screenW, screenH, feedRootsBuf, 0);
+            if (feedRootsBuf.isEmpty()) return;
 
             float scale = getScale(activity);
             float d = activity.getResources().getDisplayMetrics().density;
 
-            mediaBuf.clear();
-            findMediaGroups((ViewGroup) feedList, mediaBuf, 0);
-            for (int i = 0; i < mediaBuf.size(); i++) {
-                View mv = mediaBuf.get(i);
-                if (mv instanceof ViewGroup) {
-                    applyToMediaGroup(activity, (ViewGroup) mv, scale, d);
+            for (int f = 0; f < feedRootsBuf.size(); f++) {
+                ViewGroup feedRv = feedRootsBuf.get(f);
+                postMediaBuf.clear();
+                collectPostMediaRoots(feedRv, screenW, d, postMediaBuf);
+                for (int m = 0; m < postMediaBuf.size(); m++) {
+                    applyToMediaRoot(activity, postMediaBuf.get(m), scale, d);
                 }
             }
         } catch (Throwable ignored) {}
     }
 
-    private static void findMediaGroups(View v, List<View> out, int depth) {
-        if (depth > 14 || v == null || v.getVisibility() != View.VISIBLE) return;
+    private static void findVisibleMainFeeds(View v, int screenW, int screenH,
+                                             List<ViewGroup> out, int depth) {
+        if (depth > 22 || v == null || v.getVisibility() != View.VISIBLE) return;
         int id = v.getId();
         if (id != View.NO_ID && (id == cachedPagerId || id == cachedSheetId)) return;
-        if (id == cachedMediaGroupId && v.getWidth() > 0 && v.getHeight() > 0) {
-            out.add(v);
+
+        if (v instanceof ViewGroup && v.getClass().getName().contains(MAIN_FEED_RV_CLASS)) {
+            if (v.getWidth() >= screenW * 0.7f && v.getHeight() >= screenH * 0.4f
+                    && v.getGlobalVisibleRect(VIS_RECT)
+                    && VIS_RECT.width() >= screenW * 0.5f) {
+                out.add((ViewGroup) v);
+            }
             return;
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                findMediaGroups(g.getChildAt(i), out, depth + 1);
+                findVisibleMainFeeds(g.getChildAt(i), screenW, screenH, out, depth + 1);
             }
         }
     }
 
-    private static void applyToMediaGroup(Activity activity, ViewGroup mediaGroup, float scale, float d) {
-        int rw = mediaGroup.getWidth();
-        int rh = mediaGroup.getHeight();
+    /**
+     * Collects each visible post's enclosing overlay root (the LithoView / ComponentHost /
+     * container right under MainFeedRecyclerView that contains both the media AND its sibling
+     * overlay views like tag, mute, and activity bubbles).
+     */
+    private static void collectPostMediaRoots(ViewGroup feedRv, int screenW, float d,
+                                              List<ViewGroup> out) {
+        int minH = Math.round(160f * d);
+        for (int i = 0; i < feedRv.getChildCount(); i++) {
+            View child = feedRv.getChildAt(i);
+            if (!(child instanceof ViewGroup) || child.getVisibility() != View.VISIBLE) continue;
+            if (child.getWidth() < screenW * 0.8f || child.getHeight() < minH) continue;
+
+            ViewGroup anchor = findMediaAnchor((ViewGroup) child, 0);
+            if (anchor != null) {
+                ViewGroup root = liftToOverlayRoot(anchor, feedRv, d);
+                if (!out.contains(root)) {
+                    out.add(root);
+                }
+            } else {
+                // Fallback for Litho photo/carousel rows where media_group/video_container isn't set.
+                ViewGroup cg = (ViewGroup) child;
+                if (cg.getHeight() >= Math.round(cg.getWidth() * 0.45f) && !out.contains(cg)) {
+                    out.add(cg);
+                }
+            }
+        }
+    }
+
+    private static ViewGroup findMediaAnchor(View v, int depth) {
+        if (depth > 10 || v == null || v.getVisibility() != View.VISIBLE) return null;
+        int id = v.getId();
+        if (id != View.NO_ID && (id == cachedMediaGroupId || id == cachedVideoContainerId)) {
+            if (v instanceof ViewGroup && v.getWidth() > 0 && v.getHeight() > 0) {
+                return (ViewGroup) v;
+            }
+        }
+        if (id != View.NO_ID && id == cachedPhotoId && v.getParent() instanceof ViewGroup) {
+            return (ViewGroup) v.getParent();
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ViewGroup found = findMediaAnchor(g.getChildAt(i), depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static ViewGroup liftToOverlayRoot(ViewGroup frame, ViewGroup stopAt, float d) {
+        ViewGroup root = frame;
+        int fw = frame.getWidth();
+        int fh = frame.getHeight();
+        int maxExtraH = Math.round(120f * d);
+        for (int up = 0; up < 8; up++) {
+            ViewParent p = root.getParent();
+            if (!(p instanceof ViewGroup) || p == stopAt) break;
+            ViewGroup pg = (ViewGroup) p;
+            String cn = pg.getClass().getName();
+            if (cn.contains("RecyclerView") || cn.contains("ListView")
+                    || cn.contains("ScrollView") || cn.contains("ViewPager")) {
+                break;
+            }
+            if (Math.abs(pg.getWidth() - fw) > 6) break;
+            if (pg.getHeight() > fh + maxExtraH) break;
+            root = pg;
+        }
+        return root;
+    }
+
+    private static void applyToMediaRoot(Activity activity, ViewGroup mediaRoot, float scale, float d) {
+        int rw = mediaRoot.getWidth();
+        int rh = mediaRoot.getHeight();
         if (rw <= 0 || rh <= 0) return;
 
-        mediaGroup.getLocationInWindow(ROOT_LOC);
+        mediaRoot.getLocationInWindow(ROOT_LOC);
         bubbleBuf.clear();
-        collectBubbles(activity, mediaGroup, rw, rh, d, bubbleBuf, 0);
+        collectBubbles(activity, mediaRoot, rw, rh, d, bubbleBuf, 0);
 
         for (int i = 0; i < bubbleBuf.size(); i++) {
             View b = bubbleBuf.get(i);
@@ -289,7 +380,7 @@ public final class ActivityBubbleSize {
 
     private static void collectBubbles(Activity activity, View v, int rw, int rh, float d,
                                        List<View> out, int depth) {
-        if (depth > 10 || v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f) {
+        if (depth > 14 || v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f) {
             return;
         }
         if (v instanceof TextureView || v instanceof SurfaceView) return;
@@ -298,16 +389,19 @@ public final class ActivityBubbleSize {
         if (depth > 0) {
             int vw = v.getWidth();
             int vh = v.getHeight();
-            int minPx = Math.round(24f * d);
+            int minPx = Math.round(20f * d);
             int maxH = Math.round(120f * d);
-            if (vw >= minPx && vh >= minPx && vw <= rw * 0.65f && vh <= maxH) {
+            if (vw >= minPx && vh >= minPx && vw <= rw * 0.68f && vh <= maxH) {
                 if (!containsExcludedControl(activity, v)) {
                     v.getLocationInWindow(TMP_LOC);
                     int left = TMP_LOC[0] - ROOT_LOC[0];
                     int top = TMP_LOC[1] - ROOT_LOC[1];
                     int baseBottom = top + vh - Math.round(v.getTranslationY());
-                    if (left < rw * 0.55f && left + vw < rw * 0.80f && baseBottom > rh * 0.50f) {
-                        if (!(v instanceof ViewGroup) || hasDrawableContent(v)) {
+                    if (left >= -4 && left < rw * 0.55f && left + vw < rw * 0.80f && baseBottom > rh * 0.50f) {
+                        // Accept both standard Views with drawables AND Litho ComponentHosts
+                        // (which mount avatar/heart/repost drawables directly with no background/children).
+                        boolean isLithoHost = v.getClass().getName().contains("ComponentHost");
+                        if (isLithoHost || !(v instanceof ViewGroup) || hasDrawableContent(v)) {
                             out.add(v);
                             return;
                         }
@@ -349,7 +443,9 @@ public final class ActivityBubbleSize {
                         || name.contains("people_tag")
                         || "slideout_iconview_icon".equals(name)
                         || name.contains("mute")
-                        || name.contains("sound_button")) {
+                        || name.contains("sound_button")
+                        || name.contains("countdown")
+                        || name.contains("timer")) {
                     return true;
                 }
             } catch (Throwable ignored) {}

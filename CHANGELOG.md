@@ -2,6 +2,15 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.73] - 2026-12-30
+
+### Fixes
+- **Activity bubble size**: Fixed 4 detection bugs on Instagram 460:
+  - Locate the visible `MainFeedRecyclerView` by class + `getGlobalVisibleRect` instead of `activity.findViewById(R.id.list)` (which can resolve to a non-feed list).
+  - Lift from `media_group` / `video_container` / `row_feed_photo_imageview` to the enclosing Litho overlay root so sibling `ComponentHost` activity bubbles are included.
+  - Removed the early exit on `clips_viewer_view_pager.isShown()`, which falsely triggered on Home Feed whenever Reels was preloaded in `ViewPager2`.
+  - Accept Litho `ComponentHost` bubble containers even when `getBackground()` is null.
+
 ## [0.1.72] - 2026-12-30
 
 ### New
