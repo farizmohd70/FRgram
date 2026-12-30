@@ -2,6 +2,13 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.51] - 2026-12-30
+
+### 🐛 Bug Fixes
+- **Direct accounts in search**:
+  - Dynamically extracted the super-keyword flag field from `typeaheadStateHandlerFingerprint` (`isSuperKeyword(Object, Object)`) to filter out all super-keyword preview rows (`🔍✨` with right-side avatar) from both live typeahead and recent searches.
+  - Reordered direct account rows (`SearchItemModel`) first above plain keyword suggestions (previously kept `firstKeyword` at index 0 above accounts).
+
 ## [0.1.50] - 2026-12-30
 
 ### 🐛 Bug Fixes

@@ -4,6 +4,8 @@ import app.frgram.patches.settings.frgramSettingsPatch
 import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.frgram.patches.shared.Constants.hookInstagramOnCreate
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstructions
 import app.morphe.patcher.fingerprint
 import app.morphe.patcher.patch.PatchException
@@ -98,6 +100,22 @@ val directSearchAccountsPatch = bytecodePatch(
         val itemType = searchItemModelType ?: throw PatchException("Direct accounts in search: SearchItemModel type not found")
         val stateType = stateClassType ?: throw PatchException("Direct accounts in search: Typeahead state class not found")
 
+        // Dynamically find the super-keyword boolean check:
+        // check-cast kwType; iget-object entryField; iget-boolean isSkwField (Z)
+        var entryFieldRef: FieldReference? = null
+        var isSkwFieldRef: FieldReference? = null
+        for (i in 0 until insns.size - 2) {
+            if (insns[i].opcode == Opcode.CHECK_CAST &&
+                ((insns[i] as ReferenceInstruction).reference as? TypeReference)?.type == kwType &&
+                insns[i + 1].opcode == Opcode.IGET_OBJECT &&
+                insns[i + 2].opcode == Opcode.IGET_BOOLEAN
+            ) {
+                entryFieldRef = (insns[i + 1] as ReferenceInstruction).reference as FieldReference
+                isSkwFieldRef = (insns[i + 2] as ReferenceInstruction).reference as FieldReference
+                break
+            }
+        }
+
         val extClass = mutableClassDefBy(DIRECT_SEARCH_CLASS)
         extClass.methods.single { it.name == "isKeywordModel" }.replaceInstructions(
             0,
@@ -113,6 +131,38 @@ val directSearchAccountsPatch = bytecodePatch(
                 return v0
             """.trimIndent()
         )
+        val skwMethod = extClass.methods.singleOrNull { it.name == "isSuperKeyword" }
+        if (skwMethod != null) {
+            val oldCount = skwMethod.implementation?.instructions?.size ?: 0
+            if (oldCount > 0) {
+                skwMethod.removeInstructions(0, oldCount)
+            }
+            if (entryFieldRef != null && isSkwFieldRef != null) {
+                skwMethod.addInstructionsWithLabels(
+                    0,
+                    """
+                        instance-of v1, p0, $kwType
+                        if-eqz v1, :cond_not_skw
+                        check-cast p0, $kwType
+                        iget-object v1, p0, $entryFieldRef
+                        if-eqz v1, :cond_not_skw
+                        iget-boolean v1, v1, $isSkwFieldRef
+                        return v1
+                        :cond_not_skw
+                        const/4 v1, 0x0
+                        return v1
+                    """.trimIndent()
+                )
+            } else {
+                skwMethod.addInstructions(
+                    0,
+                    """
+                        const/4 v1, 0x0
+                        return v1
+                    """.trimIndent()
+                )
+            }
+        }
 
         val stateClass = mutableClassDefBy(stateType)
         val ctor = stateClass.methods.firstOrNull { m ->

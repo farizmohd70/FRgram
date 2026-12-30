@@ -61,6 +61,11 @@ public final class DirectSearchAccounts {
         return false;
     }
 
+    /** Filled in by DirectSearchAccountsPatch: true when item is a super-keyword KeywordSearchModel. */
+    public static boolean isSuperKeyword(Object item, Object scratch) {
+        return scratch != null && item == scratch;
+    }
+
     @SuppressWarnings("unused")
     public static Boolean superKeywordFlag(Boolean stock) {
         return isEnabled(appContext) ? Boolean.FALSE : stock;
@@ -78,27 +83,33 @@ public final class DirectSearchAccounts {
                 return items;
             }
             boolean isEmptyQuery = query == null || query.toString() == null || query.toString().trim().isEmpty();
-            Object firstKeyword = null;
+            Object firstPlainKeyword = null;
             List<Object> accounts = new ArrayList<>(items.size());
+            boolean droppedAny = false;
             for (int i = 0; i < items.size(); i++) {
                 Object item = items.get(i);
                 if (item == null) continue;
+                if (isSuperKeyword(item, null)) {
+                    droppedAny = true;
+                    continue;
+                }
                 if (isKeywordModel(item)) {
-                    if (firstKeyword == null) {
-                        firstKeyword = item;
+                    if (firstPlainKeyword == null) {
+                        firstPlainKeyword = item;
                     }
                 } else if (isSearchItemModel(item)) {
                     accounts.add(item);
                 }
             }
-            if (accounts.isEmpty()) {
+            if (accounts.isEmpty() && !droppedAny) {
                 return items;
             }
             List<Object> merged = new ArrayList<>(accounts.size() + 1);
-            if (!isEmptyQuery && firstKeyword != null) {
-                merged.add(firstKeyword);
-            }
+            // Direct accounts FIRST above keyword suggestions (MyInsta style).
             merged.addAll(accounts);
+            if (!isEmptyQuery && firstPlainKeyword != null) {
+                merged.add(firstPlainKeyword);
+            }
             return merged;
         } catch (Throwable ignored) {
             return items;
