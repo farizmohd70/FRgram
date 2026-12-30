@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.61] - 2026-12-30
+
+### Fixes
+- **Accounts only in search**: Recursively redirected click listeners on all clickable non-avatar descendants inside transformed super-keyword rows to `avatarFrame.performClick()` so tapping anywhere on the row opens the account profile directly instead of the search results page.
+
 ## [0.1.60] - 2026-12-30
 
 ### Fixes

@@ -151,6 +151,19 @@ public final class AccountsOnlySearch {
         transformSuperKeywordRow(holder, suuState);
     }
 
+    private static void redirectClicks(View view, View avatarFrame, View.OnClickListener openProfile) {
+        if (view == null || view == avatarFrame) return;
+        if (view.hasOnClickListeners()) {
+            view.setOnClickListener(openProfile);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                redirectClicks(vg.getChildAt(i), avatarFrame, openProfile);
+            }
+        }
+    }
+
     @SuppressWarnings("unused")
     public static void transformSuperKeywordRow(Object holder, Object suuState) {
         try {
@@ -173,10 +186,6 @@ public final class AccountsOnlySearch {
                 restoreRow(row);
                 return;
             }
-
-            // Redirect tapping anywhere on the row to Instagram's native avatar click listener
-            // so it opens the linked account's profile directly.
-            row.setOnClickListener(v -> avatarFrame.performClick());
 
             // Move the right-side avatar FrameLayout into the left icon slot if not already moved.
             if (leftIcon != null && leftIcon.getParent() instanceof ViewGroup && !transformedRows.containsKey(row)) {
@@ -215,6 +224,17 @@ public final class AccountsOnlySearch {
                     ));
                 }
             }
+
+            // Redirect tapping anywhere on the row (row root AND any clickable child such as
+            // title/subtitle/inner container) to Instagram's native avatar click listener.
+            final View.OnClickListener openProfile = v -> {
+                try {
+                    avatarFrame.performClick();
+                } catch (Throwable ignored) {}
+            };
+            row.setClickable(true);
+            row.setOnClickListener(openProfile);
+            redirectClicks(row, avatarFrame, openProfile);
         } catch (Throwable ignored) {}
     }
 }

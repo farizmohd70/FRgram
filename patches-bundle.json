@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T13:05:00+05:30",
-  "description": "## [0.1.60] - 2026-12-30\n\n### 🐛 Fixes\n- **Accounts only in search**: Detect super-keyword rows directly via `avatarFrame` (`VISIBLE` + `hasOnClickListeners()`) instead of `LX/0SUu.A0K`, support moving the avatar into any `ViewGroup` parent using `leftIcon`'s `LayoutParams`, and keep layout anchors intact with `View.INVISIBLE` in non-`LinearLayout` rows.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.60/patches-0.1.60.mpp",
+  "created_at": "2026-12-30T13:25:00+05:30",
+  "description": "## [0.1.61] - 2026-12-30\n\n### 🐛 Fixes\n- **Accounts only in search**: Redirected click listeners on both the row root and every clickable non-avatar descendant (`redirectClicks`) to `avatarFrame.performClick()` so tapping anywhere on a transformed super-keyword row opens the account profile directly instead of the search results page.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.61/patches-0.1.61.mpp",
   "signature_download_url": "",
-  "version": "0.1.60"
+  "version": "0.1.61"
 }
