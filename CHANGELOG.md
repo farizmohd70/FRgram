@@ -2,6 +2,13 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.53] - 2026-12-30
+
+### ✨ Changes
+- **Accounts only in search** (fresh rewrite replacing `Direct accounts in search`):
+  - Completely removed `DirectSearchAccountsPatch.kt` and `DirectSearchAccounts.java`.
+  - Added clean `AccountsOnlySearchPatch.kt` and `AccountsOnlySearch.java` that disable `enable_account_super_keywords`, bypass `RecentSearchDataSource` and `RecentSearchSkwMappingCache`, and strip all `KeywordSearchModel` (including super-keywords) via wrapper unwrapping so only direct accounts appear (MyInsta style).
+
 ## [0.1.52] - 2026-12-30
 
 ### 🐛 Bug Fixes

@@ -149,7 +149,7 @@ final class PatchPreviewView extends View {
             case "feed_seekbar_fix":
                 drawFeedSeekbarFixScreen(c, x, y, w, h, on);
                 break;
-            case "direct_search_accounts":
+            case "accounts_only_search":
                 drawDirectSearchScreen(c, x, y, w, h, on);
                 break;
             case "frost_theme":

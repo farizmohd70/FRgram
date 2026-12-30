@@ -9,20 +9,19 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Reorders Instagram's Search typeahead list so direct account / entity results (SearchItemModel)
- * appear at the top above KeywordSearchModel suggestions, matching MyInsta's search behavior
- * where tapping a result opens the account directly instead of opening the search results page.
+ * Removes Instagram super-keyword and keyword suggestion rows from Search so only direct
+ * account results remain (MyInsta style), and tapping a result opens the profile directly.
  */
-public final class DirectSearchAccounts {
+public final class AccountsOnlySearch {
 
     private static final String PREFS_FILE = "frgram_row_fix";
-    private static final String KEY_ENABLED = "direct_search_accounts";
+    private static final String KEY_ENABLED = "accounts_only_search";
 
     private static volatile boolean patchInstalled;
     private static volatile Context appContext;
     private static final ConcurrentHashMap<Class<?>, Field[]> objFieldsCache = new ConcurrentHashMap<>();
 
-    private DirectSearchAccounts() {}
+    private AccountsOnlySearch() {}
 
     public static void install(Context context) {
         patchInstalled = true;
@@ -55,28 +54,23 @@ public final class DirectSearchAccounts {
         } catch (Throwable ignored) {}
     }
 
-    /** Filled in by DirectSearchAccountsPatch: true when item is KeywordSearchModel. */
+    /** Filled in by AccountsOnlySearchPatch: true when object is KeywordSearchModel (includes super-keywords). */
     public static boolean isKeywordModel(Object item) {
         return false;
     }
 
-    /** Filled in by DirectSearchAccountsPatch: true when item is SearchItemModel. */
+    /** Filled in by AccountsOnlySearchPatch: true when object is SearchItemModel (direct account/entity). */
     public static boolean isSearchItemModel(Object item) {
         return false;
     }
 
-    /** Filled in by DirectSearchAccountsPatch: true when item is a super-keyword KeywordSearchModel. */
-    public static boolean isSuperKeyword(Object item, Object scratch) {
-        return scratch != null && item == scratch;
-    }
-
     @SuppressWarnings("unused")
-    public static Boolean superKeywordFlag(Boolean stock) {
+    public static Boolean disableSuperKeywords(Boolean stock) {
         return isEnabled(appContext) ? Boolean.FALSE : stock;
     }
 
     @SuppressWarnings("unused")
-    public static boolean shouldBypassRecentAccountSuperKeyword() {
+    public static boolean shouldBypassRecentSuperKeywords() {
         return isEnabled(appContext);
     }
 
@@ -100,10 +94,10 @@ public final class DirectSearchAccounts {
     }
 
     /**
-     * Unwraps Instagram 460's row wrappers (e.g. T2P -> b8A/b7z -> T0U/W3D) down to the
-     * underlying KeywordSearchModel or SearchItemModel, returning item itself if already raw.
+     * Unwraps Instagram 460 row wrappers (e.g. T2P -> b8A/b7z -> T0U/W3D) down to the
+     * underlying KeywordSearchModel or SearchItemModel.
      */
-    private static Object unwrapModel(Object item) {
+    private static Object unwrap(Object item) {
         Object cur = item;
         for (int depth = 0; depth < 4 && cur != null; depth++) {
             if (isKeywordModel(cur) || isSearchItemModel(cur)) {
@@ -130,42 +124,30 @@ public final class DirectSearchAccounts {
     }
 
     @SuppressWarnings("unused")
-    public static List<?> reorder(Object query, List<?> items) {
+    public static List<?> filterToAccounts(List<?> items) {
         try {
             if (!isEnabled(appContext) || items == null || items.isEmpty()) {
                 return items;
             }
-            boolean isEmptyQuery = query == null || query.toString() == null || query.toString().trim().isEmpty();
-            Object firstPlainKeyword = null;
             List<Object> accounts = new ArrayList<>(items.size());
             boolean droppedAny = false;
             for (int i = 0; i < items.size(); i++) {
                 Object item = items.get(i);
                 if (item == null) continue;
-                Object model = unwrapModel(item);
+                Object model = unwrap(item);
                 if (model == null) continue;
-                if (isSuperKeyword(model, null)) {
+                if (isKeywordModel(model)) {
                     droppedAny = true;
                     continue;
                 }
-                if (isKeywordModel(model)) {
-                    if (firstPlainKeyword == null) {
-                        firstPlainKeyword = item;
-                    }
-                } else if (isSearchItemModel(model)) {
+                if (isSearchItemModel(model)) {
                     accounts.add(item);
                 }
             }
-            if (accounts.isEmpty() && !droppedAny) {
+            if (!droppedAny || accounts.isEmpty()) {
                 return items;
             }
-            List<Object> merged = new ArrayList<>(accounts.size() + 1);
-            // Direct accounts FIRST above keyword suggestions (MyInsta style).
-            merged.addAll(accounts);
-            if (!isEmptyQuery && firstPlainKeyword != null) {
-                merged.add(firstPlainKeyword);
-            }
-            return merged;
+            return accounts;
         } catch (Throwable ignored) {
             return items;
         }

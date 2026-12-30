@@ -4,8 +4,6 @@ import app.frgram.patches.settings.frgramSettingsPatch
 import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.frgram.patches.shared.Constants.hookInstagramOnCreate
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
-import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstructions
 import app.morphe.patcher.fingerprint
 import app.morphe.patcher.patch.PatchException
@@ -18,7 +16,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
-private const val DIRECT_SEARCH_CLASS = "Lapp/frgram/extension/instagram/DirectSearchAccounts;"
+private const val ACCOUNTS_ONLY_CLASS = "Lapp/frgram/extension/instagram/AccountsOnlySearch;"
 private const val RECENT_SEARCH_DATA_SOURCE_CLASS = "Lcom/instagram/search/typeahead/data/RecentSearchDataSource;"
 private const val KEYWORD_MODEL_CLASS = "Lcom/instagram/model/keyword/Keyword;"
 private const val KEYWORD_CAST_MSG = "null cannot be cast to non-null type com.instagram.search.common.recyclerview.model.KeywordSearchModel"
@@ -42,9 +40,9 @@ private val recentSkwCacheFingerprint = fingerprint {
 }
 
 @Suppress("unused")
-val directSearchAccountsPatch = bytecodePatch(
-    name = "Direct accounts in search",
-    description = "Prioritizes direct account results above keyword suggestions while searching (MyInsta style) so you can open profiles directly without going to the search results page.",
+val accountsOnlySearchPatch = bytecodePatch(
+    name = "Accounts only in search",
+    description = "Removes super-keyword and keyword suggestion rows from Search so only direct account results are shown (MyInsta style).",
     default = true
 ) {
     category("Search")
@@ -53,10 +51,10 @@ val directSearchAccountsPatch = bytecodePatch(
     extendWith("extensions/extension.mpe")
 
     execute {
-        hookInstagramOnCreate("Direct accounts in search", "install", DIRECT_SEARCH_CLASS)
+        hookInstagramOnCreate("Accounts only in search", "install", ACCOUNTS_ONLY_CLASS)
 
         val insns = typeaheadStateHandlerFingerprint.method.implementation?.instructions?.toList()
-            ?: throw PatchException("Direct accounts in search: typeahead handler has no instructions")
+            ?: throw PatchException("Accounts only in search: typeahead handler has no instructions")
 
         var keywordModelType: String? = null
         var searchItemModelType: String? = null
@@ -96,27 +94,11 @@ val directSearchAccountsPatch = bytecodePatch(
             }
         }
 
-        val kwType = keywordModelType ?: throw PatchException("Direct accounts in search: KeywordSearchModel type not found")
-        val itemType = searchItemModelType ?: throw PatchException("Direct accounts in search: SearchItemModel type not found")
-        val stateType = stateClassType ?: throw PatchException("Direct accounts in search: Typeahead state class not found")
+        val kwType = keywordModelType ?: throw PatchException("Accounts only in search: KeywordSearchModel type not found")
+        val itemType = searchItemModelType ?: throw PatchException("Accounts only in search: SearchItemModel type not found")
+        val stateType = stateClassType ?: throw PatchException("Accounts only in search: Typeahead state class not found")
 
-        // Dynamically find the super-keyword boolean check:
-        // check-cast kwType; iget-object entryField; iget-boolean isSkwField (Z)
-        var entryFieldRef: FieldReference? = null
-        var isSkwFieldRef: FieldReference? = null
-        for (i in 0 until insns.size - 2) {
-            if (insns[i].opcode == Opcode.CHECK_CAST &&
-                ((insns[i] as ReferenceInstruction).reference as? TypeReference)?.type == kwType &&
-                insns[i + 1].opcode == Opcode.IGET_OBJECT &&
-                insns[i + 2].opcode == Opcode.IGET_BOOLEAN
-            ) {
-                entryFieldRef = (insns[i + 1] as ReferenceInstruction).reference as FieldReference
-                isSkwFieldRef = (insns[i + 2] as ReferenceInstruction).reference as FieldReference
-                break
-            }
-        }
-
-        val extClass = mutableClassDefBy(DIRECT_SEARCH_CLASS)
+        val extClass = mutableClassDefBy(ACCOUNTS_ONLY_CLASS)
         extClass.methods.single { it.name == "isKeywordModel" }.replaceInstructions(
             0,
             """
@@ -131,63 +113,31 @@ val directSearchAccountsPatch = bytecodePatch(
                 return v0
             """.trimIndent()
         )
-        val skwMethod = extClass.methods.singleOrNull { it.name == "isSuperKeyword" }
-        if (skwMethod != null) {
-            val oldCount = skwMethod.implementation?.instructions?.size ?: 0
-            if (oldCount > 0) {
-                skwMethod.removeInstructions(0, oldCount)
-            }
-            if (entryFieldRef != null && isSkwFieldRef != null) {
-                skwMethod.addInstructionsWithLabels(
-                    0,
-                    """
-                        instance-of v1, p0, $kwType
-                        if-eqz v1, :cond_not_skw
-                        check-cast p0, $kwType
-                        iget-object v1, p0, $entryFieldRef
-                        if-eqz v1, :cond_not_skw
-                        iget-boolean v1, v1, $isSkwFieldRef
-                        return v1
-                        :cond_not_skw
-                        const/4 v1, 0x0
-                        return v1
-                    """.trimIndent()
-                )
-            } else {
-                skwMethod.addInstructions(
-                    0,
-                    """
-                        const/4 v1, 0x0
-                        return v1
-                    """.trimIndent()
-                )
-            }
-        }
 
+        // 1. Filter the typeahead UI state list (unwrapping Instagram 460 row wrappers).
         val stateClass = mutableClassDefBy(stateType)
         val ctor = stateClass.methods.firstOrNull { m ->
             m.name == "<init>" && m.parameterTypes.size >= 2 && m.parameterTypes[1] == "Ljava/util/List;"
-        } ?: throw PatchException("Direct accounts in search: $stateType constructor not found")
+        } ?: throw PatchException("Accounts only in search: $stateType constructor not found")
 
         val ctorInsns = ctor.implementation?.instructions?.toList()
-            ?: throw PatchException("Direct accounts in search: $stateType.<init> has no implementation")
+            ?: throw PatchException("Accounts only in search: $stateType.<init> has no implementation")
         val listPutIdx = ctorInsns.indexOfFirst { insn ->
             insn.opcode == Opcode.IPUT_OBJECT &&
                 ((insn as ReferenceInstruction).reference as FieldReference).type == "Ljava/util/List;"
         }
-        if (listPutIdx < 0) throw PatchException("Direct accounts in search: List field write not found in $stateType.<init>")
+        if (listPutIdx < 0) throw PatchException("Accounts only in search: List field write not found in $stateType.<init>")
         val listReg = (ctorInsns[listPutIdx] as TwoRegisterInstruction).registerA
 
         ctor.addInstructions(
             listPutIdx,
             """
-                invoke-static {p1, v$listReg}, $DIRECT_SEARCH_CLASS->reorder(Ljava/lang/Object;Ljava/util/List;)Ljava/util/List;
+                invoke-static {v$listReg}, $ACCOUNTS_ONLY_CLASS->filterToAccounts(Ljava/util/List;)Ljava/util/List;
                 move-result-object v$listReg
             """.trimIndent()
         )
 
-        // Force enable_account_super_keywords = false in both GraphQL and REST typeahead requests
-        // so Instagram returns direct account rows instead of 🔍✨ super-keyword preview rows.
+        // 2. Disable enable_account_super_keywords in both GraphQL and REST typeahead requests.
         listOf(superKeywordGraphqlFingerprint.method, superKeywordRestFingerprint.method).forEach { m ->
             val mInsns = m.implementation?.instructions?.toList() ?: return@forEach
             val strIdx = mInsns.indexOfFirst { insn ->
@@ -195,21 +145,19 @@ val directSearchAccountsPatch = bytecodePatch(
             }
             if (strIdx >= 0 && strIdx + 1 < mInsns.size) {
                 val invokeInsn = mInsns[strIdx + 1] as? FiveRegisterInstruction
-                    ?: throw PatchException("Direct accounts in search: expected 5-reg invoke after $SUPER_KEYWORD_PARAM in ${m.definingClass}->${m.name}")
+                    ?: throw PatchException("Accounts only in search: expected 5-reg invoke after $SUPER_KEYWORD_PARAM in ${m.definingClass}->${m.name}")
                 val boolReg = invokeInsn.registerE
                 m.addInstructions(
                     strIdx + 1,
                     """
-                        invoke-static {v$boolReg}, $DIRECT_SEARCH_CLASS->superKeywordFlag(Ljava/lang/Boolean;)Ljava/lang/Boolean;
+                        invoke-static {v$boolReg}, $ACCOUNTS_ONLY_CLASS->disableSuperKeywords(Ljava/lang/Boolean;)Ljava/lang/Boolean;
                         move-result-object v$boolReg
                     """.trimIndent()
                 )
             }
         }
 
-        // Prevent RecentSearchDataSource from converting recent User/Account entries into
-        // super-keyword Keyword entries (ig_search_nullstate_recent_account_super_keyword),
-        // so tapping a recent account opens the profile directly instead of the search page.
+        // 3. Prevent RecentSearchDataSource from converting recent accounts into super-keyword entries.
         val recentDs = mutableClassDefBy(RECENT_SEARCH_DATA_SOURCE_CLASS)
         val convertMethod = recentDs.methods.firstOrNull { m ->
             m.parameterTypes.size == 2 &&
@@ -217,17 +165,17 @@ val directSearchAccountsPatch = bytecodePatch(
                 m.implementation?.instructions?.any { insn ->
                     ((insn as? ReferenceInstruction)?.reference as? TypeReference)?.type == KEYWORD_MODEL_CLASS
                 } == true
-        } ?: throw PatchException("Direct accounts in search: RecentSearchDataSource account-to-keyword converter not found")
+        } ?: throw PatchException("Accounts only in search: RecentSearchDataSource converter not found")
 
         val mapHolderType = convertMethod.parameterTypes[0]
         convertMethod.addInstructions(
             0,
             """
-                invoke-static {}, $DIRECT_SEARCH_CLASS->shouldBypassRecentAccountSuperKeyword()Z
+                invoke-static {}, $ACCOUNTS_ONLY_CLASS->shouldBypassRecentSuperKeywords()Z
                 move-result v0
-                if-eqz v0, :cond_frgram_keep
+                if-eqz v0, :cond_frgram_keep_recent
                 return-object p2
-                :cond_frgram_keep
+                :cond_frgram_keep_recent
                 nop
             """.trimIndent()
         )
@@ -241,7 +189,7 @@ val directSearchAccountsPatch = bytecodePatch(
         checkMethod?.addInstructions(
             0,
             """
-                invoke-static {}, $DIRECT_SEARCH_CLASS->shouldBypassRecentAccountSuperKeyword()Z
+                invoke-static {}, $ACCOUNTS_ONLY_CLASS->shouldBypassRecentSuperKeywords()Z
                 move-result v0
                 if-eqz v0, :cond_frgram_keep_check
                 const/4 v0, 0x0
@@ -251,15 +199,13 @@ val directSearchAccountsPatch = bytecodePatch(
             """.trimIndent()
         )
 
-        // Also neutralize RecentSearchSkwMappingCache so MainSearchResultsProvider
-        // (nullstate recent searches) does not convert recent User entries into Keyword rows.
+        // 4. Neutralize RecentSearchSkwMappingCache so cached mappings cannot recreate super-keyword rows.
         val skwCacheClass = recentSkwCacheFingerprint.classDef
         val clearSkwMethod = skwCacheClass.methods.firstOrNull { m ->
             m.parameterTypes.isEmpty() &&
                 m.returnType == "V" &&
                 m.implementation?.instructions?.any { insn ->
-                    ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string ==
-                        "recent_skw_mappings"
+                    ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string == "recent_skw_mappings"
                 } == true
         }
         val saveSkwMethod = skwCacheClass.methods.firstOrNull { m ->
@@ -277,7 +223,7 @@ val directSearchAccountsPatch = bytecodePatch(
             saveSkwMethod?.addInstructions(
                 0,
                 """
-                    invoke-static {}, $DIRECT_SEARCH_CLASS->shouldBypassRecentAccountSuperKeyword()Z
+                    invoke-static {}, $ACCOUNTS_ONLY_CLASS->shouldBypassRecentSuperKeywords()Z
                     move-result v0
                     if-eqz v0, :cond_frgram_save_skw
                     invoke-virtual {p0}, ${skwCacheClass.type}->${clearSkwMethod.name}()V
@@ -287,13 +233,12 @@ val directSearchAccountsPatch = bytecodePatch(
                 """.trimIndent()
             )
             initSkwMethod?.let { initM ->
-                // Inject right after emptyMap is assigned to A01 (index 4), before loading cached prefs.
                 val insns = initM.implementation?.instructions
                 val insertIdx = if (insns != null && insns.size > 4) 4 else 0
                 initM.addInstructions(
                     insertIdx,
                     """
-                        invoke-static {}, $DIRECT_SEARCH_CLASS->shouldBypassRecentAccountSuperKeyword()Z
+                        invoke-static {}, $ACCOUNTS_ONLY_CLASS->shouldBypassRecentSuperKeywords()Z
                         move-result v0
                         if-eqz v0, :cond_frgram_init_skw
                         invoke-virtual {p0}, ${skwCacheClass.type}->${clearSkwMethod.name}()V

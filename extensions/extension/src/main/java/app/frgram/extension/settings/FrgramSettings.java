@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import app.frgram.extension.instagram.DirectSearchAccounts;
+import app.frgram.extension.instagram.AccountsOnlySearch;
 import app.frgram.extension.instagram.ExploreSearchBarFix;
 import app.frgram.extension.instagram.FeedSeekbarFix;
 import app.frgram.extension.instagram.FrostedGlassMenus;
@@ -57,7 +57,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.52  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.53  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -191,13 +191,13 @@ public final class FrgramSettings {
             new Entry(
                     "Search",
                     "Search Results",
-                    "direct_search_accounts",
-                    "Direct accounts in search",
-                    "Show matching accounts at the top of search results (MyInsta style) to open profiles directly",
-                    "Disables super-keyword preview rows while typing in Search and keeps only the single top keyword search row followed by direct @account results so you can open profiles directly. In Recent search history, shows direct @account entries instead of keyword rows.",
+                    "accounts_only_search",
+                    "Accounts only in search",
+                    "Remove super-keywords and keyword rows so only direct accounts appear (MyInsta style)",
+                    "Disables account super-keyword rows and filters out keyword suggestion rows while searching so only direct @account results appear and tapping opens profiles directly. Also prevents recent accounts from converting into super-keyword rows.",
                     ICON_SEARCH_USER,
                     false,
-                    "0.1.35"
+                    "0.1.53"
             ),
             new Entry(
                     "Search",
@@ -298,8 +298,8 @@ public final class FrgramSettings {
         if ("glass_refresh_pill".equals(e.key)) {
             return HushGramRowFix.isRefreshPillPatchInstalled();
         }
-        if ("direct_search_accounts".equals(e.key)) {
-            return DirectSearchAccounts.isPatchInstalled();
+        if ("accounts_only_search".equals(e.key)) {
+            return AccountsOnlySearch.isPatchInstalled();
         }
         if ("rounded_explore_search_bar".equals(e.key)) {
             return ExploreSearchBarFix.isPatchInstalled();
@@ -906,8 +906,8 @@ public final class FrgramSettings {
                 checked = ReelsOverlayPositionFix.isSpeedHintEnabled(context);
             } else if ("glass_refresh_pill".equals(e.key)) {
                 checked = HushGramRowFix.isGlassRefreshPill(context);
-            } else if ("direct_search_accounts".equals(e.key)) {
-                checked = DirectSearchAccounts.isEnabled(context);
+            } else if ("accounts_only_search".equals(e.key)) {
+                checked = AccountsOnlySearch.isEnabled(context);
             } else if ("rounded_explore_search_bar".equals(e.key)) {
                 checked = ExploreSearchBarFix.isEnabled(context);
             } else if ("story_flyout_menu".equals(e.key)) {
@@ -949,8 +949,8 @@ public final class FrgramSettings {
                     FeedSeekbarFix.setEnabled(context, isChecked);
                 } else if ("glass_refresh_pill".equals(e.key)) {
                     HushGramRowFix.setGlassRefreshPill(context, isChecked);
-                } else if ("direct_search_accounts".equals(e.key)) {
-                    DirectSearchAccounts.setEnabled(context, isChecked);
+                } else if ("accounts_only_search".equals(e.key)) {
+                    AccountsOnlySearch.setEnabled(context, isChecked);
                 } else if ("rounded_explore_search_bar".equals(e.key)) {
                     ExploreSearchBarFix.setEnabled(context, isChecked);
                 }

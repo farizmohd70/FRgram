@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.1.52",
+  "version": "0.1.53",
   "patches": [
     {
       "name": "Clean profile menu",
@@ -30,8 +30,8 @@
       "options": []
     },
     {
-      "name": "Direct accounts in search",
-      "description": "Prioritizes direct account results above keyword suggestions while searching (MyInsta style) so you can open profiles directly without going to the search results page.",
+      "name": "Accounts only in search",
+      "description": "Removes super-keyword and keyword suggestion rows from Search so only direct account results are shown (MyInsta style).",
       "default": true,
       "category": "Search",
       "compatiblePackages": [
