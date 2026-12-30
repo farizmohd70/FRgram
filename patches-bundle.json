@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T15:18:00+05:30",
-  "description": "## [0.1.64] - 2026-12-30\n\n### 🐛 Fixes\n- **Accounts only in search**: Skipped abstract/interface `Fme` declarations (`LX/0lmx.Fme`) with `implementation == null` when hooking delegating `Fme` wrappers.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.64/patches-0.1.64.mpp",
+  "created_at": "2026-12-30T16:48:00+05:30",
+  "description": "## [0.1.65] - 2026-12-30\n\n### 🐛 Fixes\n- **Accounts only in search**: Switched `×` dismissed rows from permanent `SharedPreferences` to a session-only in-memory set, cleared legacy `dismissed_super_keywords` automatically on startup so previously hidden accounts reappear immediately, prevented saving `0` as `origRowHeight`, and ensured `restoreRow` always un-collapses recycled rows.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.65/patches-0.1.65.mpp",
   "signature_download_url": "",
-  "version": "0.1.64"
+  "version": "0.1.65"
 }

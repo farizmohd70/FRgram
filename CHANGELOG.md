@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.65] - 2026-12-30
+
+### Fixes
+- **Accounts only in search**:
+  - Replaced permanently persisted `dismissed_super_keywords` (`SharedPreferences`) with a session-only in-memory set so clearing a row with `×` never permanently hides that account from Search or Recent history across restarts.
+  - Clears any legacy `dismissed_super_keywords` entry automatically on startup so already-hidden accounts reappear immediately without wiping app data.
+  - Prevented saving `0` as `origRowHeight` and made `restoreRow` always restore visibility and non-zero height on recycled `ViewHolder`s.
+
 ## [0.1.64] - 2026-12-30
 
 ### Fixes

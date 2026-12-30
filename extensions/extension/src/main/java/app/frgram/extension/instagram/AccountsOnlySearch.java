@@ -37,6 +37,11 @@ public final class AccountsOnlySearch {
     private static volatile Context appContext;
     private static volatile Object lastAnalytics;
 
+    // Session-only set so tapping × hides the row without permanently blacklisting the account
+    // from Search or Recent history across restarts.
+    private static final Set<String> sessionDismissed =
+            Collections.synchronizedSet(new HashSet<>());
+
     private static final ThreadLocal<Object> pendingHolder = new ThreadLocal<>();
     private static final ThreadLocal<Object> pendingState = new ThreadLocal<>();
 
@@ -81,6 +86,17 @@ public final class AccountsOnlySearch {
         if (context != null && appContext == null) {
             appContext = context.getApplicationContext();
         }
+        // Clear any legacy permanently-persisted dismissed_super_keywords from v0.1.62-v0.1.64
+        // so previously hidden accounts immediately reappear in Search and Recent.
+        try {
+            Context ctx = appContext != null ? appContext : context;
+            if (ctx != null) {
+                SharedPreferences prefs = ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
+                if (prefs.contains(KEY_DISMISSED)) {
+                    prefs.edit().remove(KEY_DISMISSED).apply();
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     public static boolean isPatchInstalled() {
@@ -104,31 +120,19 @@ public final class AccountsOnlySearch {
             if (ctx == null) return;
             ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
                     .edit().putBoolean(KEY_ENABLED, enabled).apply();
+            if (!enabled) {
+                sessionDismissed.clear();
+            }
         } catch (Throwable ignored) {}
     }
 
-    private static Set<String> getDismissedSet(Context context) {
-        try {
-            Context ctx = context != null ? context : appContext;
-            if (ctx == null) return Collections.emptySet();
-            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
-            Set<String> saved = prefs.getStringSet(KEY_DISMISSED, null);
-            return saved == null ? Collections.emptySet() : new HashSet<>(saved);
-        } catch (Throwable ignored) {
-            return Collections.emptySet();
-        }
+    private static boolean isDismissed(String key) {
+        return key != null && !key.isEmpty() && sessionDismissed.contains(key);
     }
 
-    private static void dismissKey(Context context, String key) {
+    private static void dismissKey(String key) {
         if (key == null || key.isEmpty()) return;
-        try {
-            Context ctx = context != null ? context : appContext;
-            if (ctx == null) return;
-            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
-            Set<String> next = new HashSet<>(getDismissedSet(ctx));
-            next.add(key);
-            prefs.edit().putStringSet(KEY_DISMISSED, next).apply();
-        } catch (Throwable ignored) {}
+        sessionDismissed.add(key);
     }
 
     private static String rowKey(View row) {
@@ -327,16 +331,26 @@ public final class AccountsOnlySearch {
     private static void restoreRow(View row) {
         if (row == null) return;
         RecycledState state = transformedRows.remove(row);
-        if (state == null) return;
         try {
+            // Always un-collapse recycled rows even if they were never added to transformedRows.
+            int targetVis = state != null ? state.origRowVisibility : View.VISIBLE;
+            int targetHeight = (state != null && state.origRowHeight != 0)
+                    ? state.origRowHeight : ViewGroup.LayoutParams.WRAP_CONTENT;
+            if (row.getVisibility() != targetVis && (state != null || row.getVisibility() == View.GONE)) {
+                row.setVisibility(targetVis);
+            }
+            ViewGroup.LayoutParams rowLp = row.getLayoutParams();
+            if (rowLp != null && rowLp.height == 0) {
+                rowLp.height = targetHeight;
+                row.setLayoutParams(rowLp);
+            }
+            if (state == null) {
+                View leftover = row.findViewWithTag(TAG_CLEAR_BTN);
+                if (leftover != null) leftover.setVisibility(View.GONE);
+                return;
+            }
             if (state.clearButton != null) {
                 state.clearButton.setVisibility(View.GONE);
-            }
-            row.setVisibility(state.origRowVisibility);
-            ViewGroup.LayoutParams rowLp = row.getLayoutParams();
-            if (rowLp != null && rowLp.height != state.origRowHeight) {
-                rowLp.height = state.origRowHeight;
-                row.setLayoutParams(rowLp);
             }
             View avatar = state.avatarFrame;
             if (avatar.getParent() instanceof ViewGroup) {
@@ -389,15 +403,17 @@ public final class AccountsOnlySearch {
                 return;
             }
 
-            // Capture original row metrics once before modifying.
+            // Capture original row metrics once before modifying (never record 0 as original height).
             RecycledState existingState = transformedRows.get(row);
             int origRowVis = existingState != null ? existingState.origRowVisibility : View.VISIBLE;
-            int origRowHeight = existingState != null ? existingState.origRowHeight
-                    : (row.getLayoutParams() != null ? row.getLayoutParams().height : ViewGroup.LayoutParams.WRAP_CONTENT);
+            int rawHeight = row.getLayoutParams() != null ? row.getLayoutParams().height : ViewGroup.LayoutParams.WRAP_CONTENT;
+            int origRowHeight = (existingState != null && existingState.origRowHeight != 0)
+                    ? existingState.origRowHeight
+                    : (rawHeight != 0 ? rawHeight : ViewGroup.LayoutParams.WRAP_CONTENT);
 
-            // Check if the user previously dismissed this row with the × button.
+            // Check if the user dismissed this row with the × button during this session.
             String key = rowKey(row);
-            if (!key.isEmpty() && getDismissedSet(row.getContext()).contains(key)) {
+            if (isDismissed(key)) {
                 collapseRow(row);
                 return;
             } else {
@@ -442,7 +458,7 @@ public final class AccountsOnlySearch {
                     // Add a subtle × button on the right where the avatar used to sit.
                     TextView clearBtn = createOrGetClearButton(row, origParent, origParams);
                     clearBtn.setOnClickListener(v -> {
-                        dismissKey(row.getContext(), rowKey(row));
+                        dismissKey(rowKey(row));
                         collapseRow(row);
                     });
 
@@ -455,7 +471,7 @@ public final class AccountsOnlySearch {
             } else if (existingState != null && existingState.clearButton != null) {
                 existingState.clearButton.setVisibility(View.VISIBLE);
                 existingState.clearButton.setOnClickListener(v -> {
-                    dismissKey(row.getContext(), rowKey(row));
+                    dismissKey(rowKey(row));
                     collapseRow(row);
                 });
             }
