@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.74] - 2026-12-30
+
+### Fixes
+- **Activity bubble size**: Expanded list matching beyond `MainFeedRecyclerView` to include any visible vertical post `RecyclerView` / `ListView` (Profile -> Posts, Explore/Saved/Likes posts), broadened bounds to cover taller repost/note bubbles (`Add a thought...`, etc.) across bottom-left & bottom-middle, used bottom-center pivot for individual bubbles (bottom-left for wide clusters), and excluded carousel dots pills and page indicators.
+
 ## [0.1.73] - 2026-12-30
 
 ### Fixes

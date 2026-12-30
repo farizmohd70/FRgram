@@ -242,10 +242,11 @@ public final class ActivityBubbleSize {
             int screenH = content.getHeight();
             if (screenW <= 0 || screenH <= 0) return;
 
-            // Find only actually on-screen MainFeedRecyclerView instances (avoids wrong `id list`
-            // and ignores off-screen ViewPager2 tabs).
+            // Find only actually on-screen vertical post feed lists (Home Feed, Profile -> Posts,
+            // Saved -> Posts, Likes -> Posts, Explore -> Posts, etc.), ignoring off-screen
+            // ViewPager2 tabs and grid RecyclerViews.
             feedRootsBuf.clear();
-            findVisibleMainFeeds(content, screenW, screenH, feedRootsBuf, 0);
+            findVisiblePostLists(content, screenW, screenH, feedRootsBuf, 0);
             if (feedRootsBuf.isEmpty()) return;
 
             float scale = getScale(activity);
@@ -262,26 +263,38 @@ public final class ActivityBubbleSize {
         } catch (Throwable ignored) {}
     }
 
-    private static void findVisibleMainFeeds(View v, int screenW, int screenH,
+    private static void findVisiblePostLists(View v, int screenW, int screenH,
                                              List<ViewGroup> out, int depth) {
         if (depth > 22 || v == null || v.getVisibility() != View.VISIBLE) return;
         int id = v.getId();
         if (id != View.NO_ID && (id == cachedPagerId || id == cachedSheetId)) return;
 
-        if (v instanceof ViewGroup && v.getClass().getName().contains(MAIN_FEED_RV_CLASS)) {
-            if (v.getWidth() >= screenW * 0.7f && v.getHeight() >= screenH * 0.4f
-                    && v.getGlobalVisibleRect(VIS_RECT)
-                    && VIS_RECT.width() >= screenW * 0.5f) {
-                out.add((ViewGroup) v);
-            }
-            return;
-        }
         if (v instanceof ViewGroup) {
+            String cn = v.getClass().getName();
+            if (isPostListContainer(cn)) {
+                if (v.getWidth() >= screenW * 0.80f && v.getHeight() >= screenH * 0.35f
+                        && v.getGlobalVisibleRect(VIS_RECT)
+                        && VIS_RECT.width() >= screenW * 0.50f
+                        && VIS_RECT.height() >= screenH * 0.25f) {
+                    out.add((ViewGroup) v);
+                }
+                return;
+            }
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                findVisibleMainFeeds(g.getChildAt(i), screenW, screenH, out, depth + 1);
+                findVisiblePostLists(g.getChildAt(i), screenW, screenH, out, depth + 1);
             }
         }
+    }
+
+    private static boolean isPostListContainer(String cn) {
+        if (cn == null) return false;
+        if (cn.contains(MAIN_FEED_RV_CLASS)) return true;
+        if (cn.contains("ViewPager") || cn.contains("DiscoveryRecyclerView")
+                || cn.contains("Horizontal")) {
+            return false;
+        }
+        return cn.contains("RecyclerView") || cn.contains("ListView");
     }
 
     /**
@@ -366,7 +379,7 @@ public final class ActivityBubbleSize {
 
         for (int i = 0; i < bubbleBuf.size(); i++) {
             View b = bubbleBuf.get(i);
-            float targetPivotX = 0f;
+            float targetPivotX = b.getWidth() > Math.round(110f * d) ? 0f : (b.getWidth() * 0.5f);
             float targetPivotY = b.getHeight();
             if (Math.abs(b.getPivotX() - targetPivotX) > 0.5f) b.setPivotX(targetPivotX);
             if (Math.abs(b.getPivotY() - targetPivotY) > 0.5f) b.setPivotY(targetPivotY);
@@ -390,16 +403,20 @@ public final class ActivityBubbleSize {
             int vw = v.getWidth();
             int vh = v.getHeight();
             int minPx = Math.round(20f * d);
-            int maxH = Math.round(120f * d);
-            if (vw >= minPx && vh >= minPx && vw <= rw * 0.68f && vh <= maxH) {
+            int maxH = Math.round(145f * d);
+            if (vw >= minPx && vh >= minPx && vw <= rw * 0.72f && vh <= maxH) {
                 if (!containsExcludedControl(activity, v)) {
                     v.getLocationInWindow(TMP_LOC);
                     int left = TMP_LOC[0] - ROOT_LOC[0];
                     int top = TMP_LOC[1] - ROOT_LOC[1];
                     int baseBottom = top + vh - Math.round(v.getTranslationY());
-                    if (left >= -4 && left < rw * 0.55f && left + vw < rw * 0.80f && baseBottom > rh * 0.50f) {
+                    boolean isCenteredDots = vh <= Math.round(26f * d)
+                            && Math.abs((left + vw * 0.5f) - (rw * 0.5f)) < rw * 0.16f
+                            && baseBottom > rh - Math.round(42f * d);
+                    if (!isCenteredDots && left >= -4 && left < rw * 0.62f
+                            && left + vw < rw * 0.85f && baseBottom > rh * 0.45f) {
                         // Accept both standard Views with drawables AND Litho ComponentHosts
-                        // (which mount avatar/heart/repost drawables directly with no background/children).
+                        // (which mount avatar/heart/repost/note drawables directly with no background).
                         boolean isLithoHost = v.getClass().getName().contains("ComponentHost");
                         if (isLithoHost || !(v instanceof ViewGroup) || hasDrawableContent(v)) {
                             out.add(v);
@@ -433,6 +450,11 @@ public final class ActivityBubbleSize {
     private static boolean isExcludedControl(Activity activity, View v) {
         String cn = v.getClass().getName();
         if (TOGGLE_CLASS.equals(cn) || cn.contains("SeekBar")) return true;
+        String cnLow = cn.toLowerCase(Locale.US);
+        if (cnLow.contains("pageindicator") || cnLow.contains("carouselindicator")
+                || cnLow.contains("dotindicator")) {
+            return true;
+        }
 
         int id = v.getId();
         if (id != View.NO_ID && id > 0) {
@@ -445,7 +467,12 @@ public final class ActivityBubbleSize {
                         || name.contains("mute")
                         || name.contains("sound_button")
                         || name.contains("countdown")
-                        || name.contains("timer")) {
+                        || name.contains("timer")
+                        || name.contains("carousel_indicator")
+                        || name.contains("page_indicator")
+                        || name.contains("media_indicator")
+                        || name.contains("carousel_index")
+                        || name.contains("pagination")) {
                     return true;
                 }
             } catch (Throwable ignored) {}
@@ -456,7 +483,8 @@ public final class ActivityBubbleSize {
             String low = desc.toString().toLowerCase(Locale.US);
             if (low.contains("tag") || low.contains("people") || low.contains("person")
                     || low.contains("mute") || low.contains("unmute")
-                    || low.contains("sound") || low.contains("audio")) {
+                    || low.contains("sound") || low.contains("audio")
+                    || low.contains("page ") || low.contains("carousel")) {
                 return true;
             }
         }
