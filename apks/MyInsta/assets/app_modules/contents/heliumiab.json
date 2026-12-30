@@ -1,0 +1,10 @@
+{
+  "assets/heliumiab/classes.dex": "f6fe0a920b6ba5455323ffa6d94c2a4c3d813907d13b16c28db5506b6c4f5be2",
+  "assets/heliumiab/helium_child.dex.force-store": "b28c4f9e3a7e6ed6cc81b873096c8acf83a9f46863bc46a6c837801230790826",
+  "assets/heliumiab/libs.txt": "1b13a6bb5429a6e2210dfaa4170e7c883b31ea94669df2ef6ebfeabdf13fd1e5",
+  "assets/heliumiab/metadata.txt": "7e9c8235d6353ad16d1888dd4e61b930806dac2e2f12a63c404341d359b85c3b",
+  "lib/arm64-v8a/d.libhelium.so": "6e3af8a3efbb248cb19b0448489d64765b011611b7cfaf7dc879df42dc2d7d94",
+  "lib/arm64-v8a/libassets.zip.so": "d3824ed0f6ed4865225c6e7fa426f60a68af1b37074b891e2575caac96758527",
+  "lib/arm64-v8a/libcrashpad_handler_trampoline.so": "46faeb7bed8c1ad87e154805c8d5dea5147fb3cdacab75ab163d86867c32b497",
+  "lib/arm64-v8a/libhelium_child.dex.so": "b28c4f9e3a7e6ed6cc81b873096c8acf83a9f46863bc46a6c837801230790826"
+}

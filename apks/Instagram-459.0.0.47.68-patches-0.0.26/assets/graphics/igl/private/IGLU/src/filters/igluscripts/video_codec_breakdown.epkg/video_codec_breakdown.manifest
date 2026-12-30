@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "identifier": "B43F1414-D645-4439-B886-5028B10A4271",
+  "displayName": "Codec Breakdown",
+  "description": "[IG Edits] Video effect name. Makes a clip look like a badly compressed video file, with smeared blocks and digital glitches.",
+  "iglu": {
+    "legacyId": 3481,
+    "customization": [
+      {
+        "name": "amount",
+        "default": 0.217,
+        "min": 0.0,
+        "max": 1.0,
+        "displayName": "Amount",
+        "displayNameDescription": "[IG Edits] Slider label controlling how much the video smears and glitches."
+      },
+      {
+        "name": "size",
+        "default": 0.2886565,
+        "min": 0.0,
+        "max": 1.0,
+        "displayName": "Size",
+        "displayNameDescription": "[IG Edits] Slider label controlling the size of the blocks in a video compression effect."
+      },
+      {
+        "name": "intensity",
+        "default": 0.37,
+        "min": 0.0,
+        "max": 1.0,
+        "displayName": "Corruption",
+        "displayNameDescription": "[IG Edits] Slider label controlling how often moving blocks break into colored digital glitches, without changing smearing."
+      }
+    ]
+  },
+  "android": {
+    "previewAsset": {
+      "key": "9f4f1b85",
+      "handle": "AQAIOai5eIbD",
+      "md5": "21429145b19a575ee94e5767ec297296"
+    }
+  },
+  "ios": {
+    "previewAsset": {
+      "handle": "AQAEJdfyQDkC"
+    }
+  }
+}

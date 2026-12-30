@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "identifier": "video_blur_fade_in",
+  "displayName": "Blur fade in",
+  "description": "Video effects selection. Starts blurry with a fade, ends sharp.",
+  "iglu": {
+    "legacyId": 3040,
+    "behavior": {
+      "type": "fixedIntro",
+      "durationMs": 1000,
+      "curve": "linear"
+    },
+    "customization": [
+      {
+        "name": "duration",
+        "default": 1.0,
+        "min": 1.0,
+        "max": 5.0,
+        "displayName": "Duration",
+        "displayNameDescription": "[IG Edits] Slider label controlling how long a video effect's animation lasts; exact units and range vary per effect (seconds or normalized).",
+        "displayMethod": "time"
+      }
+    ]
+  },
+  "ios": {
+    "previewAsset": {
+      "handle": "AQAHBXPiswCu"
+    }
+  },
+  "android": {
+    "previewAsset": {
+      "key": "a6a95dc8",
+      "handle": "AQAF8HHST1MX",
+      "md5": "76e8f26c1b72c12c3500db1de7109ff5"
+    }
+  }
+}

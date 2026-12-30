@@ -1,0 +1,1 @@
+(function(){return e();function e(){const e=document.documentElement.getElementsByTagName("*"),n={};for(let t=0;t<e.length;t++){const o=e.item(t).nodeName.toUpperCase();o in n||(n[o]=0),n[o]++}return n}})();

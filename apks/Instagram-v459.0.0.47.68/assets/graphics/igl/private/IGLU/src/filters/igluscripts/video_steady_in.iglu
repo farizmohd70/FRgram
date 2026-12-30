@@ -1,0 +1,42 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript implementation of the C++ video_steady_in; pixel-identical (video_steady_in screenshot cases). C++ stays registered for factories without a script resource loader.
+[Filter VideoSteadyInFilter]
+
+[Init]
+fun init(Filter filter) {
+  filter.parameters = {
+    {zoom = 0.1620112, min = 0.0, max = 1.0},
+  };
+  filter.passes = {{
+      name = 'single_pass, inputs = {'default},
+      uniforms = { progress = 0.0, zoom_start = 1.0, zoom_end = 1.5 },
+      glslShader = glsl
+    }};
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  setShaderUniform('single_pass, 'progress, getParameterFloat('progress));
+  setShaderUniform('single_pass, 'zoom_start, 1.0);
+  setShaderUniform('single_pass, 'zoom_end, mix(1.21, 3.0, getParameterFloat('zoom)));
+}
+
+string glsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+
+uniform float progress;
+uniform float zoom_start;
+uniform float zoom_end;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  float zoom = zoom_start + progress * (zoom_end - zoom_start);
+  uv = (uv - 0.5) / zoom + 0.5;
+
+  vec4 base = sampleInput(uv);
+  vec4 color = base;
+  gl_FragColor = toOutputFormat(color);
+}
+";

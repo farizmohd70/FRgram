@@ -1,0 +1,54 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript implementation of the C++ video_mirror_horizontal; pixel-identical (video_mirror_horizontal_quarter_progress screenshot cases). C++ stays registered for factories without a script resource loader.
+[Filter VideoMirrorHorizontalFilter]
+
+[Init]
+fun init(Filter filter) {
+  filter.parameters = {
+    {position = 0.5, min = 0.0, max = 1.0},
+    {speed = 0.0, min = 0.0, max = 1.0},
+  };
+  filter.passes = {{
+      name = 'mirror, inputs = {'default},
+      uniforms = { time_sec = 0.0, position = 0.5, animationDirection = {0.0, 1.0}, speed = 0.0 },
+      glslShader = glsl
+    }};
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  setShaderUniform('mirror, 'time_sec, getParameterFloat('time_sec));
+  setShaderUniform('mirror, 'position, getParameterFloat('position));
+  setShaderUniform('mirror, 'speed, getParameterFloat('speed));
+}
+
+string glsl = "varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+
+uniform float time_sec;
+uniform float position;
+uniform vec2 animationDirection;
+uniform float speed;
+
+vec2 mirrorUV(vec2 uv) {
+  uv = fract(uv * 0.5) * 2.0;
+  return 1.0 - abs(1.0 - uv);
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+
+  vec2 anim = fract(animationDirection * time_sec * .25) * 2.0 * speed;
+
+  bool mirrorAlongVertical = abs(animationDirection.x) > 0.5;
+  bool mirrorAlongHorizontal = abs(animationDirection.y) > 0.5;
+
+  float mirrorX = position - abs(uv.x - .5);
+  float mirrorY = position - DOWN * abs(uv.y - .5);
+
+  vec2 mirroredPack =
+      vec2(mirrorAlongVertical ? mirrorX : uv.x, mirrorAlongHorizontal ? mirrorY : uv.y);
+
+  gl_FragColor = toOutputFormat(sampleInput(mirrorUV(mirroredPack + anim)));
+}
+";

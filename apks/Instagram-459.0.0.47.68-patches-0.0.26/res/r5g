@@ -1,0 +1,1 @@
+(function(enabled){const existingValue=navigator.globalPrivacyControl;if(!0!==existingValue&&existingValue!==enabled)try{Object.defineProperty(navigator,"globalPrivacyControl",{value:enabled,configurable:!1,writable:!1})}catch{return}})

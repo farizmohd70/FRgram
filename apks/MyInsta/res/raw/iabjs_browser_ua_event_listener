@@ -1,0 +1,1 @@
+!function(){if(window!==window.top)return;window.addEventListener("pageshow",(function(){console.log("BrowserUARetrieverFromJSEvent:pageShow")}),{capture:!0,passive:!0})}();

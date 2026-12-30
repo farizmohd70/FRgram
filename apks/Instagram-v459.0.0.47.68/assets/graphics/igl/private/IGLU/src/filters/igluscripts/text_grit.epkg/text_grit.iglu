@@ -1,0 +1,610 @@
+[Filter TextGrit]
+
+f32 BASE_FONT_SIZE = 100.0;
+
+[Init]
+fun init(Filter filter) {
+    makeTexture('grunge);
+    makeTexture('blood_splatter);
+
+    filter.parameters = {
+        {grungeAmount = 0.5, min = 0.0, max = 1.0, description = "Grunge Amount"},
+        {grungeScale = 5.0, min = 0.5, max = 10.0, description = "Grunge Scale (in font sizes)"},
+        {shardAmount = 0.1, min = 0.0, max = 6.0, description = "Shard Amount"},
+        {shardSize = 1.2, min = 0.25, max = 4.0, description = "Shard Size"},
+        {shardSpread = 0.5, min = 0.0, max = 1.0, description = "Shard Spread"},
+        {shardShadow = 0.55, min = 0.0, max = 1.0, description = "Shard Shadow"},
+        {shardOffset = 1.0, min = 0.75, max = 2.0, description = "Shard Offset" },
+        {shardOffsetSpeed = 0.2, min = 0.0, max = 1.0, description = "Shard Offset" },
+        {shardShadowOffset = 0.5, min = 0.0, max = 1.0, description = "Shard Shadow Offset"},
+        {shardSpin = 0.35, min = 0.0, max = 1.0, description = "Shard Spin"},
+        {shardFloat = 0.5, min = 0.0, max = 1.0, description = "Shard Float"},
+        {chipAmount = 0.075, min = 0.0, max = 1.0, description = "Chip Amount"},
+        {chipSize = 0.7, min = 0.25, max = 3.0, description = "Chip Size"},
+        {splatterAmount = 0.15, min = 0.0, max = 1.0, description = "Splatter Amount"},
+        {splatterSize = 0.5, min = 0.25, max = 3.0, description = "Splatter Size (in font sizes)"},
+        {splatterOpacity = 0.85, min = 0.0, max = 1.0, description = "Splatter Opacity"},
+        {splatterColor = {0.09, 0.024, 0.024, 1.0}, description = "Splatter Color"},
+    };
+
+    filter.passes = {
+        {
+            name = 'spread,
+            inputs = {'default},
+            scale = {0.25, 0.25},
+            uniforms = {
+                spreadStep = {0.02, 0.02},
+                textColor = {0.79608, 0.05882, 0.05882},
+            },
+            glslShader = spreadGlsl,
+        },
+        {
+            # Vertex-stage chip layer: 4096 quads on a jittered grid, each
+            # tinted by the halo colour under it. Stateless function of
+            # (particleId, spinTime); the composite hides chips over glyphs.
+            name = 'shards,
+            inputs = {'default, 'spread},
+            shaderInputNames = {'default, 's_spread},
+            geometry = {type = 'quads, count = 4096.0},
+            blendMode = 'premultiplied,
+            clearBeforeDraw = true,
+            uniforms = {
+                canvasSize = {1920.0, 1080.0},
+                shardPx = 20.0,
+                shardScale = 1.0,
+                shardAmount = 0.5,
+                spinTime = 0.0,
+                floatAmount = 0.5,
+                driftPhase = 0.0,
+            },
+            glslVertexShader = shardsVs,
+            glslShader = shardsFs,
+        },
+        {
+            # Static chip mask: the pieces that broke off the letters. Alpha is
+            # the coverage the composite cuts out of the glyphs.
+            name = 'chips,
+            inputs = {'default, 'spread},
+            shaderInputNames = {'default, 's_spread},
+            geometry = {type = 'quads, count = 4096.0},
+            blendMode = 'premultiplied,
+            clearBeforeDraw = true,
+            uniforms = {
+                canvasSize = {1920.0, 1080.0},
+                chipPx = 20.0,
+                chipAmount = 0.15,
+            },
+            glslVertexShader = chipsVs,
+            glslShader = chipsFs,
+        },
+        {
+            # Blood splatter decals stamped over the letters. Alpha is the
+            # splatter coverage the composite paints inside the glyphs.
+            name = 'splatter,
+            inputs = {'default, 'spread, 'blood_splatter},
+            shaderInputNames = {'default, 's_spread, 's_splat},
+            geometry = {type = 'quads, count = 4096.0},
+            blendMode = 'premultiplied,
+            clearBeforeDraw = true,
+            uniforms = {
+                canvasSize = {1920.0, 1080.0},
+                splatPx = 100.0,
+                splatChance = 0.1,
+            },
+            glslVertexShader = splatterVs,
+            glslShader = splatterFs,
+        },
+        {
+            # 'default stays first so this pass renders at full scale and picks
+            # up the standard format conversion for the text texture.
+            name = 'composite,
+            inputs = {'default, 'grunge, 'shards, 'chips, 'splatter},
+            uniforms = {
+                tileRepeats = {3.6, 6.4},
+                grungeAmount = 0.85,
+                shadowScale = 1.04,
+                shadowStrength = 0.55,
+                shardOffset = 1.0,
+                textColor = {0.79608, 0.05882, 0.05882},
+                splatterOpacity = 0.85,
+                splatterColor = {0.09, 0.024, 0.024},
+            },
+            glslShader = compositeGlsl,
+        },
+    };
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+    vec2 size = getTextureSize('default);
+
+    f32 fontSize = getParameterFloat('fontSize);
+    if (fontSize < 1.0) {
+        fontSize = min(size.x, size.y) * 0.09;
+    }
+
+    f32 tileSize = max(getParameterFloat('grungeScale) * fontSize, 1.0);
+
+    setShaderUniform('composite, 'tileRepeats, size / tileSize);
+    setShaderUniform('composite, 'grungeAmount, getParameterFloat('grungeAmount));
+
+    vec3 textColor = {0.79608, 0.05882, 0.05882};
+    setShaderUniform('spread, 'textColor, textColor);
+    setShaderUniform('composite, 'textColor, textColor);
+
+    # Radius of the halo the shards scatter into, expressed in font sizes.
+    f32 haloPx = max(fontSize * mix(0.06, 0.40, getParameterFloat('shardSpread)), 1.0);
+    vec2 spreadStep = {haloPx / size.x, haloPx / size.y};
+    setShaderUniform('spread, 'spreadStep, spreadStep);
+
+    # Shard size in pixels. The vertex stage scatters one chip per grid
+    # cell on a 64x64 lattice, so the chip half-extent is cellPx / 2.
+    f32 cellPx = max(fontSize * 0.20, 2.0);
+    setShaderUniform('shards, 'canvasSize, size);
+    setShaderUniform('shards, 'shardPx, cellPx);
+    setShaderUniform('shards, 'shardScale, max(getParameterFloat('shardSize), 0.0));
+    setShaderUniform('shards, 'shardAmount, getParameterFloat('shardAmount));
+
+    setShaderUniform('chips, 'canvasSize, size);
+    setShaderUniform('chips, 'chipPx, cellPx * max(getParameterFloat('chipSize), 0.0));
+    setShaderUniform('chips, 'chipAmount, getParameterFloat('chipAmount));
+
+    # Stamp odds per lattice site scale with site area over font area, so the
+    # number of splatters per letter holds steady across font and canvas sizes.
+    f32 siteArea = (size.x / 64.0) * (size.y / 64.0);
+    f32 splatChance = clamp(getParameterFloat('splatterAmount) * siteArea / (0.15 * fontSize * fontSize), 0.0, 1.0);
+    setShaderUniform('splatter, 'canvasSize, size);
+    setShaderUniform('splatter, 'splatPx, max(fontSize * getParameterFloat('splatterSize), 1.0));
+    setShaderUniform('splatter, 'splatChance, splatChance);
+    setShaderUniform('composite, 'splatterOpacity, getParameterFloat('splatterOpacity));
+    vec4 splatterColorParam = getParameterVec4('splatterColor);
+    vec3 splatterColor = {splatterColorParam.r, splatterColorParam.g, splatterColorParam.b};
+    setShaderUniform('composite, 'splatterColor, splatterColor);
+
+    f32 time_sec = max(getParameterFloat('time_sec), 0.0);
+
+    # Spin phase, wrapped to one turn. Per-shard speeds are whole multiples of
+    # this, so the wrap is seamless for every shard rather than just the ones
+    # running at 1x.
+    f32 turns = time_sec * getParameterFloat('shardSpin) * 1.2 / 6.28318531;
+    setShaderUniform('shards, 'spinTime, (turns - floor(turns)) * 6.28318531);
+
+    # Orbit phase, wrapped to one turn. Per-shard rates are whole multiples,
+    # so the wrap is seamless and no shard ever jumps back to its origin.
+    f32 orbits = time_sec * 0.45 / 6.28318531;
+    setShaderUniform('shards, 'driftPhase, (orbits - floor(orbits)) * 6.28318531);
+    setShaderUniform('shards, 'floatAmount, getParameterFloat('shardFloat));
+
+    setShaderUniform('composite, 'shadowStrength, getParameterFloat('shardShadow));
+    setShaderUniform('composite, 'shadowScale, max(mix(1.0, 1.08, getParameterFloat('shardShadowOffset)), 1.0));
+
+    f32 shardOffsetBase = max(getParameterFloat('shardOffset), 0.01);
+    # Clamp the intro drift: uncapped time_sec growth magnifies the shard sampling without bound.
+    f32 shardOffsetAnim = min(shardOffsetBase + time_sec * getParameterFloat('shardOffsetSpeed) / 10.0, 2.0);
+    setShaderUniform('composite, 'shardOffsetAnim, shardOffsetAnim);
+}
+
+# Quarter-scale halo around the glyphs: rgb is the text colour so shards
+# match the letters, alpha carries a proximity term that decays with distance
+# from the glyph.
+string spreadGlsl = "
+    precision highp float;
+
+    varying vec2 sourceTextureCoordinate;
+
+    BaseUniformsOpenGL;
+
+    uniform vec2 spreadStep;
+    uniform vec3 textColor;
+
+    const float kTaps = 16.0;
+
+    void main() {
+        float alphaSum = 0.0;
+        float weightSum = 0.0;
+
+        for (int i = 0; i < 16; i++) {
+            float fi = float(i);
+            // Golden-angle spiral: even disc coverage from few taps.
+            float r = sqrt((fi + 0.5) / kTaps);
+            float a = fi * 2.39996323;
+            vec2 uv = sourceTextureCoordinate + vec2(cos(a), sin(a)) * r * spreadStep;
+            float w = 1.0 - 0.75 * r;
+            alphaSum += sampleInput(uv).a * w;
+            weightSum += w;
+        }
+
+        gl_FragColor = toOutputFormat(vec4(textColor, alphaSum / weightSum));
+    }
+";
+
+# The chip layer and nothing else: premultiplied rgb = the colour a chip
+# borrows from the nearby glyph, alpha = chip coverage, both zero wherever
+# there is no chip. One quad per grid cell on a 64x64 lattice, tinted by the
+# halo colour under it. Chips exist across the whole halo INCLUDING over the
+# glyphs -- the composite hides the ones that land on a letter, but they
+# still have to exist here or they have no shadow to cast onto it.
+string shardsVs = "
+    attribute float a_particleId;
+    attribute vec2 a_cornerOffset;
+
+    // Quarter-res halo. Sampled per chip, not per pixel.
+    uniform sampler2D s_spread;
+
+    uniform vec2 canvasSize;
+    uniform float shardPx;
+    uniform float shardScale;
+    uniform float shardAmount;
+    uniform float spinTime;
+    uniform float floatAmount;
+    uniform float driftPhase;
+
+    varying vec2 vLocal;
+    varying vec4 vColor;
+    varying float vSeed;
+
+    // Hugo Elias style: stays well behaved for the cell indices we feed it,
+    // unlike a sin-based hash.
+    float hash11(float p) {
+        p = fract(p * 0.1031);
+        p *= p + 33.33;
+        p *= p + p;
+        return fract(p);
+    }
+
+    void main() {
+        float pid = a_particleId;
+        float col = mod(pid, 64.0);
+        float row = floor(pid / 64.0);
+        float seed = col + row * 131.0;
+
+        vec2 grid = vec2(64.0, 64.0);
+        vec2 cellUv = (vec2(col, row) + 0.5) / grid;
+        vec2 jitter = (vec2(hash11(seed + 23.0), hash11(seed + 29.0)) - 0.5) * 0.44 / grid;
+        vec2 homeUv = clamp(cellUv + jitter, vec2(0.0), vec2(1.0));
+
+        vec4 spread = texture2D(s_spread, homeUv);
+
+        // Chips thin out with distance from the glyph. Density carries the
+        // falloff; the clamp only stops them popping on at the hard edge of
+        // the halo.
+        float keep = hash11(seed);
+        float present = step(keep, spread.a * shardAmount * 0.6);
+        float gate = present * clamp(spread.a * 8.0, 0.0, 1.0);
+
+        // Squared so most shards are small specks and only a few are large.
+        float sizeRand = hash11(seed + 13.0);
+        float longAxis = mix(0.04, 0.20, sizeRand * sizeRand);
+        float shortAxis = longAxis * mix(0.16, 0.55, hash11(seed + 19.0));
+        // Only the chip extent scales; drift stays in shardPx so the float
+        // distance does not grow with the chip.
+        vec2 halfPx = vec2(longAxis, shortAxis) * shardPx * shardScale;
+
+        // Random start angle, random direction, and a whole-number speed
+        // multiple so spinTime can wrap at one turn without any chip jumping.
+        float spinDir = step(0.5, hash11(seed + 37.0)) * 2.0 - 1.0;
+        float spinSpeed = floor(mix(1.0, 4.0, hash11(seed + 41.0)));
+        float angle = hash11(seed + 7.0) * 6.28318531 + spinTime * spinDir * spinSpeed;
+        float c = cos(angle);
+        float s = sin(angle);
+
+        // Built in pixels so chips stay isotropic; gate = 0 collapses the
+        // quad to a point so absent chips rasterize nothing.
+        vec2 cornerPx = a_cornerOffset * 2.0 * halfPx * gate;
+        vec2 offsetPx = vec2(cornerPx.x * c - cornerPx.y * s, cornerPx.x * s + cornerPx.y * c);
+
+        // Away from the glyph is downhill on the halo's alpha ramp. Two taps
+        // reuse the centre sample for a forward difference.
+        vec2 e = 8.0 / canvasSize;
+        vec2 grad = vec2(texture2D(s_spread, homeUv + vec2(e.x, 0.0)).a,
+                         texture2D(s_spread, homeUv + vec2(0.0, e.y)).a) - spread.a;
+        float gmag = length(grad);
+        float loose = hash11(seed + 61.0) * 6.28318531;
+        vec2 outDir = mix(vec2(cos(loose), sin(loose)), -grad / max(gmag, 1e-5), step(1e-5, gmag));
+
+        // The shard set is fixed: each one sits a constant distance out from
+        // the glyph and then circles that spot at its own rate. Nothing is
+        // created, destroyed, or reset, so there is no jump.
+        float away = mix(0.5, 3.0, hash11(seed + 53.0));
+        float orbitRate = floor(mix(1.0, 4.0, hash11(seed + 59.0)));
+        float orbitAngle = hash11(seed + 67.0) * 6.28318531 + driftPhase * orbitRate;
+        vec2 driftPx = (outDir * away + vec2(cos(orbitAngle), sin(orbitAngle)) * 0.4) * shardPx * floatAmount;
+
+        vec2 posNdc = (homeUv * canvasSize + driftPx + offsetPx) / canvasSize * 2.0 - 1.0;
+        gl_Position = vec4(posNdc, 0.0, 1.0);
+
+        vLocal = a_cornerOffset * 2.0;
+        vColor = vec4(spread.rgb * gate, gate);
+        vSeed = seed;
+    }
+";
+
+string shardsFs = "
+    precision highp float;
+
+    varying vec2 vLocal;
+    varying vec4 vColor;
+    varying float vSeed;
+
+    float hash11(float p) {
+        p = fract(p * 0.1031);
+        p *= p + 33.33;
+        p *= p + p;
+        return fract(p);
+    }
+
+    void main() {
+        // Start from the chip-sized quad, then slice three random corners off
+        // it so the silhouette reads as a broken chunk rather than a rect.
+        float d = 1.0 - max(abs(vLocal.x), abs(vLocal.y));
+
+        for (int i = 0; i < 3; i++) {
+            float h = vSeed + float(i) * 17.0;
+            float a = hash11(h) * 6.28318531;
+            float off = mix(0.55, 1.05, hash11(h + 3.0));
+            d = min(d, off - dot(vLocal, vec2(cos(a), sin(a))));
+        }
+
+        gl_FragColor = vColor * smoothstep(0.0, 0.12, d);
+    }
+";
+
+# The pieces missing from the letters: one quad per grid cell on a 64x64
+# lattice, kept only where the halo says a glyph is close, so each chip either
+# bites into a letter's edge or punches a hole inside it. Static, so the gaps
+# stay put while the shards drift.
+string chipsVs = "
+    attribute float a_particleId;
+    attribute vec2 a_cornerOffset;
+
+    uniform sampler2D s_spread;
+
+    uniform vec2 canvasSize;
+    uniform float chipPx;
+    uniform float chipAmount;
+
+    varying vec2 vLocal;
+    varying float vGate;
+    varying float vSeed;
+
+    float hash11(float p) {
+        p = fract(p * 0.1031);
+        p *= p + 33.33;
+        p *= p + p;
+        return fract(p);
+    }
+
+    void main() {
+        float pid = a_particleId;
+        float col = mod(pid, 64.0);
+        float row = floor(pid / 64.0);
+        // Offset from the shard seeds so chips do not line up with shards.
+        float seed = col + row * 131.0 + 9001.0;
+
+        vec2 grid = vec2(64.0, 64.0);
+        vec2 jitter = (vec2(hash11(seed + 23.0), hash11(seed + 29.0)) - 0.5) * 0.9 / grid;
+        vec2 homeUv = clamp((vec2(col, row) + 0.5) / grid + jitter, vec2(0.0), vec2(1.0));
+
+        // The halo's mid-range is the band along a letter's outline; deeper
+        // inside a stroke only the odd small hole is punched.
+        float halo = texture2D(s_spread, homeUv).a;
+        float inGlyph = smoothstep(0.25, 0.4, halo);
+        float edge = inGlyph * (1.0 - smoothstep(0.55, 0.8, halo));
+        float gate = step(hash11(seed), chipAmount * mix(inGlyph * 0.15, 1.0, edge));
+
+        // Breaks along the outline are larger than the interior holes.
+        float sizeRand = hash11(seed + 13.0);
+        float longAxis = mix(0.08, 0.24, sizeRand * sizeRand) * mix(1.0, 2.0, edge);
+        float shortAxis = longAxis * mix(0.35, 0.8, hash11(seed + 19.0));
+        vec2 halfPx = vec2(longAxis, shortAxis) * chipPx;
+
+        float angle = hash11(seed + 7.0) * 6.28318531;
+        float c = cos(angle);
+        float s = sin(angle);
+
+        vec2 cornerPx = a_cornerOffset * 2.0 * halfPx * gate;
+        vec2 offsetPx = vec2(cornerPx.x * c - cornerPx.y * s, cornerPx.x * s + cornerPx.y * c);
+
+        vec2 posNdc = (homeUv * canvasSize + offsetPx) / canvasSize * 2.0 - 1.0;
+        gl_Position = vec4(posNdc, 0.0, 1.0);
+
+        vLocal = a_cornerOffset * 2.0;
+        vGate = gate;
+        vSeed = seed;
+    }
+";
+
+string chipsFs = "
+    precision highp float;
+
+    varying vec2 vLocal;
+    varying float vGate;
+    varying float vSeed;
+
+    float hash11(float p) {
+        p = fract(p * 0.1031);
+        p *= p + 33.33;
+        p *= p + p;
+        return fract(p);
+    }
+
+    void main() {
+        // Same broken-corner silhouette as the shards, with deeper cuts so the
+        // gaps read as sharp, angular breaks.
+        float d = 1.0 - max(abs(vLocal.x), abs(vLocal.y));
+
+        for (int i = 0; i < 3; i++) {
+            float h = vSeed + float(i) * 17.0;
+            float a = hash11(h) * 6.28318531;
+            float off = mix(0.35, 0.9, hash11(h + 3.0));
+            d = min(d, off - dot(vLocal, vec2(cos(a), sin(a))));
+        }
+
+        gl_FragColor = vec4(vGate * smoothstep(0.0, 0.08, d));
+    }
+";
+
+# Blood splatter: one candidate decal per cell of a 64x64 lattice, kept with
+# odds that rise toward the glyphs. Every stamp gets its own size, stretch,
+# tilt, mirror, opacity and crop window into the texture, so no two read alike
+# and nothing tiles.
+string splatterVs = "
+    attribute float a_particleId;
+    attribute vec2 a_cornerOffset;
+
+    uniform sampler2D s_spread;
+
+    uniform vec2 canvasSize;
+    uniform float splatPx;
+    uniform float splatChance;
+
+    varying vec2 vLocal;
+    varying vec4 vCrop;
+    varying float vMirror;
+    varying float vAlpha;
+
+    float hash11(float p) {
+        p = fract(p * 0.1031);
+        p *= p + 33.33;
+        p *= p + p;
+        return fract(p);
+    }
+
+    void main() {
+        float pid = a_particleId;
+        float col = mod(pid, 64.0);
+        float row = floor(pid / 64.0);
+        // Offset from the shard and chip seeds so the layers stay uncorrelated.
+        float seed = col + row * 131.0 + 4243.0;
+
+        vec2 grid = vec2(64.0, 64.0);
+        vec2 jitter = (vec2(hash11(seed + 23.0), hash11(seed + 29.0)) - 0.5) / grid;
+        vec2 homeUv = clamp((vec2(col, row) + 0.5) / grid + jitter, vec2(0.0), vec2(1.0));
+
+        // Centres land on a letter or just off its edge, so a stamp's ink
+        // always reaches into the glyphs that mask it.
+        float near = smoothstep(0.15, 0.5, texture2D(s_spread, homeUv).a);
+        float gate = step(hash11(seed), near * splatChance);
+
+        // Squared so most stamps are small and only a few are large.
+        float sizeRand = hash11(seed + 13.0);
+        float scale = mix(0.35, 1.0, sizeRand * sizeRand);
+        vec2 halfPx = vec2(scale * mix(0.85, 1.15, hash11(seed + 19.0)), scale) * splatPx;
+
+        // A small tilt only, so the drips keep running down.
+        float angle = (hash11(seed + 7.0) - 0.5) * 0.6;
+        float c = cos(angle);
+        float s = sin(angle);
+
+        vec2 cornerPx = a_cornerOffset * 2.0 * halfPx * gate;
+        vec2 offsetPx = vec2(cornerPx.x * c - cornerPx.y * s, cornerPx.x * s + cornerPx.y * c);
+
+        vec2 posNdc = (homeUv * canvasSize + offsetPx) / canvasSize * 2.0 - 1.0;
+        gl_Position = vec4(posNdc, 0.0, 1.0);
+
+        float cropSize = mix(0.6, 1.0, hash11(seed + 31.0));
+        vec2 cropOrigin = vec2(hash11(seed + 37.0), hash11(seed + 41.0)) * (1.0 - cropSize);
+
+        vLocal = a_cornerOffset * 2.0;
+        vCrop = vec4(cropOrigin, cropSize, cropSize);
+        vMirror = step(0.5, hash11(seed + 43.0)) * 2.0 - 1.0;
+        vAlpha = gate * mix(0.55, 1.0, hash11(seed + 47.0));
+    }
+";
+
+string splatterFs = "
+    precision highp float;
+
+    uniform sampler2D s_splat;
+
+    varying vec2 vLocal;
+    varying vec4 vCrop;
+    varying float vMirror;
+    varying float vAlpha;
+
+    void main() {
+        // Top-origin stamp coordinate: v runs down the screen on both
+        // backends, matching the asset's row order, so the drips hang down.
+        vec2 st = vec2(vLocal.x * vMirror, -UP * vLocal.y) * 0.5 + 0.5;
+        vec3 ink = texture2D(s_splat, vCrop.xy + st * vCrop.zw).rgb;
+
+        // Dark ink on white paper: the paper maps to zero coverage.
+        float cov = smoothstep(0.1, 0.85, 1.0 - dot(ink, vec3(0.299, 0.587, 0.114)));
+
+        // Fade the border so a crop never leaves a hard square edge.
+        float edge = 1.0 - max(abs(vLocal.x), abs(vLocal.y));
+        cov *= smoothstep(0.0, 0.25, edge);
+
+        gl_FragColor = vec4(cov * vAlpha);
+    }
+";
+
+string compositeGlsl = "
+    precision highp float;
+
+    varying vec2 sourceTextureCoordinate;
+
+    uniform sampler2D auxSampler1;
+    uniform sampler2D auxSampler2;
+    uniform sampler2D auxSampler3;
+    uniform sampler2D auxSampler4;
+
+    BaseUniformsOpenGL;
+
+    uniform vec2 tileRepeats;
+    uniform float grungeAmount;
+    uniform float shadowScale;
+    uniform float shadowStrength;
+    uniform float shardOffsetAnim;
+    // Only the glyph coverage of the source is kept; the colour comes from here.
+    uniform vec3 textColor;
+    uniform float splatterOpacity;
+    uniform vec3 splatterColor;
+
+    void main() {
+        vec2 uv = sourceTextureCoordinate;
+
+        float srcA = sampleInput(uv).a;
+        vec2 shardUv = (uv - 0.5) / shardOffsetAnim + 0.5;
+        vec4 shard = texture2D(auxSampler2, shardUv);
+        // No glyph and no shard: everything below multiplies zeros.
+        if (srcA == 0.0 && shard.r == 0.0 && shard.g == 0.0 && shard.b == 0.0 && shard.a == 0.0) {
+            gl_FragColor = toOutputFormat(vec4(0.0));
+            return;
+        }
+
+        // Glyph coverage with the broken-off chips cut out of it.
+        float textA = srcA * (1.0 - texture2D(auxSampler3, uv).a);
+        vec3 premultipliedRgb = textColor * textA;
+
+        float grunge = texture2D(auxSampler1, fract(uv * tileRepeats)).r;
+        float wear = mix(1.0, grunge, grungeAmount);
+        vec3 rgb = premultipliedRgb * wear;
+
+        // Blood stains the letters only: it recolours the glyph coverage
+        // without adding any of its own, so none lands outside the text.
+        float bloodA = texture2D(auxSampler4, uv).a * splatterOpacity;
+        rgb = mix(rgb, splatterColor * textA, bloodA);
+
+        // Fake drop shadow: the shard layer read a second time, magnified about
+        // the canvas centre, so each chip darkens the text it sits over. Reads
+        // the UNGATED field, which is why chips over the glyphs are kept alive
+        // in the shards pass. With shadowScale >= 1 the sampled uv stays inside
+        // [0,1], so no edge smear.
+        float shadowScaleFinal = shadowScale * shardOffsetAnim;
+        vec2 shadowUv = (uv - 0.5) / shadowScaleFinal + 0.5;
+        float shadow = texture2D(auxSampler2, shadowUv).a * shadowStrength;
+        rgb *= 1.0 - shadow;
+
+        // A chip is only drawn where it is not sitting on a letter.
+        float outside = 1.0 - smoothstep(0.02, 0.35, textA);
+
+        float shardA = shard.a * outside;
+        vec3 shardRgb = textColor * shardA * wear;
+
+        vec3 outRgb = shardRgb + rgb * (1.0 - shardA);
+        float outA = shardA + textA * (1.0 - shardA);
+
+        gl_FragColor = toOutputFormat(vec4(outRgb, outA));
+    }
+";

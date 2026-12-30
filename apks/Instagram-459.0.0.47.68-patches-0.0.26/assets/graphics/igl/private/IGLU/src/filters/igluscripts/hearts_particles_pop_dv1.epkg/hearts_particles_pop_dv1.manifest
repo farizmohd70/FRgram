@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "identifier": "88a31880-2a1f-48b4-8afd-b4f31c1c60a1",
+  "displayName": "Heart Pop In - DV1",
+  "description": "[IG Edits] Video effect name. Test version of the heart pop with fewer render passes: hearts burst across a glowing wipe that reveals the video.",
+  "iglu": {
+    "legacyId": 10018,
+    "behavior": {
+      "type": "fixedIntro",
+      "durationMs": 3820,
+      "curve": "linear"
+    },
+    "customization": [
+      {
+        "name": "duration",
+        "default": 1.5,
+        "min": 0.5,
+        "max": 5.0,
+        "displayName": "Duration",
+        "displayNameDescription": "[IG Edits] Slider label controlling how long a video effect's animation lasts; exact units and range vary per effect (seconds or normalized).",
+        "displayMethod": "time"
+      }
+    ]
+  },
+  "assets": [
+    {
+      "name": "hearts_particles_pop_dv1_atlas.png"
+    }
+  ]
+}

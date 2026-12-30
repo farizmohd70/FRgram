@@ -1,0 +1,453 @@
+[Filter IgluscriptTextGlintFilter]
+
+# End of year 2026 Glint text effect: a blinking outline around the glyphs
+# plus airbrushed four-point glints that blink on them, each stepping in stop
+# motion at its own rate. Glint rays reach past the glyphs, so hosts must give
+# this effect bleed padding; a sparkle that would cross the canvas edge is
+# dropped rather than clipped.
+
+[Init]
+fun init(Filter filter) {
+  filter.parameters = {
+    {uStrokeWidth = 0.03, min = 0.0, max = 0.15, description = "Outline width as a fraction of font size"},
+    {uStrokeColor = {1.0, 1.0, 1.0, 1.0}, description = "Outline color; zero alpha picks black or white against the text color"},
+    {uStrokeBlinksPerSecond = 1.8, min = 0.5, max = 15.0, description = "Outline on/off cycles per second, rounded to whole cycles per loop"},
+    {uSparkleColor = {1.0, 1.0, 1.0, 1.0}, description = "Sparkle color"},
+    {uSparkleSize = 0.4, min = 0.05, max = 0.4, description = "Sparkle radius as a fraction of font size"},
+    {uSparkleFalloff = 3.2, min = 0.25, max = 4.0, description = "Sparkle glow falloff; above 1 fades faster for a tighter glint, below 1 spreads a softer glow"},
+    {uSparkleSpacing = 0.36, min = 0.2, max = 1.0, description = "Sparkle grid spacing as a fraction of font size"},
+    {uSparkleReach = 0.084, min = 0.0, max = 0.35, description = "How far past the outline sparkle centers may sit, as a fraction of font size"},
+    {uSparkleDensity = 1.0, min = 0.0, max = 1.0, description = "Fraction of grid cells on the text that host a sparkle"},
+    {uSparkleStepsPerSecond = 8.0, min = 1.0, max = 30.0, description = "Sparkle stop-motion rate, rounded to whole steps per loop"},
+    {uBlinkDuration = 0.6, min = 0.1, max = 2.0, description = "Seconds one blink lasts"},
+    {uLoopDuration = 5.0, min = 1.0, max = 20.0, description = "Seconds before the sparkle and outline blink patterns repeat"},
+    {uSeed = 0.0, min = 0.0, max = 100.0, description = "Re-rolls sparkle positions and timing"},
+  };
+
+  filter.passes = {
+    {
+      name = 'strokeRows,
+      inputs = {'default},
+      bufferType = 'float16,
+      uniforms = {
+        canvasSize = {1.0, 1.0},
+        fontSize = 100.0,
+        uStrokeWidth = 0.06,
+      },
+      glslShader = strokeRowsGlsl,
+    },
+    {
+      name = 'strokeField,
+      inputs = {'strokeRows},
+      bufferType = 'float16,
+      uniforms = {
+        canvasSize = {1.0, 1.0},
+        fontSize = 100.0,
+        uStrokeWidth = 0.06,
+      },
+      glslShader = strokeFieldGlsl,
+    },
+    {
+      name = 'coverage,
+      inputs = {'default},
+      scale = {0.25, 0.25},
+      uniforms = {
+        canvasSize = {1.0, 1.0},
+      },
+      glslShader = coverageGlsl,
+    },
+    {
+      name = 'nearRows,
+      inputs = {'coverage},
+      scale = {0.25, 0.25},
+      bufferType = 'float16,
+      uniforms = {
+        lowSize = {1.0, 1.0},
+        fontSize = 100.0,
+        nearRange = 0.5,
+      },
+      glslShader = nearRowsGlsl,
+    },
+    {
+      name = 'nearField,
+      inputs = {'nearRows},
+      scale = {0.25, 0.25},
+      bufferType = 'float16,
+      uniforms = {
+        lowSize = {1.0, 1.0},
+        fontSize = 100.0,
+        nearRange = 0.5,
+      },
+      glslShader = nearFieldGlsl,
+    },
+    {
+      name = 'compose,
+      inputs = {'default, 'strokeField, 'nearField},
+      shaderInputNames = {'default, 's_strokeField, 's_nearField},
+      uniforms = {
+        canvasSize = {1.0, 1.0},
+        fontSize = 100.0,
+        nearRange = 0.5,
+        uStrokeWidth = 0.06,
+        uStrokeColor = {0.0, 0.0, 0.0, 0.0},
+        uStrokeOn = 1.0,
+        uSparkleColor = {1.0, 1.0, 1.0, 1.0},
+        uSparkleSize = 0.2,
+        uSparkleFalloff = 1.0,
+        uSparkleSpacing = 0.36,
+        uSparkleReach = 0.03,
+        uSparkleDensity = 0.6,
+        uBlinkDuration = 0.7,
+        uLoopDuration = 6.0,
+        uTime = 0.0,
+        uSeed = 0.0,
+        textColor = {1.0, 1.0, 1.0, 1.0},
+      },
+      glslShader = composeGlsl,
+    },
+  };
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  vec2 size = getTextureSize('default);
+
+  # Android sends fontSize in sp, so size from the natural line height (about
+  # 1.2 em), which both hosts send in shader units.
+  f32 fontSize = min(size.x, size.y) * 0.09;
+  f32 naturalLine = getParameterFloat('lineHeight) - max(getParameterFloat('lineSpacing), 0.0);
+  if (naturalLine >= 1.0) {
+    fontSize = naturalLine / 1.2;
+  } else if (getParameterFloat('fontSize) >= 1.0) {
+    fontSize = getParameterFloat('fontSize);
+  }
+
+  vec4 textColor = getParameterVec4('textColor);
+  if (length(textColor) < 0.0001) {
+    textColor = {1.0, 1.0, 1.0, 1.0};
+  }
+
+  vec2 lowSize = getTextureSize('coverage);
+  if (lowSize.x < 1.0) {
+    lowSize = size * 0.25;
+  }
+
+  f32 strokeWidth = getParameterFloat('uStrokeWidth);
+  f32 sparkleSize = getParameterFloat('uSparkleSize);
+  f32 sparkleReach = getParameterFloat('uSparkleReach);
+  # The near field must reach the farthest sparkle center: outline plus reach.
+  f32 nearRange = strokeWidth + sparkleReach + 0.02;
+
+  # Every sparkle blinks a whole number of times per loop, so wrapping the clock
+  # here keeps the pattern seamless and the shader math small.
+  f32 loopDuration = max(getParameterFloat('uLoopDuration), 0.1);
+  f32 time = max(getParameterFloat('time_sec), 0.0);
+  f32 wrappedTime = time - floor(time / loopDuration) * loopDuration;
+
+  # Outline and sparkles hold each pose for a whole step, on separate clocks.
+  f32 strokeBlinks = max(round(loopDuration * max(getParameterFloat('uStrokeBlinksPerSecond), 0.5)), 1.0);
+  f32 strokeStep = floor(wrappedTime / loopDuration * strokeBlinks * 2.0);
+  f32 strokeOn = 1.0 - (strokeStep - 2.0 * floor(strokeStep / 2.0));
+  f32 sparkleSteps = max(round(loopDuration * max(getParameterFloat('uSparkleStepsPerSecond), 1.0)), 1.0);
+  f32 sparkleTime = floor(wrappedTime / loopDuration * sparkleSteps) * loopDuration / sparkleSteps;
+
+  setShaderUniform('strokeRows, 'canvasSize, size);
+  setShaderUniform('strokeRows, 'fontSize, fontSize);
+  setShaderUniform('strokeRows, 'uStrokeWidth, strokeWidth);
+
+  setShaderUniform('strokeField, 'canvasSize, size);
+  setShaderUniform('strokeField, 'fontSize, fontSize);
+  setShaderUniform('strokeField, 'uStrokeWidth, strokeWidth);
+
+  setShaderUniform('coverage, 'canvasSize, size);
+
+  setShaderUniform('nearRows, 'lowSize, lowSize);
+  setShaderUniform('nearRows, 'fontSize, fontSize);
+  setShaderUniform('nearRows, 'nearRange, nearRange);
+
+  setShaderUniform('nearField, 'lowSize, lowSize);
+  setShaderUniform('nearField, 'fontSize, fontSize);
+  setShaderUniform('nearField, 'nearRange, nearRange);
+
+  setShaderUniform('compose, 'canvasSize, size);
+  setShaderUniform('compose, 'fontSize, fontSize);
+  setShaderUniform('compose, 'nearRange, nearRange);
+  setShaderUniform('compose, 'uStrokeWidth, strokeWidth);
+  setShaderUniform('compose, 'uStrokeColor, getParameterVec4('uStrokeColor));
+  setShaderUniform('compose, 'uStrokeOn, strokeOn);
+  setShaderUniform('compose, 'uSparkleColor, getParameterVec4('uSparkleColor));
+  setShaderUniform('compose, 'uSparkleSize, sparkleSize);
+  setShaderUniform('compose, 'uSparkleFalloff, max(getParameterFloat('uSparkleFalloff), 0.05));
+  setShaderUniform('compose, 'uSparkleSpacing, max(getParameterFloat('uSparkleSpacing), 0.05));
+  setShaderUniform('compose, 'uSparkleReach, sparkleReach);
+  setShaderUniform('compose, 'uSparkleDensity, getParameterFloat('uSparkleDensity));
+  setShaderUniform('compose, 'uBlinkDuration, max(getParameterFloat('uBlinkDuration), 0.01));
+  setShaderUniform('compose, 'uLoopDuration, loopDuration);
+  setShaderUniform('compose, 'uTime, sparkleTime);
+  setShaderUniform('compose, 'uSeed, getParameterFloat('uSeed));
+  setShaderUniform('compose, 'textColor, textColor);
+}
+
+# Exact Euclidean distance to the glyphs, out to just past the outline, in two
+# separable passes. This pass stores, per texel, the horizontal distance to the
+# nearest covered texel in its row, with alpha giving the sub-texel edge.
+string strokeRowsGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform vec2 canvasSize;
+uniform float fontSize;
+uniform float uStrokeWidth;
+
+#define TAPS 12
+
+void main() {
+  float fontTexels = max(fontSize * mix(1.0, 2.0, step(UP, 0.0)), 1.0);
+  float range = uStrokeWidth * fontTexels + 1.5;
+  float stepTexels = max(range / float(TAPS), 1.0);
+  float best = range;
+  for (int i = -TAPS; i <= TAPS; ++i) {
+    float offset = float(i) * stepTexels;
+    float alpha = sampleInput(sourceTextureCoordinate + vec2(offset / canvasSize.x, 0.0)).a;
+    float edgeDistance = max(abs(offset) + 0.5 - alpha, 0.0);
+    best = min(best, mix(range, edgeDistance, step(0.004, alpha)));
+  }
+  gl_FragColor = toOutputFormat(vec4(best / range, 0.0, 0.0, 1.0));
+}
+";
+
+string strokeFieldGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform vec2 canvasSize;
+uniform float fontSize;
+uniform float uStrokeWidth;
+
+#define TAPS 12
+
+void main() {
+  float fontTexels = max(fontSize * mix(1.0, 2.0, step(UP, 0.0)), 1.0);
+  float range = uStrokeWidth * fontTexels + 1.5;
+  float stepTexels = max(range / float(TAPS), 1.0);
+  float bestSquared = range * range;
+  for (int i = -TAPS; i <= TAPS; ++i) {
+    float offset = float(i) * stepTexels;
+    float rowDistance = sampleInput(sourceTextureCoordinate + vec2(0.0, offset / canvasSize.y)).r * range;
+    bestSquared = min(bestSquared, rowDistance * rowDistance + offset * offset);
+  }
+  gl_FragColor = toOutputFormat(vec4(sqrt(bestSquared) / range, 0.0, 0.0, 1.0));
+}
+";
+
+# Quarter-resolution max of glyph coverage, so the coarse near-text field
+# below never loses hairlines thinner than one low-resolution texel.
+string coverageGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform vec2 canvasSize;
+
+void main() {
+  float coverage = 0.0;
+  for (int y = 0; y < 4; ++y) {
+    for (int x = 0; x < 4; ++x) {
+      vec2 offset = (vec2(float(x), float(y)) - 1.5) / canvasSize;
+      coverage = max(coverage, sampleInput(sourceTextureCoordinate + offset).a);
+    }
+  }
+  gl_FragColor = toOutputFormat(vec4(coverage, 0.0, 0.0, 1.0));
+}
+";
+
+# Same separable distance as the outline, at quarter resolution and out to the
+# farthest sparkle center. Only sparkle placement reads it.
+string nearRowsGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform vec2 lowSize;
+uniform float fontSize;
+uniform float nearRange;
+
+#define TAPS 12
+
+void main() {
+  float fontTexels = max(fontSize * mix(1.0, 2.0, step(UP, 0.0)), 1.0);
+  float range = nearRange * fontTexels * 0.25 + 1.0;
+  float stepTexels = max(range / float(TAPS), 1.0);
+  float best = range;
+  for (int i = -TAPS; i <= TAPS; ++i) {
+    float offset = float(i) * stepTexels;
+    float coverage = sampleInput(sourceTextureCoordinate + vec2(offset / lowSize.x, 0.0)).r;
+    float edgeDistance = max(abs(offset) + 0.5 - coverage, 0.0);
+    best = min(best, mix(range, edgeDistance, step(0.004, coverage)));
+  }
+  gl_FragColor = toOutputFormat(vec4(best / range, 0.0, 0.0, 1.0));
+}
+";
+
+string nearFieldGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform vec2 lowSize;
+uniform float fontSize;
+uniform float nearRange;
+
+#define TAPS 12
+
+void main() {
+  float fontTexels = max(fontSize * mix(1.0, 2.0, step(UP, 0.0)), 1.0);
+  float range = nearRange * fontTexels * 0.25 + 1.0;
+  float stepTexels = max(range / float(TAPS), 1.0);
+  float bestSquared = range * range;
+  for (int i = -TAPS; i <= TAPS; ++i) {
+    float offset = float(i) * stepTexels;
+    float rowDistance = sampleInput(sourceTextureCoordinate + vec2(0.0, offset / lowSize.y)).r * range;
+    bestSquared = min(bestSquared, rowDistance * rowDistance + offset * offset);
+  }
+  gl_FragColor = toOutputFormat(vec4(sqrt(bestSquared) / range, 0.0, 0.0, 1.0));
+}
+";
+
+string composeGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform sampler2D s_strokeField;
+uniform sampler2D s_nearField;
+uniform vec2 canvasSize;
+uniform float fontSize;
+uniform float nearRange;
+uniform float uStrokeWidth;
+uniform vec4 uStrokeColor;
+uniform float uStrokeOn;
+uniform vec4 uSparkleColor;
+uniform float uSparkleSize;
+uniform float uSparkleFalloff;
+uniform float uSparkleSpacing;
+uniform float uSparkleReach;
+uniform float uSparkleDensity;
+uniform float uBlinkDuration;
+uniform float uLoopDuration;
+uniform float uTime;
+uniform float uSeed;
+uniform vec4 textColor;
+
+vec3 hash32(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yxz + 33.33);
+  return fract((p3.xxy + p3.yzz) * p3.zyx);
+}
+
+// Soft ray along one axis that thins and dims toward its tip.
+float ray(float along, float across, float spread) {
+  float t = clamp(1.0 - abs(along), 0.0, 1.0);
+  float width = mix(0.006, 0.036, t * t) * spread;
+  return t * sqrt(t) * exp(-across * across / (width * width));
+}
+
+float rayCross(vec2 q, float spread) { return ray(q.x, q.y, spread) + ray(q.y, q.x, spread); }
+
+// Airbrushed glint in units of its radius: hot core, wide halo, hairline rays
+// with a bloom around them, and optional shorter diagonal rays, rolled off
+// softly instead of clipped.
+float glint(vec2 q, float hasDiagonals) {
+  float r2 = dot(q, q);
+  float light = 1.2 * exp(-r2 * 120.0) + 0.5 * exp(-r2 * 14.0);
+  light += rayCross(q, 1.0) + 0.3 * rayCross(q, 4.0);
+  vec2 diagonal = vec2(q.x + q.y, q.x - q.y) * 0.70710678 * 1.8;
+  light += 0.6 * hasDiagonals * rayCross(diagonal, 1.0);
+  light *= 1.0 - smoothstep(0.7, 1.0, sqrt(r2));
+  return 1.0 - exp(-1.6 * light);
+}
+
+float sparkleAt(vec2 pixel, vec2 cell, float cellTexels, float fontTexels) {
+  vec3 h = hash32(cell + vec2(uSeed * 7.31, uSeed * 3.17));
+  vec3 g = hash32(cell + vec2(41.7, 19.3) + uSeed);
+  if (h.x >= uSparkleDensity) {
+    return 0.0;
+  }
+
+  float blinksPerLoop = 1.0 + floor(g.y * 3.0);
+  float window = clamp(uBlinkDuration * blinksPerLoop / uLoopDuration, 0.02, 1.0);
+  float phase = fract(uTime * blinksPerLoop / uLoopDuration + g.z);
+  if (phase >= window) {
+    return 0.0;
+  }
+
+  float radius = uSparkleSize * fontTexels * mix(0.6, 1.0, g.x);
+  float reach = radius;
+  vec2 center = (cell + 0.2 + 0.6 * h.yz) * cellTexels;
+  if (center.x < reach || center.y < reach || center.x > canvasSize.x - reach || center.y > canvasSize.y - reach) {
+    return 0.0;
+  }
+  vec2 delta = pixel - center;
+  if (dot(delta, delta) > reach * reach) {
+    return 0.0;
+  }
+
+  float strokeTexels = uStrokeWidth * fontTexels;
+  float nearTexels = texture2D(s_nearField, center / canvasSize).r * (nearRange * fontTexels + 4.0);
+  if (nearTexels > strokeTexels + uSparkleReach * fontTexels) {
+    return 0.0;
+  }
+
+  float intensity = sin(3.14159265 * phase / window);
+
+  float scaledRadius = max(radius * mix(0.35, 1.0, intensity), 1.0);
+  if (dot(delta, delta) > scaledRadius * scaledRadius) {
+    return 0.0;
+  }
+
+  float angle = (h.y - 0.5) * 0.6 + intensity * 0.3;
+  float c = cos(angle);
+  float s = sin(angle);
+  vec2 q = vec2(c * delta.x - s * delta.y, s * delta.x + c * delta.y) / scaledRadius;
+  return pow(glint(q, step(0.5, g.x)), uSparkleFalloff) * intensity;
+}
+
+void main() {
+  float fontTexels = max(fontSize * mix(1.0, 2.0, step(UP, 0.0)), 1.0);
+
+  vec4 source = sampleInput(sourceTextureCoordinate);
+
+  float strokeTexels = uStrokeWidth * fontTexels;
+  float strokeRange = strokeTexels + 1.5;
+  float glyphDistance = texture2D(s_strokeField, sourceTextureCoordinate).r * strokeRange;
+  float strokeCoverage = (1.0 - smoothstep(strokeTexels - 0.75, strokeTexels + 0.75, glyphDistance)) * step(0.001, uStrokeWidth) * uStrokeOn;
+
+  float textLuma = dot(textColor.rgb, vec3(0.299, 0.587, 0.114));
+  vec3 autoStrokeColor = mix(vec3(1.0), vec3(0.06, 0.06, 0.08), step(0.55, textLuma));
+  vec4 strokeColor = mix(vec4(autoStrokeColor, 1.0), uStrokeColor, step(0.001, uStrokeColor.a));
+  float strokeAlpha = strokeCoverage * strokeColor.a;
+  vec4 color = source + vec4(strokeColor.rgb * strokeAlpha, strokeAlpha) * (1.0 - source.a);
+
+  vec2 pixel = sourceTextureCoordinate * canvasSize;
+  float cellTexels = max(uSparkleSpacing * fontTexels, 2.0);
+  vec2 baseCell = floor(pixel / cellTexels);
+  float sparkle = 0.0;
+  for (int y = -1; y <= 1; ++y) {
+    for (int x = -1; x <= 1; ++x) {
+      sparkle = max(sparkle, sparkleAt(pixel, baseCell + vec2(float(x), float(y)), cellTexels, fontTexels));
+    }
+  }
+
+  float sparkleAlpha = clamp(sparkle, 0.0, 1.0) * uSparkleColor.a;
+  color = vec4(uSparkleColor.rgb * sparkleAlpha, sparkleAlpha) + color * (1.0 - sparkleAlpha);
+  gl_FragColor = toOutputFormat(color);
+}
+";

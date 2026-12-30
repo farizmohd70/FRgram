@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "identifier": "33b73d55-2502-4fdb-b933-8fd8796ca053",
+  "displayName": "Dune",
+  "description": "[IG Edits] Video effect name. With \"Dune\", the creator can apply a warm desert color grade with a soft bloom glow, a lens flare and film grain.",
+  "attribution": "@dunemovie",
+  "iglu": {
+    "legacyId": 3480,
+    "customization": [
+      {
+        "name": "opacity",
+        "default": 1.0,
+        "min": 0.0,
+        "max": 1.0,
+        "displayName": "Opacity",
+        "displayNameDescription": "[IG Edits] Slider label in the \"Dune\" video effect controlling the overall strength of the glow, flare, grain and warm color grade.",
+        "displayMethod": "percent"
+      },
+      {
+        "name": "amount",
+        "default": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "displayName": "Brightness",
+        "displayNameDescription": "[IG Edits] Slider label in the \"Dune\" video effect controlling bloom strength and glow spread. Higher values lower the glow threshold.",
+        "displayMethod": "percent"
+      },
+      {
+        "name": "intensity",
+        "default": 1.0,
+        "min": 0.0,
+        "max": 1.0,
+        "displayName": "Flare Intensity",
+        "displayNameDescription": "[IG Edits] Slider label in the \"Dune\" video effect controlling only the strength of the lens flare.",
+        "displayMethod": "percent"
+      }
+    ]
+  },
+  "assets": [
+    {
+      "name": "video_dune_lut.png",
+      "assetHash": "0da2402ce2cd34b8859bf8c31f5f05bf2c8de5c664117113eca0eb47e4189dbc",
+      "hubAssetId": "1811945146780371"
+    }
+  ],
+  "android": {
+    "previewAsset": {
+      "key": "be9c7b3c",
+      "handle": "AQAF3pKT063_",
+      "md5": "c715f52467508e01d7cb46ea71dabf1e"
+    }
+  },
+  "ios": {
+    "previewAsset": {
+      "handle": "AQAG05H-mE9S"
+    }
+  }
+}

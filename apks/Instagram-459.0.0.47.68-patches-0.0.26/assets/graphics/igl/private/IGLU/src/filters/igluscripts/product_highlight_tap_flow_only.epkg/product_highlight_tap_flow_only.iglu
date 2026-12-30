@@ -1,0 +1,670 @@
+[Filter ProductHighlightTapFlowOnly]
+[MaskBehavior composite]
+[TimeBehavior monotonic]
+
+# Flow-only v13 garment highlight: feathered dim and an adaptive lit/burned
+# grade under a perpetual organic ripple sweep seeded by the tap position.
+
+# First 64 UInt64 hash values from the reference sweepTurns, baked because
+# IGLUScript's f32 arithmetic cannot reproduce the reference's 64-bit hash.
+fun sweepRandom(f32 n) f32 {
+  f32 group = floor((n - 1.0) / 4.0);
+  f32 lane = n - 1.0 - group * 4.0;
+  vec4 values = {0.5465, 0.6647, 0.4603, 0.2514};
+  if (group == 1.0) { values = {0.6732, 0.9531, 0.0945, 0.8761}; }
+  else if (group == 2.0) { values = {0.2665, 0.8013, 0.9068, 0.1242}; }
+  else if (group == 3.0) { values = {0.7513, 0.5320, 0.6361, 0.3734}; }
+  else if (group == 4.0) { values = {0.7782, 0.0422, 0.4723, 0.2654}; }
+  else if (group == 5.0) { values = {0.6845, 0.3324, 0.9265, 0.0729}; }
+  else if (group == 6.0) { values = {0.2366, 0.7622, 0.3888, 0.3636}; }
+  else if (group == 7.0) { values = {0.2125, 0.2663, 0.6007, 0.6482}; }
+  else if (group == 8.0) { values = {0.5564, 0.1392, 0.9935, 0.6850}; }
+  else if (group == 9.0) { values = {0.4502, 0.0202, 0.8676, 0.5473}; }
+  else if (group == 10.0) { values = {0.5200, 0.8094, 0.4675, 0.5005}; }
+  else if (group == 11.0) { values = {0.5677, 0.0263, 0.3381, 0.3622}; }
+  else if (group == 12.0) { values = {0.0241, 0.1010, 0.2224, 0.6945}; }
+  else if (group == 13.0) { values = {0.4323, 0.2373, 0.6525, 0.1950}; }
+  else if (group == 14.0) { values = {0.9457, 0.6319, 0.3593, 0.7108}; }
+  else if (group == 15.0) { values = {0.6817, 0.2212, 0.0365, 0.5768}; }
+  f32 random = values.x;
+  if (lane == 1.0) { random = values.y; }
+  else if (lane == 2.0) { random = values.z; }
+  else if (lane == 3.0) { random = values.w; }
+  return random;
+}
+
+fun sweepTurns(f32 seconds, f32 legSeconds, f32 turnMin, f32 turnMax, f32 turnTime) f32 {
+  f32 leg = max(legSeconds, 0.1);
+  f32 window = max(turnTime * leg, 0.01);
+  f32 turned = 0.0;
+  f32 n = 1.0;
+  while (n <= 64.0 and n * leg - window / 2.0 < seconds) {
+    f32 k = clamp((seconds - (n * leg - window / 2.0)) / window, 0.0, 1.0);
+    turned = turned + (turnMin + (turnMax - turnMin) * sweepRandom(n))
+        * k * k * k * (k * (6.0 * k - 15.0) + 10.0);
+    n = n + 1.0;
+  }
+  return turned * 3.14159265359 / 180.0;
+}
+
+[Init]
+fun init(Filter filter) {
+
+makeTexture('mask);
+
+filter.parameters = {
+    {tapPosition = {0.2, 0.7}, min = {0.0, 0.0}, max = {1.0, 1.0}, description = "Seeds the ripple sweep heading through the garment centre"},
+    {debugView = 0.0, min = 0.0, max = 1.0, description = "0 final, 1 matte/dim masks"},
+    {speed = 1.0, min = 0.0, max = 4.0, description = "Highlight playback speed"},
+    {dim = 0.1, min = 0.0, max = 1.0, description = "Background dim amount"},
+    {opacity = 1.0, min = 0.0, max = 1.0, description = "Ambient grade opacity"},
+    {litGain = 1.28, min = 0.5, max = 3.0, description = "Lit grade gain before garment adaptation"},
+    {burn = 0.9, min = 0.0, max = 1.5, description = "Garment gain between ambient bands"},
+    {warmTilt = 0.25, min = 0.0, max = 1.0, description = "Lit warmth at constant luma"},
+    {blackLift = 0.1, min = 0.0, max = 0.6, description = "Dark garments: warm-white lift on black (screen-shaped)"},
+    {waveRippleAmount = 1.0, min = 0.0, max = 1.0, description = "Ripple lit copy amount"},
+    {waveRippleBackFalloff = 2.0, min = 0.0, max = 4.0, description = "Ripple trailing edge falloff"},
+    {waveRippleBend = 95.0, min = 0.0, max = 300.0, description = "Ripple bow depth (frame units)"},
+    {waveRippleBowFlips = true, description = "Ripple bow flips with travel direction"},
+    {waveRippleBrightness = 1.0, min = 0.0, max = 2.0, description = "Ripple lit grade brightness multiplier"},
+    {waveRippleCentre = 0.5, min = 0.0, max = 1.0, description = "Ripple centre along garment span"},
+    {waveRippleDirection = 30.0, min = -180.0, max = 180.0, description = "Ripple fallback heading (degrees, y down)"},
+    {waveRippleEase = 0.3, min = 0.0, max = 1.0, description = "Ripple travel ease-out"},
+    {waveRippleEaseIn = 0.15, min = 0.0, max = 1.0, description = "Ripple travel ease-in"},
+    {waveRippleFloor = 0.0, min = 0.0, max = 1.0, description = "Ripple light retained between bands"},
+    {waveRippleFromTap = true, description = "Aim ripple from tap through garment centre"},
+    {waveRippleFrontFalloff = 0.7, min = 0.0, max = 4.0, description = "Ripple leading edge falloff"},
+    {waveRippleLead = 0.5, min = 0.0, max = 1.0, description = "Ripple leading edge emphasis"},
+    {waveRippleOrganic = 1.0, min = 0.0, max = 2.0, description = "Ripple organic warp amount"},
+    {waveRippleOrganicScale = 5.0, min = 0.05, max = 12.0, description = "Ripple organic noise scale"},
+    {waveRippleRotate = 12.0, min = -90.0, max = 90.0, description = "Ripple continuous rotation (degrees/second)"},
+    {waveRippleSharpness = 0.2, min = 0.0, max = 1.0, description = "Ripple bow sharpness"},
+    {waveRippleSoftness = 1.0, min = 0.0, max = 3.0, description = "Ripple band edge softness"},
+    {waveRippleSpan = 120.0, min = 1.0, max = 500.0, description = "Ripple bow span (frame units)"},
+    {waveRippleTime = 3.0, min = 0.1, max = 10.0, description = "Ripple time per travel leg (seconds)"},
+    {waveRippleTravel = 0.7, min = 0.0, max = 2.0, description = "Ripple travel share of garment span"},
+    {waveRippleTurnMax = 30.0, min = -180.0, max = 180.0, description = "Ripple maximum turn per leg (degrees)"},
+    {waveRippleTurnMin = -30.0, min = -180.0, max = 180.0, description = "Ripple minimum turn per leg (degrees)"},
+    {waveRippleTurnTime = 0.55, min = 0.0, max = 1.0, description = "Ripple turn transition share of a leg"},
+    {waveRippleWidth = 100.0, min = 1.0, max = 400.0, description = "Ripple band width (frame units)"},
+};
+
+  filter.passes = {
+    {
+      name = 'maskH,
+      inputs = {'mask},
+      scale = {0.25, 0.25},
+      bufferType = 'float16,
+      uniforms = { sourceSize = {1080.0, 1920.0}, sigma = 3.0, axis = {1.0, 0.0} },
+      glslShader = multiBlurGlsl,
+    },
+    {
+      name = 'maskV,
+      inputs = {'maskH},
+      scale = {0.25, 0.25},
+      bufferType = 'float16,
+      uniforms = { sourceSize = {1080.0, 1920.0}, sigma = 3.0, axis = {0.0, 1.0} },
+      glslShader = multiBlurGlsl,
+    },
+    {
+      name = 'packB,
+      inputs = {'maskV},
+      glslShader = packBGlsl,
+    },
+    {
+      name = 'reduceA,
+      inputs = {'default, 'mask},
+      bufferType = 'float32,
+      uniforms = { outputSize = {16.0, 48.0}, igluWorkingAlphaPremultiplied = 0.0 },
+      glslShader = reduceAGlsl,
+    },
+    {
+      name = 'reduceB,
+      inputs = {'reduceA},
+      bufferType = 'float32,
+      uniforms = { outputSize = {3.0, 1.0} },
+      glslShader = reduceBGlsl,
+    },
+    {
+      name = 'compose,
+      inputs = {'default, 'packB, 'reduceB},
+      uniforms = {
+        uResolution = {720.0, 1280.0}, uUnit = 1.5165877, uTapFrame = {120.375, 590.8}, igluWorkingAlphaPremultiplied = 0.0,
+        uDimAmount = 0.1, uOpacity = 1.0, uSweepSeconds = 0.0, uHeadingOffset = 0.0,
+        uTravel = {3.0, 0.3, 0.7, 0.5}, uBandShape = {100.0, 1.0, 1.0},
+        uFloor = 0.0, uProfile = {0.5, 0.7, 2.0, 0.0}, uCurve = {95.0, 120.0, 0.2, 1.0},
+        uGrain = 5.0, uEaseIn = 0.15, uAmount = 1.0, uDirection = 30.0, uFromTap = 1.0,
+        uBaseLitGain = 1.28, uRippleBrightness = 1.0, uBurn = 0.9, uLitWarmTilt = 0.25, uBlackLift = 0.1,
+        debugView = 0.0,
+      },
+      glslShader = composeGlsl,
+    }
+  };
+  vec2 reduceASize = {16.0, 48.0};
+  setTextureSize('reduceA, reduceASize);
+  vec2 reduceBSize = {3.0, 1.0};
+  setTextureSize('reduceB, reduceBSize);
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  vec2 size = getTextureSize('default);
+  # Pixels per Daniel frame unit. min(width/390, height/844) follows Daniel v09's
+  # page/frame-unit convention and deliberately differs from V2's older min(size)/390 scale.
+  f32 refScale = min(size.x / 390.0, size.y / 844.0);
+
+  f32 sigMatte = 3.0 * refScale;
+  setShaderUniform('maskH, 'sourceSize, size);
+  setShaderUniform('maskH, 'sigma, sigMatte);
+  setShaderUniform('maskV, 'sourceSize, size);
+  setShaderUniform('maskV, 'sigma, sigMatte);
+
+  # Three 16-row reducer groups scan a 256x256 logical grid, then reduceB
+  # aggregates the 16x16 blocks per group into 3 texels.
+  vec2 reduceASize = {16.0, 48.0};
+  setTextureSize('reduceA, reduceASize);
+  vec2 reduceBSize = {3.0, 1.0};
+  setTextureSize('reduceB, reduceBSize);
+
+  f32 sweepSeconds = getParameterFloat('time_sec) * getParameterFloat('speed);
+  f32 headingOffset = sweepTurns(sweepSeconds, getParameterFloat('waveRippleTime),
+      getParameterFloat('waveRippleTurnMin), getParameterFloat('waveRippleTurnMax), getParameterFloat('waveRippleTurnTime))
+      + getParameterFloat('waveRippleRotate) * 3.14159265359 / 180.0 * max(sweepSeconds, 0.0);
+
+  # Page fraction to aspect-filled frame units; compose clamps to the garment.
+  vec2 tap = getParameterVec2('tapPosition);
+  vec2 tapFrame = {tap.x * 390.0 + 0.5 * (size.x / refScale - 390.0),
+      tap.y * 844.0 + 0.5 * (size.y / refScale - 844.0)};
+  f32 fromTap = 0.0;
+  if (getParameterBoolean('waveRippleFromTap)) { fromTap = 1.0; }
+  f32 bowFlips = 0.0;
+  if (getParameterBoolean('waveRippleBowFlips)) { bowFlips = 1.0; }
+  vec4 travel = {getParameterFloat('waveRippleTime), getParameterFloat('waveRippleEase),
+      getParameterFloat('waveRippleTravel), getParameterFloat('waveRippleCentre)};
+  vec3 band = {getParameterFloat('waveRippleWidth), getParameterFloat('waveRippleSoftness), getParameterFloat('waveRippleOrganic)};
+  vec4 profile = {getParameterFloat('waveRippleLead), getParameterFloat('waveRippleFrontFalloff), getParameterFloat('waveRippleBackFalloff), 0.0};
+  vec4 curve = {getParameterFloat('waveRippleBend), getParameterFloat('waveRippleSpan), getParameterFloat('waveRippleSharpness), bowFlips};
+
+  setShaderUniform('compose, 'uResolution, size);
+  setShaderUniform('compose, 'uUnit, refScale);
+  setShaderUniform('compose, 'uTapFrame, tapFrame);
+  setShaderUniform('compose, 'uDimAmount, getParameterFloat('dim));
+  setShaderUniform('compose, 'uOpacity, getParameterFloat('opacity));
+  setShaderUniform('compose, 'uSweepSeconds, sweepSeconds);
+  setShaderUniform('compose, 'uHeadingOffset, headingOffset);
+  setShaderUniform('compose, 'uTravel, travel);
+  setShaderUniform('compose, 'uBandShape, band);
+  setShaderUniform('compose, 'uFloor, getParameterFloat('waveRippleFloor));
+  setShaderUniform('compose, 'uProfile, profile);
+  setShaderUniform('compose, 'uCurve, curve);
+  setShaderUniform('compose, 'uGrain, getParameterFloat('waveRippleOrganicScale));
+  setShaderUniform('compose, 'uEaseIn, getParameterFloat('waveRippleEaseIn));
+  setShaderUniform('compose, 'uAmount, getParameterFloat('waveRippleAmount));
+  setShaderUniform('compose, 'uDirection, getParameterFloat('waveRippleDirection));
+  setShaderUniform('compose, 'uFromTap, fromTap);
+  setShaderUniform('compose, 'uBaseLitGain, getParameterFloat('litGain));
+  setShaderUniform('compose, 'uRippleBrightness, getParameterFloat('waveRippleBrightness));
+  setShaderUniform('compose, 'uBurn, getParameterFloat('burn));
+  setShaderUniform('compose, 'uLitWarmTilt, getParameterFloat('warmTilt));
+  setShaderUniform('compose, 'uBlackLift, getParameterFloat('blackLift));
+  setShaderUniform('compose, 'debugView, getParameterFloat('debugView));
+}
+
+# Separable single-channel Gaussian blur shared by maskH and maskV.
+# Thirteen taps span +-3 sigma; grayscale output keeps the vertical pass equivalent.
+string multiBlurGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform vec2 sourceSize;
+uniform vec2 axis;
+uniform float sigma;
+
+float coverage(vec4 c) {
+  return max(c.r, max(c.g, c.b));
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec2 offset = axis * sigma * 0.5 / sourceSize;
+  float total = 0.0;
+  float weights = 0.0;
+  for (int i = -6; i <= 6; i++) {
+    float x = float(i) * 0.5;
+    float w = exp(-0.5 * x * x);
+    total += coverage(sampleInput(uv + offset * float(i))) * w;
+    weights += w;
+  }
+  float matte = total / weights;
+  gl_FragColor = toOutputFormat(vec4(vec3(matte), 1.0));
+}
+";
+
+# packB: rest-state pack from maskV.
+# R = matte. G = dim coverage (matte spread to sigma 4 via signed-distance
+# approx, matching V2 compose's dim term). B = 0. A = 1.
+string packBGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+float erfApprox(float x) {
+  float x2 = x * x;
+  float t = sqrt(1.0 - exp(-x2 * (1.2732395 + 0.147 * x2) / (1.0 + 0.147 * x2)));
+  return x < 0.0 ? -t : t;
+}
+
+float erfInvApprox(float x) {
+  float ln = log(1.0 - x * x);
+  float t = 4.3307467 + 0.5 * ln;
+  float r = sqrt(sqrt(t * t - ln / 0.147) - t);
+  return x < 0.0 ? -r : r;
+}
+
+float edgeDist(float m, float sigma) {
+  return sigma * 1.41421356 * erfInvApprox(clamp(2.0 * m - 1.0, -0.9995, 0.9995));
+}
+
+float edgeAt(float d, float sigma) {
+  return 0.5 * (1.0 + erfApprox(d / (sigma * 1.41421356)));
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 mk = sampleInput(uv);
+  float matte = mk.r;
+  float dMatte = edgeDist(matte, 3.0);
+  float dimCov = edgeAt(dMatte, 4.0);
+  gl_FragColor = toOutputFormat(vec4(matte, dimCov, 0.0, 1.0));
+}
+";
+
+# reduceA: per-block float32 partial sums over V2's 256x256 logical sample grid.
+# 16x48 texels in three 16-row groups; each fragment scans one 16x16 block.
+# Group 0: hard-mask RGB sum + count. Group 1: hard-mask luma and luma-squared
+# sums. Group 2: hard-mask sample-center min/max bbox.
+string reduceAGlsl = "
+precision highp float;
+uniform float igluWorkingAlphaPremultiplied;
+
+vec3 toGrade(vec4 rgba) {
+  float alphaScale = mix(1.0, max(rgba.a, step(rgba.a, 0.0)), igluWorkingAlphaPremultiplied);
+  vec3 linear = pow(clamp(rgba.rgb / alphaScale, 0.0, 1.0), vec3(2.4));
+  return mix(12.92 * linear, 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), linear));
+}
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform sampler2D auxSampler1;
+uniform vec2 outputSize;
+
+float coverage(vec4 c) {
+  return max(c.r, max(c.g, c.b));
+}
+
+void main() {
+  ivec2 c = ivec2(sourceTextureCoordinate * outputSize);
+  if (c.x > 15 || c.y > 47) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
+  int group = c.y / 16;
+  ivec2 blk = ivec2(c.x, c.y - group * 16);
+  vec4 acc = group == 2 ? vec4(1.0, 1.0, 0.0, 0.0) : vec4(0.0);
+  for (int j = 0; j < 16; j++) {
+    for (int i = 0; i < 16; i++) {
+      vec2 uv = (vec2(blk * 16 + ivec2(i, j)) + 0.5) / 256.0;
+      float m = coverage(texture2D(auxSampler1, uv));
+      if (group == 2) {
+        if (m > 0.5) {
+          acc.xy = min(acc.xy, uv);
+          acc.zw = max(acc.zw, uv);
+        }
+        continue;
+      }
+      vec3 p = toGrade(sampleInput(uv));
+      if (group == 0) {
+        if (m >= 0.5) acc += vec4(p, 1.0);
+      } else {
+        float l = dot(p, vec3(0.2126, 0.7152, 0.0722));
+        if (m >= 0.5) acc.xy += vec2(l, l * l);
+      }
+    }
+  }
+  gl_FragColor = acc;
+}
+";
+
+# reduceB: aggregates the 16x16 reduceA blocks per group into 3 texels.
+# (0,0): mean RGB + hard-mask mean luma in A. (1,0): luma stddev in R.
+# (2,0): bbox center XY + half-size ZW in normalized texture coords
+# (y-up; compose converts the center to top-down frame units).
+string reduceBGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform vec2 outputSize;
+
+vec4 groupAt(int x, int y, int group) {
+  return sampleInput((vec2(float(x), float(y + 16 * group)) + 0.5) / vec2(16.0, 48.0));
+}
+
+void main() {
+  ivec2 c = ivec2(sourceTextureCoordinate * outputSize);
+  if (c.x > 2 || c.y > 0) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
+  vec4 a = vec4(0.0);
+  vec4 b = vec4(0.0);
+  vec4 box = vec4(1.0, 1.0, 0.0, 0.0);
+  for (int y = 0; y < 16; y++) {
+    for (int x = 0; x < 16; x++) {
+      if (c.x == 2) {
+        vec4 g = groupAt(x, y, 2);
+        box = vec4(min(box.xy, g.xy), max(box.zw, g.zw));
+      } else {
+        a += groupAt(x, y, 0);
+        b += groupAt(x, y, 1);
+      }
+    }
+  }
+  if (c.x == 2) {
+    if (box.z <= box.x || box.w <= box.y) {
+      gl_FragColor = vec4(0.5, 0.5, 0.25, 0.25);
+      return;
+    }
+    vec2 lo = clamp(box.xy - vec2(0.5 / 256.0), vec2(0.0), vec2(1.0));
+    vec2 hi = clamp(box.zw + vec2(0.5 / 256.0), vec2(0.0), vec2(1.0));
+    gl_FragColor = vec4((lo + hi) * 0.5, (hi - lo) * 0.5);
+    return;
+  }
+  float n = max(a.w, 1.0);
+  float luma = a.w > 0.5 ? b.x / n : 0.3;
+  if (c.x == 0) {
+    gl_FragColor = a.w > 0.5 ? vec4(a.rgb / n, luma) : vec4(0.3);
+    return;
+  }
+  float spread = a.w > 0.5 ? sqrt(max(b.y / n - luma * luma, 0.0)) : 0.0;
+  gl_FragColor = vec4(spread, 0.0, 0.0, 1.0);
+}
+";
+
+# The grade reads straight SDR BT.709 and writes the same working-alpha representation.
+# Final composite. Geometry is top-left/y-down; only texture reads flip Y.
+string composeGlsl = "
+precision highp float;
+uniform float igluWorkingAlphaPremultiplied;
+
+vec3 toGrade(vec4 rgba) {
+  float alphaScale = mix(1.0, max(rgba.a, step(rgba.a, 0.0)), igluWorkingAlphaPremultiplied);
+  vec3 linear = pow(clamp(rgba.rgb / alphaScale, 0.0, 1.0), vec3(2.4));
+  return mix(12.92 * linear, 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), linear));
+}
+
+vec3 fromGrade(vec3 rgb, float alpha) {
+  vec3 linear = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
+  return pow(linear, vec3(1.0 / 2.4)) * mix(1.0, alpha, igluWorkingAlphaPremultiplied);
+}
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform sampler2D auxSampler1;
+uniform sampler2D auxSampler2;
+uniform vec2 uResolution;
+uniform float uUnit;
+uniform vec2 uTapFrame;
+uniform float uDimAmount;
+uniform float uOpacity;
+uniform float uSweepSeconds;
+uniform float uHeadingOffset;
+uniform vec4 uTravel;
+uniform vec3 uBandShape;
+uniform float uFloor;
+uniform vec4 uProfile;
+uniform vec4 uCurve;
+uniform float uGrain;
+uniform float uEaseIn;
+uniform float uAmount;
+uniform float uDirection;
+uniform float uFromTap;
+uniform float uBaseLitGain;
+uniform float uRippleBrightness;
+uniform float uBurn;
+uniform float uLitWarmTilt;
+uniform float uBlackLift;
+uniform float debugView;
+
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+const vec3 WARM = vec3(1.0, 0.84, 0.66);
+const vec3 LIFT_WARM = vec3(1.0, 0.878, 0.741);
+const float uClarityRadius = 4.0;
+
+vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 permute(vec4 x) { return mod289(((x * 34.0) + 10.0) * x); }
+vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+
+float snoise(vec3 v) {
+  const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+  vec3 i = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+  vec3 x1 = x0 - i1 + C.xxx;
+  vec3 x2 = x0 - i2 + C.yyy;
+  vec3 x3 = x0 - D.yyy;
+  i = mod289(i);
+  vec4 p = permute(permute(permute(i.z + vec4(0.0, i1.z, i2.z, 1.0)) + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+                   + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+  float n_ = 0.142857142857;
+  vec3 ns = n_ * D.wyz - D.xzx;
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+  vec4 b0 = vec4(x.xy, y.xy);
+  vec4 b1 = vec4(x.zw, y.zw);
+  vec4 s0 = floor(b0) * 2.0 + 1.0;
+  vec4 s1 = floor(b1) * 2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+  vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+  vec3 p0 = vec3(a0.xy, h.x);
+  vec3 p1 = vec3(a0.zw, h.y);
+  vec3 p2 = vec3(a1.xy, h.z);
+  vec3 p3 = vec3(a1.zw, h.w);
+  vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+  p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+  vec4 m = max(0.5 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+  m = m * m;
+  return 105.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+}
+
+float max3(vec3 v) { return max(max(v.r, v.g), v.b); }
+float sq(float x) { return x * x; }
+float ramp(float v, float a, float b) { return clamp((v - a) / (b - a), 0.0, 1.0); }
+
+vec2 textureUV(vec2 uv) { return vec2(uv.x, UP > 0.0 ? 1.0 - uv.y : uv.y); }
+vec4 sourceAt(vec2 uv) { return sampleInput(textureUV(uv)); }
+vec3 frameAt(vec2 uv) { return toGrade(sourceAt(uv)); }
+vec4 maskBAt(vec2 uv) { return texture2D(auxSampler1, textureUV(uv)); }
+
+vec3 waveGain(vec3 x, float slope, float warm) {
+  float mx = max3(x);
+  float cap = 0.995 / max(mx, 0.004);
+  vec3 t = x * min(slope, cap);
+  vec3 wc = mix(vec3(1.0), WARM, warm);
+  return t + (1.0 - t) * clamp(max(slope - cap, 0.0) * mx * 0.3, 0.0, 1.0) * wc;
+}
+
+vec3 litGrade(vec3 x, float uLitSlope, float uLitIntercept, float uLitGain, float uLitMaterial, vec3 uLitTint) {
+  vec3 flatv = waveGain(x, uLitSlope, 1.0) + uLitIntercept;
+  vec3 shoulder = x * uLitGain / (1.0 + (uLitGain - 1.0) * x);
+  vec3 y = flatv + (shoulder - flatv) * uLitMaterial + uLitTint * (1.0 - x);
+  vec3 toward = WARM / max(dot(WARM, LUMA), 1e-3);
+  return clamp(y * mix(vec3(1.0), toward, uLitWarmTilt), 0.0, 1.0);
+}
+
+vec3 lit(vec2 uv, float uLitSlope, float uLitIntercept, float uLitGain, float uLitMaterial, vec3 uLitTint, float uLitClarity) {
+  vec2 px = uUnit / uResolution;
+  vec3 y = litGrade(frameAt(uv), uLitSlope, uLitIntercept, uLitGain, uLitMaterial, uLitTint);
+  if (uLitClarity > 0.001) {
+    vec3 sum = vec3(0.0);
+    float ws = 0.0;
+    for (int j = -2; j <= 2; j++) {
+      for (int i = -2; i <= 2; i++) {
+        float w = (1.0 - abs(float(i)) / 3.0) * (1.0 - abs(float(j)) / 3.0);
+        sum += litGrade(frameAt(uv + vec2(float(i), float(j)) * (uClarityRadius * 0.5) * px), uLitSlope, uLitIntercept, uLitGain, uLitMaterial, uLitTint) * w;
+        ws += w;
+      }
+    }
+    vec3 d = y - sum / ws;
+    vec3 e = d / 0.0588;
+    y = clamp(y + d * uLitClarity * exp(-e * e), 0.0, 1.0);
+  }
+  return y;
+}
+
+float bandProfile(float s, float half_, float front, float back, float lead) {
+  float soft = s > 0.0 ? front : back;
+  float litv = 1.0 - smoothstep(max(half_ - soft, 0.0), half_ + soft, abs(s));
+  float x = clamp((s + half_ + back) / max(2.0 * half_ + back, 1e-3), 0.0, 1.0);
+  return litv * mix(1.0, x * x, clamp(lead, 0.0, 1.0));
+}
+
+float bow(float across, vec4 curve, out float steep) {
+  float w = max(curve.y, 1.0), p = 2.0 - clamp(curve.z, 0.0, 1.0);
+  float x = max(abs(across) / w, 1e-4);
+  float f = exp(-pow(x, p));
+  steep = abs(curve.x) * p * pow(x, p - 1.0) * f / w;
+  return curve.x * f;
+}
+
+float sweep(vec2 q, float uHeading, vec4 uSweepBounds, vec4 uBand, float sizeK) {
+  float t = max(uSweepSeconds, 0.0);
+  float bend = uCurve.x * sizeK;
+  vec2 dir = vec2(cos(uHeading), sin(uHeading));
+  float along = dot(q, dir), across = dot(q, vec2(-dir.y, dir.x));
+  vec2 lo = min(uSweepBounds.xy * dir, uSweepBounds.zw * dir), hi = max(uSweepBounds.xy * dir, uSweepBounds.zw * dir);
+  float nearEdge = lo.x + lo.y, farEdge = hi.x + hi.y;
+  float centre = mix(nearEdge, farEdge, uTravel.w), half_ = 0.5 * uTravel.z * (farEdge - nearEdge);
+  float a = centre - half_, b = centre + half_;
+  if (uBand.w > 0.5) {
+    float swap = a;
+    a = b;
+    b = swap;
+  }
+  float leg = max(uTravel.x, 0.1), p = 1.0 + 3.0 * clamp(uTravel.y, 0.0, 1.0), i = p + 3.0 * clamp(uEaseIn, 0.0, 1.0);
+  vec2 mid = 0.5 * (uSweepBounds.xy + uSweepBounds.zw);
+  float steep;
+  float shape = bow(dot(q - mid, vec2(-dir.y, dir.x)), vec4(1.0, uCurve.y * sizeK, uCurve.zw), steep);
+  bool flips = uCurve.w > 0.5;
+  float lead = flips ? bend / max(abs(b - a) * 0.5 * (i + p), 1.0) : 0.0;
+  float tp = max(t / leg + lead * shape, 0.0), n = floor(tp), s = tp - n;
+  float sp = pow(s, i), sqv = pow(1.0 - s, p);
+  float e = sp / (sp + sqv);
+  bool outward = mod(n, 2.0) < 0.5;
+  float at = outward ? mix(a, b, e) : mix(b, a, e);
+  float width = max(uBand.x, 1.0), organic = uBand.z;
+  float front = max(uBand.y * uProfile.y, 0.0) * 0.5 * width + 0.5;
+  float back = max(uBand.y * uProfile.z, 0.0) * 0.5 * width + 0.5;
+  float g = max(uGrain * sizeK, 0.05);
+  float warp = 0.45 * snoise(vec3(vec2(across / 200.0, along / 450.0) / g, t * 0.15))
+    + 0.2 * snoise(vec3(q / (70.0 * g), t * 0.25));
+  float moving = (outward == (b >= a)) ? 1.0 : -1.0;
+  float c = clamp(s, 1e-4, 1.0 - 1e-4), cp = pow(c, i), cq = pow(1.0 - c, p);
+  float rate = cp * cq * (i / c + p / (1.0 - c)) / ((cp + cq) * (cp + cq));
+  float ahead = 0.5 + 0.5 * smoothstep(0.0, 1.0, rate / (0.5 * (i + p)));
+  float bowed = 0.0, slope;
+  if (flips) {
+    slope = abs(b - a) * rate * abs(lead) * steep;
+  } else {
+    bowed = (b >= a ? 1.0 : -1.0) * bend * shape;
+    slope = abs(bend) * steep;
+  }
+  float ds = (along + organic * 90.0 * warp - at - bowed) * moving / sqrt(1.0 + slope * slope);
+  float litv = mix(
+    bandProfile(-ds, 0.5 * width, front, back, uProfile.x), bandProfile(ds, 0.5 * width, front, back, uProfile.x), ahead
+  );
+  return uFloor + (1.0 - uFloor) * litv;
+}
+
+void main() {
+  vec2 uv = textureUV(sourceTextureCoordinate);
+  vec4 source = sourceAt(uv);
+  if (source.a == 0.0) {
+    gl_FragColor = toOutputFormat(source);
+    return;
+  }
+  vec3 base = toGrade(source);
+  vec4 mkB = maskBAt(uv);
+  if (debugView >= 0.5) {
+    gl_FragColor = toOutputFormat(vec4(mkB.rgb, source.a));
+    return;
+  }
+
+  vec4 meanColor = texture2D(auxSampler2, vec2(0.5, 0.5) / vec2(3.0, 1.0));
+  vec4 tone = texture2D(auxSampler2, vec2(1.5, 0.5) / vec2(3.0, 1.0));
+  vec4 bbox = texture2D(auxSampler2, vec2(2.5, 0.5) / vec2(3.0, 1.0));
+  vec2 frameSize = uResolution / uUnit;
+  vec2 centre = textureUV(bbox.xy) * frameSize;
+  vec2 halfBox = bbox.zw * frameSize;
+  vec2 boxMin = centre - halfBox, boxMax = centre + halfBox;
+  vec4 uBox = vec4(boxMin, 2.0 * halfBox);
+  vec4 uSweepBounds = vec4(boxMin, boxMax);
+  vec2 uOrigin = clamp(uTapFrame, boxMin, boxMax);
+
+  vec2 toMiddle = centre - uOrigin;
+  bool aimed = uFromTap > 0.5 && length(toMiddle) > 4.0;
+  float angle = aimed ? atan(toMiddle.y, toMiddle.x) : radians(uDirection);
+  vec2 dir = vec2(cos(angle), sin(angle));
+  vec2 nearParts = min(boxMin * dir, boxMax * dir), farParts = max(boxMin * dir, boxMax * dir);
+  float nearEdge = nearParts.x + nearParts.y, farEdge = farParts.x + farParts.y;
+  bool fromFar = dot(uOrigin, dir) < nearEdge + (farEdge - nearEdge) * uTravel.w;
+  float sizeK = pow(max(sqrt(uBox.z * uBox.w), 1.0) / 220.0, 0.8);
+  vec4 uBand = vec4(uBandShape.x * sizeK, uBandShape.yz, fromFar ? 1.0 : 0.0);
+  float uHeading = angle + uHeadingOffset;
+
+  float luma = meanColor.a, spread = tone.r;
+  float chroma = max3(meanColor.rgb) - min(min(meanColor.r, meanColor.g), meanColor.b);
+  float neutral = 1.0 - ramp(chroma, 0.06, 0.18);
+  float darkness = ramp(luma, 0.25, 0.12), brightness = ramp(luma, 0.55, 0.75);
+  float matteDark = darkness * ramp(spread, 0.09, 0.05);
+  float busy = mix(ramp(spread, 0.13, 0.17), 1.0, neutral);
+  float plainLift = 0.05 * (1.0 - busy) * (1.0 - ramp(luma, 0.35, 0.5));
+  float busySlope = uBaseLitGain + (1.3 - uBaseLitGain) * busy;
+  float slope = busySlope > 1.08 ? busySlope + (1.08 - busySlope) * brightness : busySlope;
+  float uLitSlope = slope * uRippleBrightness;
+  float uLitIntercept = (0.2 * darkness + plainLift) * (1.0 - brightness);
+  float uLitMaterial = darkness;
+  float uLitGain = mix(3.0 + matteDark, 1.0, neutral);
+  float peak = max(max3(meanColor.rgb), 0.001);
+  vec3 uLitTint = mix(meanColor.rgb / peak * 0.05 * matteDark, LIFT_WARM * uBlackLift * darkness, neutral);
+  float uLitClarity = mix(1.5 * matteDark + 0.8 * busy * (1.0 - brightness), 0.0, neutral);
+  float uBurnSlope = uBurn + (0.9 - uBurn) * brightness;
+  float dimScale = 1.0 - 0.5 * brightness;
+
+  vec2 pos = uv * frameSize;
+  vec3 col = base;
+  col = mix(col, vec3(0.0), uDimAmount * dimScale * (1.0 - mkB.g));
+  float matte = mkB.r * uOpacity;
+  if (matte > 0.001) {
+    vec3 burned = clamp(base * uBurnSlope, 0.0, 1.0);
+    vec3 ambient = mix(burned, lit(uv, uLitSlope, uLitIntercept, uLitGain, uLitMaterial, uLitTint, uLitClarity), sweep(pos, uHeading, uSweepBounds, uBand, sizeK) * uAmount);
+    col = mix(col, ambient, matte);
+  }
+  gl_FragColor = toOutputFormat(vec4(fromGrade(col, source.a), source.a));
+}
+";

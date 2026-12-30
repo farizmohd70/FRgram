@@ -1,0 +1,9 @@
+/**
+ * (c) Meta Platforms, Inc. and affiliates. Confidential and proprietary.
+ *
+ * 
+ */
+
+(function (observerId) {
+  window._META.IABInnerFrame.observeCheckoutTotal(observerId);
+})

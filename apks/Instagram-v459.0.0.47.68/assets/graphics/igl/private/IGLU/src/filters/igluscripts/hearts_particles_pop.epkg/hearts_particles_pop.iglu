@@ -1,0 +1,736 @@
+[Filter HeartsParticlesPop]
+
+# Port of the Easel hearts_particles_pop.epkg (heart pop with sprite/reveal halos,
+# exposure pulse and particle defocus), for perf comparison against video_particles_pop.
+
+# Prototype native handoff: single external video input, no user footage bundled.
+# Original seven shader resources + separate sprite/reveal halo extensions.
+# Input exposure pulse affects wipe RGB only, never particles or input alpha.
+[Init]
+fun init(Filter filter) {
+makeTexture('hearts_particles_pop_atlas);
+filter.parameters = {
+{bandWidth = 0.297609, min = -2.0, max = 2.0, description = "Band Width"},
+{alphaBandWidth = 0.295, min = 0.01, max = 0.5, description = "Alpha Band Width"},
+{glowEdgeOffset = 0.0, min = -1.0, max = 1.0, description = "Glow Edge Offset"},
+{glowColor = {0.9607843137254902, 0.6588235294117647, 0.9294117647058824}, min = {0.0, 0.0, 0.0}, max = {1.0, 1.0, 1.0}, description = "Glow Color"},
+{glowBrightness = 18.0, min = 0.0, max = 50.0, description = "Glow Brightness"},
+{particleBrightness = 0.9, min = 0.0, max = 2.0, description = "Particle Brightness"},
+{radius = 17.663, min = 0.0, max = 25.0, description = "Dilate Radius"},
+{blurSize = 1.69565, min = 0.0, max = 10.0, description = "Blur Size"},
+{transitionBlurStrength = 3.0, min = 0.0, max = 10.0, description = "Transition Blur Strength"},
+{edgeSharpness = 0.39, min = 0.0, max = 1.0, description = "Edge Sharpness"},
+{outro = 0.0, min = 0.0, max = 1.0, description = "0 = In, 1 = Out"},
+{easing = 0.652174, min = 0.0, max = 1.0, description = "Easing"},
+{wipeScale = 0.535326, min = 0.05, max = 1.0, description = "Wipe Scale (fraction of the duration the wipe takes; particles still run to the end)"},
+{distortion = 0.18, min = 0.0, max = 1.0, description = "Distortion"},
+{overallExposure = 0.65, min = 0.0, max = 3.0, description = "Overall Exposure"},
+{particleExposure = 0.25, min = 0.0, max = 3.0, description = "Particle Exposure"},
+{glowTrail = 0.055, min = 0.0, max = 1.0, description = "Glow Trail"},
+{particleSize = 28.0, min = 4.0, max = 50.0, description = "Particle Size"},
+{particleSpeed = 0.369565, min = 0.0, max = 2.0, description = "Particle Speed"},
+{particleGlow = 0.25, min = 0.0, max = 1.0, description = "Particle Glow"},
+{particleOffset = 0.304348, min = -1.0, max = 1.0, description = "Particle Offset"},
+{sparsity = 0.88, min = 0.0, max = 1.0, description = "Sparsity"},
+{positionJitter = 1.0, min = 0.0, max = 1.0, description = "Position Jitter (1 = up to the mean particle spacing)"},
+{particleRotationSpeed = 0.0, min = -10.0, max = 10.0, description = "Particle Rotation Speed"},
+{particleRotationRandomness = 0.015, min = 0.0, max = 1.0, description = "Particle Rotation Randomness"},
+{particleScale = 0.7, min = 0.1, max = 10.0, description = "Particle Scale"},
+{particleScaleWindow = {0.5, 1.0}, min = {0.0, 0.0}, max = {1.0, 1.0}, description = "Particle Scale Window"},
+{directionRandomness = 0.15, min = 0.0, max = 1.0, description = "Direction Randomness"},
+{initialVelocity = 1.68, min = 0.0, max = 5.0, description = "Initial Velocity (launch impulse along the randomized direction)"},
+{particleDrift = {-0.01, 0.12}, min = {-1.0, -1.0}, max = {1.0, 1.0}, description = "Particle Drift (secondary acceleration)"},
+{particleColor = {1.0, 1.0, 1.0}, min = {0.0, 0.0, 0.0}, max = {1.0, 1.0, 1.0}, description = "Particle Color"},
+{useCustomColor = 0.0, min = 0.0, max = 1.0, description = "Use Custom Color"},
+{directionBias = {0.0, 0.55}, min = {-1.0, -1.0}, max = {1.0, 1.0}, description = "Direction Bias"},
+{particleIndex = 1.0, min = 0.0, max = 3.0, description = "Particle Index (0=glow, 1=heart, 2=spark, 3=sparkle)"},
+{glowBlurSize = 1.69565, min = 0.0, max = 25.0, description = "Legacy glow blur size (inactive in source port)"},
+{glowBlurStrength = 1.0, min = 0.0, max = 10.0, description = "Legacy glow blur strength (inactive in source port)"},
+{duration = 1.5, min = 0.005, max = 60.0, description = "Effect duration (seconds; align host behavior length)"},
+{maskNoiseScale = 0.32, min = 0.1, max = 3.0, description = "Mask noise scale"},
+{maskNoiseDetail = 4.0, min = 1.0, max = 4.0, description = "Mask noise octaves"},
+{maskNoiseRoughness = 0.63, min = 0.0, max = 1.0, description = "Mask noise roughness"},
+{spriteCoreTint = {0.9607843137, 0.6588235294, 0.9294117647}, min = {0.0, 0.0, 0.0}, max = {1.0, 1.0, 1.0}, description = "Heart core tint (independent of reveal)"},
+{spriteHaloEnabled = 1.0, min = 0.0, max = 1.0, description = "spriteHaloEnabled"},
+{spriteHaloEffectsOnly = 1.0, min = 0.0, max = 1.0, description = "spriteHaloEffectsOnly"},
+{spriteHaloBlend = 1.0, min = 0.0, max = 1.0, description = "0 Add / 1 Screen"},
+{spriteHaloTint = {0.9607843137, 0.6588235294, 0.9294117647}, min = {0.0, 0.0, 0.0}, max = {1.0, 1.0, 1.0}, description = "spriteHaloTint"},
+{spriteHaloStrength = 3.0, min = 0.0, max = 3.0, description = "spriteHaloStrength"},
+{spriteHaloSpread = 0.2, min = 0.0, max = 12.0, description = "spriteHaloSpread"},
+{spriteHaloThreshold = 0.23, min = 0.0, max = 1.0, description = "spriteHaloThreshold"},
+{spriteHaloSoftness = 0.141, min = 0.001, max = 0.5, description = "spriteHaloSoftness"},
+{spriteHaloSaturation = 0.52, min = 0.0, max = 2.0, description = "spriteHaloSaturation"},
+{spriteHaloTintMix = 0.2, min = 0.0, max = 1.0, description = "spriteHaloTintMix"},
+{spriteHaloFadeStart = 0.45, min = 0.0, max = 0.95, description = "spriteHaloFadeStart"},
+{spriteHaloFadeEnd = 1.0, min = 0.05, max = 1.0, description = "spriteHaloFadeEnd"},
+{revealHaloEnabled = 1.0, min = 0.0, max = 1.0, description = "revealHaloEnabled"},
+{revealHaloEffectsOnly = 1.0, min = 0.0, max = 1.0, description = "revealHaloEffectsOnly"},
+{revealHaloBlend = 1.0, min = 0.0, max = 1.0, description = "0 Add / 1 Screen"},
+{revealHaloTint = {0.9607843137, 0.6588235294, 0.9294117647}, min = {0.0, 0.0, 0.0}, max = {1.0, 1.0, 1.0}, description = "revealHaloTint"},
+{revealHaloStrength = 0.54, min = 0.0, max = 3.0, description = "revealHaloStrength"},
+{revealHaloSpread = 4.2, min = 0.0, max = 12.0, description = "revealHaloSpread"},
+{revealHaloThreshold = 0.0, min = 0.0, max = 1.0, description = "revealHaloThreshold"},
+{revealHaloSoftness = 0.041, min = 0.001, max = 0.5, description = "revealHaloSoftness"},
+{revealHaloSaturation = 0.61, min = 0.0, max = 2.0, description = "revealHaloSaturation"},
+{revealHaloTintMix = 0.06, min = 0.0, max = 1.0, description = "revealHaloTintMix"},
+{revealHaloFadeStart = 0.049999999999999996, min = 0.0, max = 0.95, description = "revealHaloFadeStart"},
+{revealHaloFadeEnd = 1.0, min = 0.05, max = 1.0, description = "revealHaloFadeEnd"},
+{exposurePulseEnabled = 1.0, min = 0.0, max = 1.0, description = "exposurePulseEnabled"},
+{exposurePulseAmount = 0.7, min = -2.0, max = 3.0, description = "Input video exposure pulse (EV)"},
+{exposurePulseStart = 0.0, min = 0.0, max = 60.0, description = "Pulse starts (seconds)"},
+{exposurePulseEnd = 1.5, min = 0.005, max = 60.0, description = "Pulse ends (seconds)"},
+{exposurePulsePeak = 0.5, min = 0.05, max = 0.95, description = "Peak fraction of pulse window"},
+{motionVelocityRandomness = 0.09, min = 0.0, max = 1.0, description = "Velocity randomness"},
+{motionWindStrength = 0.17, min = 0.0, max = 3.0, description = "Wind strength"},
+{motionWindAngle = 169.0, min = -180.0, max = 180.0, description = "Wind angle (0 right / 90 up)"},
+{motionWindRandomness = 0.38, min = 0.0, max = 1.0, description = "Wind randomness"},
+{motionSeed = 0.0, min = 0.0, max = 1000.0, description = "Deterministic random seed"},
+{particleBlurSize = 3.25, min = 0.0, max = 8.0, description = "Particle Blur Size (scales with progress)"}
+};
+filter.passes = {
+{name = 'blurH, inputs = {'default}, scale = {0.25, 0.25}, uniforms = {blurSize = 1.69565, texelSize = {0.00208, 0.0037}}, glslShader = blurHGlsl},
+{name = 'blurV, inputs = {'blurH}, scale = {0.25, 0.25}, uniforms = {blurSize = 1.69565, texelSize = {0.00208, 0.0037}}, glslShader = blurVGlsl},
+{name = 'noise, inputs = {'default}, scale = {0.5, 0.5}, uniforms = {maskNoiseScale = 0.32, maskNoiseDetail = 4.0, maskNoiseRoughness = 0.63}, glslShader = noiseGlsl},
+{name = 'particles, inputs = {'default, 'blurV, 'noise, 'hearts_particles_pop_atlas}, geometry = {type = 'quads, count = 512.0}, blendMode = 'premultiplied, clearBeforeDraw = true, uniforms = {particleIndex = 1.0, outputSize = {1920.0, 1080.0}, progress = 0.0, bandWidth = 0.297609, easing = 0.652174, wipeScale = 0.535326, directionBias = {0.0, 0.55}, particleColor = {1.0, 1.0, 1.0}, particleSpeed = 0.369565, particleSize = 28.0, particleGlow = 0.25, particleOffset = 0.304348, sparsity = 0.88, positionJitter = 1.0, particleRotationSpeed = 0.0, particleRotationRandomness = 0.015, particleScale = 0.7, particleScaleWindow = {0.5, 1.0}, directionRandomness = 0.15, initialVelocity = 1.68, particleDrift = {-0.01, 0.12}, time = 0.0, motionVelocityRandomness = 0.09, motionWindStrength = 0.17, motionWindAngle = 169.0, motionWindRandomness = 0.38, motionSeed = 0.0}, glslVertexShader = vsParticles, glslShader = fsParticles},
+{name = 'particleBlurH, inputs = {'particles}, uniforms = {pBlurAmount = 0.0, pBlurTexel = {0.00052, 0.00093}}, glslShader = particleBlurGlsl},
+{name = 'particleBlurV, inputs = {'particleBlurH}, uniforms = {pBlurAmount = 0.0, pBlurTexel = {0.00052, 0.00093}}, glslShader = particleBlurGlsl},
+{name = 'wipe, inputs = {'default, 'noise}, uniforms = {progress = 0.0, outputSize = {1920.0, 1080.0}, bandWidth = 0.297609, alphaBandWidth = 0.295, glowEdgeOffset = 0.0, glowColor = {0.9607843137254902, 0.6588235294117647, 0.9294117647058824}, glowBrightness = 18.0, outro = 0.0, distortion = 0.18, glowTrail = 0.055, overallExposure = 0.65, easing = 0.652174, wipeScale = 0.535326, edgeSharpness = 0.39, transitionBlurStrength = 3.0, exposurePulseEV = 0.0}, glslShader = wipeGlsl},
+{name = 'composite, inputs = {'wipe, 'particleBlurV}, uniforms = {particleBrightness = 0.9, spriteCoreTint = {0.9607843137, 0.6588235294, 0.9294117647}, particleExposureGain = 1.0}, glslShader = compositeGlsl},
+{name = 'spriteExtract, inputs = {'particleBlurV, 'default}, scale = {0.25, 0.25}, uniforms = {highlightThreshold = 0.23, softKnee = 0.141, effectsOnly = 1.0, extractionMode = 1.0, spriteCoreTint = {0.9607843137, 0.6588235294, 0.9294117647}, spriteGain = 1.0, clipExposureGain = 1.0}, glslShader = haloExtract},
+{name = 'spriteH, inputs = {'spriteExtract}, scale = {0.25, 0.25}, uniforms = {haloSpread = 0.2, blurDirection = {0.00208, 0.0}}, glslShader = haloBlur},
+{name = 'spriteV, inputs = {'spriteH}, scale = {0.25, 0.25}, uniforms = {haloSpread = 0.2, blurDirection = {0.0, 0.0037}}, glslShader = haloBlur},
+{name = 'revealExtract, inputs = {'wipe, 'default}, scale = {0.25, 0.25}, uniforms = {highlightThreshold = 0.0, softKnee = 0.041, effectsOnly = 1.0, extractionMode = 0.0, spriteCoreTint = {0.9607843137, 0.6588235294, 0.9294117647}, spriteGain = 1.0, clipExposureGain = 1.0}, glslShader = haloExtract},
+{name = 'revealH, inputs = {'revealExtract}, scale = {0.25, 0.25}, uniforms = {haloSpread = 4.2, blurDirection = {0.00208, 0.0}}, glslShader = haloBlur},
+{name = 'revealV, inputs = {'revealH}, scale = {0.25, 0.25}, uniforms = {haloSpread = 4.2, blurDirection = {0.0, 0.0037}}, glslShader = haloBlur},
+# Both halos resolve in one full-resolution pass. Each is a per-pixel
+# function of the same uv, so chaining them in-register is equivalent to the
+# two passes this replaces, minus the 8-bit intermediate.
+{
+  name = 'resolve,
+  inputs = {'composite, 'spriteV, 'revealV},
+  uniforms = {
+    spriteStrength = 3.0,
+    spriteSaturation = 0.52,
+    spriteTintMix = 0.2,
+    spriteTint = {0.9607843137, 0.6588235294, 0.9294117647},
+    spriteFade = 1.0,
+    spriteBlend = 1.0,
+    revealStrength = 0.54,
+    revealSaturation = 0.61,
+    revealTintMix = 0.06,
+    revealTint = {0.9607843137, 0.6588235294, 0.9294117647},
+    revealFade = 1.0,
+    revealBlend = 1.0
+  },
+  glslShader = haloResolve
+}
+};
+}
+[PreRender]
+fun preRender(Filter filter) {
+vec2 size = getTextureSize('default);
+f32 p = clamp(getParameterFloat('progress), 0.0, 1.0);
+f32 duration = getParameterFloat('duration);
+f32 seconds = p * duration;
+f32 pulseLimit = max(0.005, duration);
+f32 minimum = min(0.01, pulseLimit / 2.0);
+f32 pulseEnd = clamp(getParameterFloat('exposurePulseEnd), minimum, pulseLimit);
+f32 pulseStart = clamp(getParameterFloat('exposurePulseStart), 0.0, pulseEnd - minimum);
+f32 peak = clamp(getParameterFloat('exposurePulsePeak), 0.0, 1.0);
+f32 middle = pulseStart + (pulseEnd - pulseStart) * peak;
+f32 pulseValue = 0.0;
+if (getParameterFloat('exposurePulseEnabled) > 0.5) {
+  if (seconds > pulseStart) {
+    if (seconds < pulseEnd) {
+      f32 x = 0.0;
+      if (seconds <= middle) { x = (seconds - pulseStart) / max(middle - pulseStart, 0.0000000001); }
+      else { x = (pulseEnd - seconds) / max(pulseEnd - middle, 0.0000000001); }
+      x = clamp(x, 0.0, 1.0);
+      pulseValue = getParameterFloat('exposurePulseAmount) * x * x * (3.0 - 2.0 * x);
+    }
+  }
+}
+f32 ip = 1.0 - p;
+f32 particleGain = pow(2.0, getParameterFloat('particleExposure) * ip * ip * ip * ip);
+f32 clipGain = pow(2.0, pulseValue);
+vec2 blurTexel = {1.0 / max(1.0, size.x * 0.25), 1.0 / max(1.0, size.y * 0.25)};
+setShaderUniform('blurH, 'blurSize, getParameterFloat('blurSize));
+setShaderUniform('blurV, 'blurSize, getParameterFloat('blurSize));
+setShaderUniform('noise, 'maskNoiseScale, getParameterFloat('maskNoiseScale));
+setShaderUniform('noise, 'maskNoiseDetail, getParameterFloat('maskNoiseDetail));
+setShaderUniform('noise, 'maskNoiseRoughness, getParameterFloat('maskNoiseRoughness));
+setShaderUniform('particles, 'particleIndex, getParameterFloat('particleIndex));
+setShaderUniform('particles, 'bandWidth, getParameterFloat('bandWidth));
+setShaderUniform('particles, 'easing, getParameterFloat('easing));
+setShaderUniform('particles, 'wipeScale, getParameterFloat('wipeScale));
+setShaderUniform('particles, 'directionBias, getParameterVec2('directionBias));
+setShaderUniform('particles, 'particleColor, getParameterVec3('particleColor));
+setShaderUniform('particles, 'particleSpeed, getParameterFloat('particleSpeed));
+setShaderUniform('particles, 'particleSize, getParameterFloat('particleSize));
+setShaderUniform('particles, 'particleGlow, getParameterFloat('particleGlow));
+setShaderUniform('particles, 'particleOffset, getParameterFloat('particleOffset));
+setShaderUniform('particles, 'sparsity, getParameterFloat('sparsity));
+setShaderUniform('particles, 'positionJitter, getParameterFloat('positionJitter));
+setShaderUniform('particles, 'particleRotationSpeed, getParameterFloat('particleRotationSpeed));
+setShaderUniform('particles, 'particleRotationRandomness, getParameterFloat('particleRotationRandomness));
+setShaderUniform('particles, 'particleScale, getParameterFloat('particleScale));
+setShaderUniform('particles, 'particleScaleWindow, getParameterVec2('particleScaleWindow));
+setShaderUniform('particles, 'directionRandomness, getParameterFloat('directionRandomness));
+setShaderUniform('particles, 'initialVelocity, getParameterFloat('initialVelocity));
+setShaderUniform('particles, 'particleDrift, getParameterVec2('particleDrift));
+setShaderUniform('particles, 'motionVelocityRandomness, getParameterFloat('motionVelocityRandomness));
+setShaderUniform('particles, 'motionWindStrength, getParameterFloat('motionWindStrength));
+setShaderUniform('particles, 'motionWindAngle, getParameterFloat('motionWindAngle));
+setShaderUniform('particles, 'motionWindRandomness, getParameterFloat('motionWindRandomness));
+setShaderUniform('particles, 'motionSeed, getParameterFloat('motionSeed));
+setShaderUniform('wipe, 'bandWidth, getParameterFloat('bandWidth));
+setShaderUniform('wipe, 'alphaBandWidth, getParameterFloat('alphaBandWidth));
+setShaderUniform('wipe, 'glowEdgeOffset, getParameterFloat('glowEdgeOffset));
+setShaderUniform('wipe, 'glowColor, getParameterVec3('glowColor));
+setShaderUniform('wipe, 'glowBrightness, getParameterFloat('glowBrightness));
+setShaderUniform('wipe, 'outro, getParameterFloat('outro));
+setShaderUniform('wipe, 'distortion, getParameterFloat('distortion));
+setShaderUniform('wipe, 'glowTrail, getParameterFloat('glowTrail));
+setShaderUniform('wipe, 'overallExposure, getParameterFloat('overallExposure));
+setShaderUniform('wipe, 'easing, getParameterFloat('easing));
+setShaderUniform('wipe, 'wipeScale, getParameterFloat('wipeScale));
+setShaderUniform('wipe, 'edgeSharpness, getParameterFloat('edgeSharpness));
+setShaderUniform('wipe, 'transitionBlurStrength, getParameterFloat('transitionBlurStrength));
+setShaderUniform('composite, 'particleBrightness, getParameterFloat('particleBrightness));
+setShaderUniform('composite, 'spriteCoreTint, getParameterVec3('spriteCoreTint));
+setShaderUniform('spriteExtract, 'spriteCoreTint, getParameterVec3('spriteCoreTint));
+setShaderUniform('spriteExtract, 'highlightThreshold, getParameterFloat('spriteHaloThreshold));
+setShaderUniform('spriteExtract, 'softKnee, getParameterFloat('spriteHaloSoftness));
+setShaderUniform('spriteExtract, 'effectsOnly, getParameterFloat('spriteHaloEffectsOnly));
+setShaderUniform('spriteH, 'haloSpread, getParameterFloat('spriteHaloSpread));
+setShaderUniform('spriteV, 'haloSpread, getParameterFloat('spriteHaloSpread));
+setShaderUniform('resolve, 'spriteStrength, getParameterFloat('spriteHaloStrength));
+setShaderUniform('resolve, 'spriteSaturation, getParameterFloat('spriteHaloSaturation));
+setShaderUniform('resolve, 'spriteTintMix, getParameterFloat('spriteHaloTintMix));
+setShaderUniform('resolve, 'spriteTint, getParameterVec3('spriteHaloTint));
+setShaderUniform('resolve, 'spriteBlend, getParameterFloat('spriteHaloBlend));
+setShaderUniform('revealExtract, 'spriteCoreTint, getParameterVec3('spriteCoreTint));
+setShaderUniform('revealExtract, 'highlightThreshold, getParameterFloat('revealHaloThreshold));
+setShaderUniform('revealExtract, 'softKnee, getParameterFloat('revealHaloSoftness));
+setShaderUniform('revealExtract, 'effectsOnly, getParameterFloat('revealHaloEffectsOnly));
+setShaderUniform('revealH, 'haloSpread, getParameterFloat('revealHaloSpread));
+setShaderUniform('revealV, 'haloSpread, getParameterFloat('revealHaloSpread));
+setShaderUniform('resolve, 'revealStrength, getParameterFloat('revealHaloStrength));
+setShaderUniform('resolve, 'revealSaturation, getParameterFloat('revealHaloSaturation));
+setShaderUniform('resolve, 'revealTintMix, getParameterFloat('revealHaloTintMix));
+setShaderUniform('resolve, 'revealTint, getParameterVec3('revealHaloTint));
+setShaderUniform('resolve, 'revealBlend, getParameterFloat('revealHaloBlend));
+setShaderUniform('blurH, 'texelSize, blurTexel);
+setShaderUniform('blurV, 'texelSize, blurTexel);
+setShaderUniform('particles, 'outputSize, size);
+setShaderUniform('wipe, 'outputSize, size);
+setShaderUniform('particles, 'progress, p);
+setShaderUniform('wipe, 'progress, p);
+setShaderUniform('particles, 'time, getParameterFloat('time_sec));
+setShaderUniform('wipe, 'exposurePulseEV, pulseValue);
+setShaderUniform('composite, 'particleExposureGain, particleGain);
+setShaderUniform('spriteExtract, 'spriteGain, getParameterFloat('particleBrightness) * particleGain);
+setShaderUniform('spriteExtract, 'clipExposureGain, 1.0);
+setShaderUniform('revealExtract, 'spriteGain, getParameterFloat('particleBrightness) * particleGain);
+setShaderUniform('revealExtract, 'clipExposureGain, clipGain);
+vec2 horizontalBlur = {blurTexel.x, 0.0};
+vec2 verticalBlur = {0.0, blurTexel.y};
+setShaderUniform('spriteH, 'blurDirection, horizontalBlur);
+setShaderUniform('spriteV, 'blurDirection, verticalBlur);
+setShaderUniform('revealH, 'blurDirection, horizontalBlur);
+setShaderUniform('revealV, 'blurDirection, verticalBlur);
+f32 spriteFadePosition = clamp((p - getParameterFloat('spriteHaloFadeStart)) / max(0.01, getParameterFloat('spriteHaloFadeEnd) - getParameterFloat('spriteHaloFadeStart)), 0.0, 1.0);
+f32 spriteFade = 1.0 - spriteFadePosition * spriteFadePosition * (3.0 - 2.0 * spriteFadePosition);
+if (getParameterFloat('spriteHaloEnabled) < 0.5) { spriteFade = 0.0; }
+if (getParameterFloat('spriteHaloStrength) <= 0.0) { spriteFade = 0.0; }
+setShaderUniform('resolve, 'spriteFade, spriteFade);
+f32 revealFadePosition = clamp((p - getParameterFloat('revealHaloFadeStart)) / max(0.01, getParameterFloat('revealHaloFadeEnd) - getParameterFloat('revealHaloFadeStart)), 0.0, 1.0);
+f32 revealFade = 1.0 - revealFadePosition * revealFadePosition * (3.0 - 2.0 * revealFadePosition);
+if (getParameterFloat('revealHaloEnabled) < 0.5) { revealFade = 0.0; }
+if (getParameterFloat('revealHaloStrength) <= 0.0) { revealFade = 0.0; }
+setShaderUniform('resolve, 'revealFade, revealFade);
+# Particle defocus, ramped by progress. p-prefixed: options broadcast by name.
+f32 particleBlur = getParameterFloat('particleBlurSize) * p;
+vec2 pBlurH = {1.0 / max(1.0, size.x), 0.0};
+vec2 pBlurV = {0.0, 1.0 / max(1.0, size.y)};
+setShaderUniform('particleBlurH, 'pBlurTexel, pBlurH);
+setShaderUniform('particleBlurV, 'pBlurTexel, pBlurV);
+setShaderUniform('particleBlurH, 'pBlurAmount, particleBlur);
+setShaderUniform('particleBlurV, 'pBlurAmount, particleBlur);
+}
+
+string blurHGlsl = "
+precision highp float;
+varying vec2 sourceTextureCoordinate;
+uniform float blurSize;
+uniform vec2 texelSize;
+
+void main() {
+    vec4 sum = vec4(0.0);
+    sum += sampleInput(sourceTextureCoordinate + vec2(-4.0 * texelSize.x * blurSize, 0.0)) * 0.051;
+    sum += sampleInput(sourceTextureCoordinate + vec2(-3.0 * texelSize.x * blurSize, 0.0)) * 0.0918;
+    sum += sampleInput(sourceTextureCoordinate + vec2(-2.0 * texelSize.x * blurSize, 0.0)) * 0.12245;
+    sum += sampleInput(sourceTextureCoordinate + vec2(-1.0 * texelSize.x * blurSize, 0.0)) * 0.1531;
+    sum += sampleInput(sourceTextureCoordinate) * 0.1633;
+    sum += sampleInput(sourceTextureCoordinate + vec2(1.0 * texelSize.x * blurSize, 0.0)) * 0.1531;
+    sum += sampleInput(sourceTextureCoordinate + vec2(2.0 * texelSize.x * blurSize, 0.0)) * 0.12245;
+    sum += sampleInput(sourceTextureCoordinate + vec2(3.0 * texelSize.x * blurSize, 0.0)) * 0.0918;
+    sum += sampleInput(sourceTextureCoordinate + vec2(4.0 * texelSize.x * blurSize, 0.0)) * 0.051;
+    gl_FragColor = toOutputFormat(sum);
+}
+";
+
+string blurVGlsl = "
+precision highp float;
+varying vec2 sourceTextureCoordinate;
+uniform float blurSize;
+uniform vec2 texelSize;
+
+void main() {
+    vec4 sum = vec4(0.0);
+    sum += sampleInput(sourceTextureCoordinate + vec2(0.0, -4.0 * texelSize.y * blurSize)) * 0.051;
+    sum += sampleInput(sourceTextureCoordinate + vec2(0.0, -3.0 * texelSize.y * blurSize)) * 0.0918;
+    sum += sampleInput(sourceTextureCoordinate + vec2(0.0, -2.0 * texelSize.y * blurSize)) * 0.12245;
+    sum += sampleInput(sourceTextureCoordinate + vec2(0.0, -1.0 * texelSize.y * blurSize)) * 0.1531;
+    sum += sampleInput(sourceTextureCoordinate) * 0.1633;
+    sum += sampleInput(sourceTextureCoordinate + vec2(0.0, 1.0 * texelSize.y * blurSize)) * 0.1531;
+    sum += sampleInput(sourceTextureCoordinate + vec2(0.0, 2.0 * texelSize.y * blurSize)) * 0.12245;
+    sum += sampleInput(sourceTextureCoordinate + vec2(0.0, 3.0 * texelSize.y * blurSize)) * 0.0918;
+    sum += sampleInput(sourceTextureCoordinate + vec2(0.0, 4.0 * texelSize.y * blurSize)) * 0.051;
+    gl_FragColor = toOutputFormat(sum);
+}
+";
+
+string noiseGlsl = "
+precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform float maskNoiseScale;
+uniform float maskNoiseDetail;
+uniform float maskNoiseRoughness;
+
+float hashVal(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float noise2D(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hashVal(i);
+    float b = hashVal(i + vec2(1.0, 0.0));
+    float c = hashVal(i + vec2(0.0, 1.0));
+    float d = hashVal(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbmNoise(vec2 p) {
+    float val = 0.0;
+    float amp = 0.5;
+    float freq = 3.0;
+    for (int i = 0; i < 4; i++) {
+        float octaveWeight = clamp(maskNoiseDetail - float(i), 0.0, 1.0);
+        val += noise2D(p * freq) * amp * octaveWeight;
+        freq *= 2.0;
+        amp *= maskNoiseRoughness;
+    }
+    return val;
+}
+
+void main() {
+    vec2 uv = sourceTextureCoordinate;
+    vec2 guv = vec2(uv.x, max(DOWN, 0.0) + UP * uv.y);
+    // Read the input so its sampler stays bound; only the noise and UP are stored.
+    vec4 src = sampleInput(uv);
+    gl_FragColor = vec4(fbmNoise(guv * 4.0 * maskNoiseScale), src.g, max(UP, 0.0), 1.0);
+}
+";
+
+string vsParticles = "
+// Upper bound on simulated particles. The 'particles pass geometry count must
+// be at least this.
+#define MAX_PARTICLES 512
+
+attribute float a_particleId;
+attribute vec2 a_cornerOffset;
+
+// Unused here, declared first as in fsParticles. On Metal both stages read one
+// uniform buffer, so the fragment stage's uniform must sit at the same offset.
+uniform float particleIndex;
+
+// blurV: the blurred input. Its alpha gates particles to the subject.
+uniform sampler2D auxSampler1;
+// noise: blue carries UP, which vertex shaders are not given.
+uniform sampler2D auxSampler2;
+
+uniform vec2 outputSize;
+uniform float progress;
+uniform float bandWidth;
+uniform float easing;
+uniform float wipeScale;
+uniform vec2 directionBias;
+uniform vec3 particleColor;
+uniform float particleSpeed;
+uniform float particleSize;
+uniform float particleGlow;
+uniform float particleOffset;
+uniform float sparsity;
+uniform float positionJitter;
+uniform float particleRotationSpeed;
+uniform float particleRotationRandomness;
+uniform float particleScale;
+uniform vec2 particleScaleWindow;
+uniform float directionRandomness;
+uniform float initialVelocity;
+uniform float motionVelocityRandomness;
+uniform float motionWindStrength;
+uniform float motionWindAngle;
+uniform float motionWindRandomness;
+uniform float motionSeed;
+uniform vec2 particleDrift;
+uniform float time;
+
+varying vec2 vUv;
+varying vec4 vColor;
+
+vec4 hash41(float p) {
+    vec4 p4 = fract(vec4(p) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+    p4 += dot(p4, p4.wzxy + 33.33);
+    return fract((p4.xxyz + p4.yzzw) * p4.zywx);
+}
+
+void decodeTrajectory(
+    vec4 lutData,
+    vec2 origin,
+    float aspect,
+    out vec2 dir,
+    out float speed,
+    out float sizeVar
+) {
+    vec2 centered = origin - 0.5;
+    centered.x *= aspect;
+    vec2 radial = length(centered) > 0.0001 ? normalize(centered) : vec2(0.0, 1.0);
+    dir = radial + directionBias * 2.0;
+    dir += (lutData.rg * 2.0 - 1.0) * 0.15;
+    dir = normalize(dir);
+
+    speed = mix(0.2, 0.6, lutData.g) * particleSpeed;
+    sizeVar = mix(0.25, 1.5, lutData.b);
+}
+
+void main() {
+    // Culled unless it survives every test below. Outputs can only be written
+    // from main(), so the early returns keep these.
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    vUv = vec2(0.0);
+    vColor = vec4(0.0);
+
+    float pid = a_particleId;
+    float aspect = outputSize.x / outputSize.y;
+    float count = floor(float(MAX_PARTICLES) * (1.0 - sparsity) + 0.5);
+    if (pid >= count) {
+        return;
+    }
+
+    vec4 lutData = hash41(pid);
+    vec4 rnd = hash41(pid + 4096.0);
+    vec4 motionRnd = hash41(pid + 8192.0 + motionSeed * 131.0);
+
+    // R2 low-discrepancy sequence spreads any count evenly over the frame.
+    // positionJitter 1 scatters each origin by up to its mean spacing.
+    vec2 origin = fract(0.5 + (pid + 1.0) * vec2(0.7548776662, 0.5698402910));
+    float spacing = sqrt(aspect / count);
+    origin += (rnd.zw * 2.0 - 1.0) * 0.5 * spacing * positionJitter * vec2(1.0 / aspect, 1.0);
+
+    float maxDist = length(vec2(aspect * 0.5, 0.5));
+    vec2 originCentered = origin - 0.5;
+    originCentered.x *= aspect;
+    float originProj = length(originCentered) / maxDist;
+
+    float easedProgress = mix(progress, 1.0 - pow(1.0 - progress, 3.0), easing);
+    float spawnProgress = (originProj / (1.0 + bandWidth) + particleOffset) * wipeScale;
+    float t = easedProgress - spawnProgress;
+    if (t <= 0.0) {
+        return;
+    }
+
+    // Native texture y = rawBase + up * geometry y.
+    float up = step(0.5, texture2D(auxSampler2, vec2(0.5)).b) * 2.0 - 1.0;
+    float rawBase = max(-up, 0.0);
+    float originAlpha = texture2D(auxSampler1, vec2(origin.x, rawBase + up * origin.y)).a;
+    if (originAlpha <= 0.0) {
+        return;
+    }
+
+    vec2 dir;
+    float speed;
+    float sizeVar;
+    decodeTrajectory(lutData, origin, aspect, dir, speed, sizeVar);
+
+    float dirAngle = (rnd.x * 2.0 - 1.0) * directionRandomness * 3.14159265;
+    float dcs = cos(dirAngle);
+    float dsn = sin(dirAngle);
+    dir = vec2(dir.x * dcs - dir.y * dsn, dir.x * dsn + dir.y * dcs);
+
+    float easedT = t * (2.0 - t);
+    vec2 launch = dir * easedT * speed * 0.3 * initialVelocity;
+    vec2 driftOffset = particleDrift * t * t * sizeVar;
+    float velocityGain = mix(1.0, mix(0.15, 1.85, motionRnd.x), motionVelocityRandomness);
+    launch *= velocityGain;
+    float windAngle = (motionWindAngle + (motionRnd.y * 2.0 - 1.0) * motionWindRandomness * 180.0) * 0.01745329252;
+    float windGain = mix(1.0, 0.25 + 1.5 * motionRnd.z, motionWindRandomness);
+    vec2 windDirection = vec2(cos(windAngle) / aspect, sin(windAngle));
+    vec2 windOffset = windDirection * motionWindStrength * windGain * 0.3 * t * t;
+    vec2 currentPos = origin + launch + driftOffset + windOffset;
+
+    float progressScale = 1.0 - smoothstep(particleScaleWindow.x * sizeVar, particleScaleWindow.y, progress);
+    float radius = particleSize * 0.0005 * sizeVar * particleScale * progressScale;
+    if (radius <= 0.0) {
+        return;
+    }
+
+    float rotOffset = (lutData.a * 2.0 - 1.0) * 6.2831853 * particleRotationRandomness;
+    float rotSpeedVar = 1.0 + (rnd.y * 2.0 - 1.0) * particleRotationRandomness;
+    float angle = time * particleRotationSpeed * rotSpeedVar + rotOffset;
+    float cs = cos(angle);
+    float sn = sin(angle);
+
+    // The quad corner is the sprite-space offset: rotate it back and undo the
+    // aspect correction to get the UV offset.
+    vec2 rotDiff = a_cornerOffset * 2.0 * radius;
+    vec2 diff = vec2(rotDiff.x * cs + rotDiff.y * sn, rotDiff.y * cs - rotDiff.x * sn);
+    vec2 pos = currentPos + vec2(diff.x / aspect, diff.y);
+
+    gl_Position = vec4(pos.x * 2.0 - 1.0, (rawBase + up * pos.y) * 2.0 - 1.0, 0.0, 1.0);
+    vUv = vec2(a_cornerOffset.x + 0.5, 0.5 - a_cornerOffset.y);
+    vColor = vec4(particleColor * (1.0 + particleGlow), originAlpha);
+}
+";
+
+string fsParticles = "
+precision highp float;
+
+varying vec2 vUv;
+varying vec4 vColor;
+
+uniform float particleIndex;
+uniform sampler2D auxSampler3;
+
+void main() {
+    vec2 atlasUV = vec2((particleIndex + vUv.x) * 0.25, vUv.y);
+    vec4 sprite = texture2D(auxSampler3, atlasUV);
+    float a = sprite.a * vColor.a;
+    if (a <= 0.0) {
+        discard;
+    }
+    // The layer is 8-bit, and lit sprites reach 2.0 (particleGlow), so it
+    // stores half the premultiplied color; the composite pass doubles it back.
+    gl_FragColor = vec4(sprite.rgb * vColor.rgb * a * 0.5, a);
+}
+";
+
+string wipeGlsl = "
+precision highp float;
+varying vec2 sourceTextureCoordinate;
+
+uniform float progress;
+uniform vec2 outputSize;
+uniform float bandWidth;
+uniform float alphaBandWidth;
+uniform float glowEdgeOffset;
+uniform vec3 glowColor;
+uniform float glowBrightness;
+uniform float outro;
+uniform sampler2D auxSampler1;
+uniform float distortion;
+uniform float glowTrail;
+uniform float overallExposure;
+uniform float exposurePulseEV;
+uniform float easing;
+uniform float wipeScale;
+uniform float edgeSharpness;
+uniform float transitionBlurStrength;
+
+vec3 exposureFn(vec3 color, float amount) {
+    return color * pow(2.0, amount);
+}
+
+void main() {
+    vec2 uv = sourceTextureCoordinate;
+
+    vec2 centered = uv - 0.5;
+    float aspect = outputSize.x / outputSize.y;
+    centered.x *= aspect;
+    float maxDist = length(vec2(aspect * 0.5, 0.5));
+    float smoothProj = length(centered) / maxDist;
+    float noiseOffset = texture2D(auxSampler1, uv).r * 0.5 - 0.25;
+    float distortedProj = smoothProj + noiseOffset;
+    float uvProj = mix(smoothProj, distortedProj, distortion);
+
+    float easedProgress = mix(progress, 1.0 - pow(1.0 - progress, 3.0), easing);
+    float wipeProgress = clamp(progress / max(wipeScale, 0.001), 0.0, 1.0);
+    float easedWipe = mix(wipeProgress, 1.0 - pow(1.0 - wipeProgress, 3.0), easing);
+
+    float wipeFront = easedWipe * (1.0 + bandWidth);
+
+    vec4 originalColor = sampleInput(uv);
+    originalColor.rgb *= pow(2.0, exposurePulseEV);
+
+    float glowWipeFront = (wipeFront + glowEdgeOffset) - bandWidth * 0.5;
+
+    float bandMask2 = (1.0 - step(glowWipeFront + bandWidth, uvProj));
+
+    // The glow cools over the whole clip, not the compressed wipe.
+    float exposureProgress = (1.0 - (easedProgress * easedProgress * easedProgress * easedProgress));
+
+    bandMask2 = bandMask2 * exposureProgress;
+
+    float glowMask = bandMask2;
+
+    wipeFront = easedWipe * (1.0 + alphaBandWidth);
+    float origAlpha = 1.0 - smoothstep(wipeFront - alphaBandWidth, wipeFront, uvProj);
+    float origAlphaSharp = 1.0 - step(wipeFront - alphaBandWidth * 0.5, uvProj);
+    origAlpha = mix(origAlpha, origAlphaSharp, edgeSharpness);
+
+    bandMask2 = smoothstep(wipeFront - alphaBandWidth, wipeFront + alphaBandWidth, uvProj);
+    bandMask2 = mix(bandMask2, 1.0 - bandMask2, outro);
+    bandMask2 = clamp(bandMask2, 0.0, 1.0);
+
+    vec4 result = originalColor;
+
+    float newAlpha = mix(origAlpha, 1.0 - origAlpha, step(0.5, outro));
+
+    float noiseBright = noiseOffset + 0.5;
+    noiseBright = noiseBright * noiseBright * noiseBright * noiseBright * 2.0;
+    result.xyz += glowColor * glowBrightness * bandMask2 * newAlpha * mix(1.0, noiseBright, distortion) * result.a;
+
+    // Ease out on raw progress; easedProgress is already eased out, and
+    // stacking the two would kill the exposure early in the clip.
+    float invProgress = 1.0 - progress;
+    float exposureCurve = invProgress * invProgress * invProgress * invProgress;
+    result.xyz = exposureFn(result.xyz, overallExposure * exposureCurve);
+
+    result.xyz += (glowMask * glowMask * glowMask * glowMask * glowMask) * glowColor * 1.0 * glowTrail * result.a;
+
+    result *= newAlpha;
+
+    gl_FragColor = toOutputFormat(result);
+}
+";
+
+string compositeGlsl = "
+precision highp float;
+uniform sampler2D auxSampler1;
+varying vec2 sourceTextureCoordinate;
+uniform float particleBrightness;
+uniform vec3 spriteCoreTint;
+uniform float particleExposureGain;
+
+void main() {
+    vec4 c = sampleInput(sourceTextureCoordinate);
+    // The particle layer stores half its color; see fsParticles.
+    vec4 particles = texture2D(auxSampler1, sourceTextureCoordinate);
+    vec3 particleRgb = particles.rgb * 2.0 * particleBrightness * spriteCoreTint * particleExposureGain;
+
+    // Both layers are premultiplied: particles over the wipe.
+    float pa = clamp(particles.a, 0.0, 1.0);
+    gl_FragColor = toOutputFormat(vec4(c.rgb * (1.0 - pa) + particleRgb, c.a * (1.0 - pa) + pa));
+}
+";
+
+string haloExtract = "
+precision highp float;
+varying vec2 sourceTextureCoordinate;
+uniform sampler2D auxSampler1;
+uniform float highlightThreshold;
+uniform float softKnee;
+uniform float effectsOnly;
+uniform float extractionMode;
+uniform vec3 spriteCoreTint;
+uniform float spriteGain;
+uniform float clipExposureGain;
+void main(){
+  vec2 uv=sourceTextureCoordinate;
+  vec4 base=sampleInput(uv);
+  vec3 source=texture2D(auxSampler1,uv).rgb*clipExposureGain;
+  // Reveal reads the wipe-only layer; sprites read the particle-only layer.
+  vec3 reveal=mix(max(base.rgb,vec3(0.0)),max(base.rgb-source*base.a,vec3(0.0)),effectsOnly);
+  vec3 sprite=max(base.rgb*2.0*spriteCoreTint*spriteGain,vec3(0.0));
+  vec3 emission=mix(reveal,sprite,extractionMode);
+  float brightness=max(emission.r,max(emission.g,emission.b));
+  float knee=max(softKnee,0.001);
+  float soft=clamp(brightness-highlightThreshold+knee,0.0,2.0*knee);
+  soft=soft*soft/(4.0*knee+0.0001);
+  float contribution=max(brightness-highlightThreshold,soft)/max(brightness,0.0001);
+  gl_FragColor=toOutputFormat(vec4(emission*contribution,1.0));
+}";
+
+string haloBlur = "
+precision highp float;
+varying vec2 sourceTextureCoordinate;
+uniform vec2 blurDirection;
+uniform float haloSpread;
+void main(){
+  vec2 uv=sourceTextureCoordinate;
+  vec2 d=blurDirection*haloSpread;
+  vec4 c=sampleInput(uv)*0.1633;
+  c+=(sampleInput(uv-d)+sampleInput(uv+d))*0.1531;
+  c+=(sampleInput(uv-d*2.0)+sampleInput(uv+d*2.0))*0.12245;
+  c+=(sampleInput(uv-d*3.0)+sampleInput(uv+d*3.0))*0.0918;
+  c+=(sampleInput(uv-d*4.0)+sampleInput(uv+d*4.0))*0.051;
+  gl_FragColor=toOutputFormat(c);
+}";
+
+string haloResolve = "
+precision highp float;
+varying vec2 sourceTextureCoordinate;
+uniform sampler2D auxSampler1;
+uniform sampler2D auxSampler2;
+uniform float spriteStrength;
+uniform float spriteSaturation;
+uniform float spriteTintMix;
+uniform vec3 spriteTint;
+uniform float spriteFade;
+uniform float spriteBlend;
+uniform float revealStrength;
+uniform float revealSaturation;
+uniform float revealTintMix;
+uniform vec3 revealTint;
+uniform float revealFade;
+uniform float revealBlend;
+vec4 applyHalo(vec4 base,vec3 halo,float haloSaturation,float tintMix,vec3 haloTint,float haloStrength,float glowFade,float blendMode){
+  float light=dot(halo,vec3(0.2126,0.7152,0.0722));
+  halo=max(mix(vec3(light),halo,haloSaturation),vec3(0.0));
+  float tintLight=max(dot(haloTint,vec3(0.2126,0.7152,0.0722)),0.01);
+  halo=mix(halo,haloTint*(light/tintLight),tintMix)*haloStrength*glowFade;
+  // Premultiplied: the halo may only light pixels the wipe revealed, so it
+  // cannot refill the alpha the wipe cleared.
+  halo*=base.a;
+  vec3 additive=base.rgb+halo;
+  vec3 screen=vec3(1.0)-(vec3(1.0)-base.rgb)*(vec3(1.0)-clamp(halo,0.0,1.0));
+  return vec4(clamp(mix(additive,screen,blendMode),0.0,1.0),base.a);
+}
+void main(){
+  vec2 uv=sourceTextureCoordinate;
+  vec4 color=sampleInput(uv);
+  color=applyHalo(color,texture2D(auxSampler1,uv).rgb,spriteSaturation,spriteTintMix,spriteTint,spriteStrength,spriteFade,spriteBlend);
+  color=applyHalo(color,texture2D(auxSampler2,uv).rgb,revealSaturation,revealTintMix,revealTint,revealStrength,revealFade,revealBlend);
+  gl_FragColor=toOutputFormat(color);
+}";
+
+
+# Particle-layer defocus: 9-tap gaussian along pBlurTexel (one axis per pass).
+string particleBlurGlsl = "
+precision highp float;
+varying vec2 sourceTextureCoordinate;
+uniform float pBlurAmount;
+uniform vec2 pBlurTexel;
+void main() {
+  vec2 d = pBlurTexel * pBlurAmount;
+  float w[5]; w[0]=0.1633; w[1]=0.1531; w[2]=0.12245; w[3]=0.0918; w[4]=0.051;
+  vec4 sum = sampleInput(sourceTextureCoordinate) * w[0];
+  for (int i = 1; i < 5; i++) {
+    sum += (sampleInput(sourceTextureCoordinate + d * float(i)) + sampleInput(sourceTextureCoordinate - d * float(i))) * w[i];
+  }
+  gl_FragColor = toOutputFormat(sum);
+}";

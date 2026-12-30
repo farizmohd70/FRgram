@@ -1,0 +1,457 @@
+# IGLUSCRIPTCOLLISION_BYPASS: Edits selects the script through MobileConfig; the C++ filter remains the fallback.
+[Filter VideoCodecBreakdown]
+# Predict from the last reconstruction, not from the previous source frame.
+# Only the final pass converts from working color to the host output format.
+
+[Init]
+fun init(Filter filter) {
+  makeHistoricalTexture('reference, 'reconstruct);
+
+  filter.parameters = {
+    {amount = 0.217, min = 0.0, max = 1.0, description = "Amount"},
+    {size = 0.2886565, min = 0.0, max = 1.0, description = "Size"},
+    {intensity = 0.37, min = 0.0, max = 1.0, description = "Corruption"},
+  };
+
+  filter.passes = {
+    {
+      name = 'flowLuma,
+      inputs = {'default, 'reference},
+      glslShader = flowLumaGlsl,
+    },
+    {
+      name = 'flowDown1,
+      inputs = {'flowLuma},
+      uniforms = {level_size = {1.0, 1.0}},
+      glslShader = flowDownsampleGlsl,
+    },
+    {
+      name = 'flowDown2,
+      inputs = {'flowDown1},
+      uniforms = {level_size = {1.0, 1.0}},
+      glslShader = flowDownsampleGlsl,
+    },
+    {
+      name = 'lucasKanade,
+      inputs = {'flowDown2},
+      uniforms = {level_size = {1.0, 1.0}},
+      glslShader = lucasKanadeGlsl,
+    },
+    {
+      name = 'blockDecision,
+      inputs = {'default, 'reference},
+      uniforms = {
+        block_grid = {1.0, 1.0},
+        skip_threshold = 0.001,
+        mosh_probability = 0.0,
+        corruption_probability = 0.0,
+        activity_gate = 1.0,
+        refresh_phase = 0.0,
+        refresh_width = 0.01,
+        frame_index = 0.0,
+        iframe = 1.0,
+      },
+      glslShader = blockDecisionGlsl,
+    },
+    {
+      name = 'reconstruct,
+      inputs = {'default, 'blockDecision, 'lucasKanade, 'reference},
+      uniforms = {
+        block_grid = {1.0, 1.0},
+        pass_size = {1.0, 1.0},
+        slice_drop_probability = 0.0,
+        drift_px = 0.0,
+        decay_blend = 0.0,
+        corrupt_shift = 2.0,
+        garbage_rows = 0.0,
+        flow_strength = 0.0,
+        frame_index = 0.0,
+        iframe = 1.0,
+      },
+      glslShader = reconstructGlsl,
+    },
+    {
+      name = 'copy,
+      inputs = {'reconstruct},
+      glslShader = copyGlsl,
+    },
+  };
+}
+
+f32 frameIndex = 0.0;
+f32 refreshPhase = 0.0;
+f32 previousTime = -1.0;
+vec2 previousInputSize = {0.0, 0.0};
+vec2 previousLoopSize = {0.0, 0.0};
+
+fun scaledSize(vec2 size, f32 scale) vec2 {
+  vec2 rounded = {max(1.0, floor(size.x * scale)), max(1.0, floor(size.y * scale))};
+  return rounded;
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  vec2 inputSize = getTextureSize('default);
+  # Extend the top end without changing the Size curve at or below its default.
+  f32 blockSize = clamp(getParameterFloat('size), 0.0, 1.0);
+  f32 extraSize = max(0.0, (blockSize - 0.2886565) / (1.0 - 0.2886565));
+  f32 blockPx = mix(2.0, 64.0, blockSize * blockSize) + 64.0 * extraSize * extraSize;
+  f32 loopScale = 0.968;
+  f32 breakdownAmount = clamp(getParameterFloat('amount), 0.0, 1.0);
+  f32 smearAmount = 0.5 * breakdownAmount;
+  f32 corruptionIntensity = clamp(getParameterFloat('intensity), 0.0, 1.0);
+  vec2 lumaSize = scaledSize(inputSize, loopScale * 0.5);
+  vec2 downSize = scaledSize(inputSize, loopScale * 0.25);
+  vec2 blockGrid = scaledSize(inputSize, loopScale / blockPx);
+  vec2 loopSize = scaledSize(inputSize, loopScale);
+
+  setTextureSize('flowLuma, lumaSize);
+  setTextureSize('flowDown1, downSize);
+  setTextureSize('flowDown2, blockGrid);
+  setTextureSize('lucasKanade, blockGrid);
+  setTextureSize('blockDecision, blockGrid);
+  setTextureSize('reconstruct, loopSize);
+
+  # The native host supplies time_sec; Easel Web supplies time.
+  f32 time = getParameterFloat('time_sec);
+  if (time == 0.0) {
+    time = getParameterFloat('time);
+  }
+  # A loop is a backwards seek. An I-frame replaces stale history at a seek or resize.
+  f32 iframe = 0.0;
+  if (previousTime < 0.0 or time < previousTime or time - previousTime > 0.25 or
+      inputSize.x != previousInputSize.x or inputSize.y != previousInputSize.y or
+      loopSize.x != previousLoopSize.x or loopSize.y != previousLoopSize.y) {
+    iframe = 1.0;
+  }
+  previousTime = time;
+  previousInputSize = inputSize;
+  previousLoopSize = loopSize;
+
+  # Fixed recovery matches the original default of 12% between 150 and 20 frames.
+  f32 refreshPeriod = 134.4;
+  refreshPhase = fract(refreshPhase + 1.0 / refreshPeriod);
+  frameIndex = frameIndex + 1.0;
+  if (frameIndex >= 64.0) {
+    frameIndex = 0.0;
+  }
+
+  setShaderUniform('flowDown1, 'level_size, downSize);
+  setShaderUniform('flowDown2, 'level_size, blockGrid);
+  setShaderUniform('lucasKanade, 'level_size, blockGrid);
+
+  setShaderUniform('blockDecision, 'block_grid, blockGrid);
+  setShaderUniform('blockDecision, 'skip_threshold, 0.001);
+  setShaderUniform('blockDecision, 'mosh_probability, smearAmount * 0.304);
+  setShaderUniform('blockDecision, 'corruption_probability, breakdownAmount * corruptionIntensity);
+  setShaderUniform('blockDecision, 'activity_gate, 1.0);
+  setShaderUniform('blockDecision, 'refresh_phase, refreshPhase);
+  setShaderUniform('blockDecision, 'refresh_width, 1.5 / refreshPeriod);
+  setShaderUniform('blockDecision, 'frame_index, frameIndex);
+  setShaderUniform('blockDecision, 'iframe, iframe);
+
+  setShaderUniform('reconstruct, 'block_grid, blockGrid);
+  setShaderUniform('reconstruct, 'pass_size, loopSize);
+  setShaderUniform('reconstruct, 'slice_drop_probability, smearAmount);
+  setShaderUniform('reconstruct, 'drift_px, 10.0 * smearAmount * 0.822);
+  setShaderUniform('reconstruct, 'decay_blend, 0.25 * 0.059);
+  setShaderUniform('reconstruct, 'corrupt_shift, 2.0 + 40.0 * breakdownAmount * 0.613);
+  setShaderUniform('reconstruct, 'garbage_rows, 0.072);
+  setShaderUniform('reconstruct, 'flow_strength, 4.0 * 0.178);
+  setShaderUniform('reconstruct, 'frame_index, frameIndex);
+  setShaderUniform('reconstruct, 'iframe, iframe);
+}
+
+string flowLumaGlsl = "
+  varying vec2 sourceTextureCoordinate;
+  BaseUniformsOpenGL;
+
+  uniform sampler2D auxSampler1;
+
+  void main() {
+    vec2 uv = sourceTextureCoordinate;
+    vec3 w = vec3(0.299, 0.587, 0.114);
+    float lumaCur = dot(sampleInput(uv).rgb, w);
+    float lumaRef = dot(texture2D(auxSampler1, uv).rgb, w);
+    // Data pass: written and read raw, never through toOutputFormat.
+    gl_FragColor = vec4(lumaCur, lumaRef, 0.0, 1.0);
+  }
+";
+
+string flowDownsampleGlsl = "
+  varying vec2 sourceTextureCoordinate;
+  BaseUniformsOpenGL;
+
+  uniform vec2 level_size;
+
+  void main() {
+    vec2 uv = sourceTextureCoordinate;
+    vec2 hp = 0.5 / max(level_size, vec2(1.0));
+    vec4 sum = sampleInput(uv + vec2(hp.x, hp.y));
+    sum += sampleInput(uv + vec2(-hp.x, hp.y));
+    sum += sampleInput(uv + vec2(hp.x, -hp.y));
+    sum += sampleInput(uv + vec2(-hp.x, -hp.y));
+    gl_FragColor = sum * 0.25;
+  }
+";
+
+string lucasKanadeGlsl = "
+  varying vec2 sourceTextureCoordinate;
+  BaseUniformsOpenGL;
+
+  uniform vec2 level_size;
+  const float max_step = 2.0;
+  const float grad_eps = 0.03;
+
+  const float FLOW_RANGE = 0.0625;
+
+  vec2 encodeFlow(vec2 f) {
+    return f * (0.5 / FLOW_RANGE) + 0.5;
+  }
+
+  void main() {
+    vec2 uv = sourceTextureCoordinate;
+    vec2 texel = 1.0 / max(level_size, vec2(1.0));
+
+    float Sxx = 0.0;
+    float Syy = 0.0;
+    float Sxy = 0.0;
+    float Sxt = 0.0;
+    float Syt = 0.0;
+
+    for (int j = -1; j <= 1; j++) {
+      for (int i = -1; i <= 1; i++) {
+        vec2 suv = uv + vec2(float(i), float(j)) * texel;
+        float ref = sampleInput(suv).g;
+        float cur = sampleInput(suv).r;
+        float It = cur - ref;
+        float Ix = (sampleInput(suv + vec2(texel.x, 0.0)).g -
+                    sampleInput(suv - vec2(texel.x, 0.0)).g) * 0.5;
+        float Iy = (sampleInput(suv + vec2(0.0, texel.y)).g -
+                    sampleInput(suv - vec2(0.0, texel.y)).g) * 0.5;
+        Sxx += Ix * Ix;
+        Syy += Iy * Iy;
+        Sxy += Ix * Iy;
+        Sxt += Ix * It;
+        Syt += Iy * It;
+      }
+    }
+
+    // Regularized 2x2 solve. grad_eps on the diagonal makes flat windows
+    // resolve to ~0 flow instead of amplifying noise.
+    float a = Sxx + grad_eps;
+    float d = Syy + grad_eps;
+    float det = a * d - Sxy * Sxy;
+
+    vec2 inc = vec2(0.0);
+    if (det > 1.0e-12) {
+      inc = vec2(-(d * Sxt - Sxy * Syt) / det, -(a * Syt - Sxy * Sxt) / det);
+    }
+
+    float len = length(inc);
+    if (len > max_step) {
+      inc *= max_step / len;
+    }
+
+    // Data pass: written and read raw, never through toOutputFormat.
+    gl_FragColor = vec4(encodeFlow(inc * texel), 0.0, 1.0);
+  }
+";
+
+string blockDecisionGlsl = "
+  varying vec2 sourceTextureCoordinate;
+  BaseUniformsOpenGL;
+
+  uniform sampler2D auxSampler1;
+  uniform vec2 block_grid;
+  uniform float skip_threshold;
+  uniform float mosh_probability;
+  uniform float corruption_probability;
+  uniform float activity_gate;
+  uniform float refresh_phase;
+  uniform float refresh_width;
+  uniform float frame_index;
+  uniform float iframe;
+  uniform bool hasHistory;
+
+  // Dave Hoskins style integer-safe hash. Avoids sin(), which is unreliable
+  // across mobile GPU drivers.
+  float codecHash(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.11369, 0.13787));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  float codecLuma(vec3 c) {
+    return dot(c, vec3(0.299, 0.587, 0.114));
+  }
+
+  void main() {
+    vec2 uv = sourceTextureCoordinate;
+    vec2 grid = max(block_grid, vec2(1.0));
+    vec2 cell = 1.0 / grid;
+
+    if (!hasHistory || iframe > 0.5) {
+      gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
+
+    // Subsampled luma SAD between the current frame and the previous
+    // reconstruction. Cheap enough to be one fragment per macroblock.
+    float sad = 0.0;
+    for (int j = 0; j < 3; j++) {
+      for (int i = 0; i < 3; i++) {
+        vec2 o = (vec2(float(i), float(j)) - 1.0) * cell * 0.3;
+        vec2 s = clamp(uv + o, vec2(0.0), vec2(1.0));
+        sad += abs(codecLuma(sampleInput(s).rgb) - codecLuma(texture2D(auxSampler1, s).rgb));
+      }
+    }
+    sad = sad / 9.0;
+
+    vec2 blockId = floor(uv * grid);
+    float activity = clamp(sad * 6.0, 0.0, 1.0);
+
+    // A block whose residual is below the rate-control threshold is coded as
+    // skip, so it keeps whatever the reference already had.
+    float skip = step(sad, skip_threshold);
+    skip = max(skip, step(codecHash(vec3(blockId, frame_index)), mosh_probability));
+
+    // Corruption is gated on activity: a real bitstream error only shows up
+    // where the block actually spent bits, so flat and static regions stay
+    // clean instead of sparkling. The hash is also held over several frames so
+    // a hit persists and decays rather than re-rolling every frame, which is
+    // what made it read as noise instead of damage.
+    float corruptEpoch = floor(frame_index * 0.25);
+    // Damage arrives as a contiguous run of macroblocks inside one slice, not
+    // as independent per-block coin flips. Rolling on a coarse cluster id
+    // clumps the hits, which reads as a corrupted region rather than scattered
+    // confetti.
+    vec2 clusterId = floor(blockId / 3.0);
+    float corrupt = step(1.0 - corruption_probability, codecHash(vec3(clusterId + 19.0, corruptEpoch))) *
+                    step(activity_gate, activity);
+
+    // Gradual intra refresh. Rather than one periodic I-frame -- which reads as
+    // a global pulse -- every block gets a fixed phase and is re-coded from
+    // source when the sweep crosses it. Each block still refreshes exactly once
+    // per sweep, so accumulated error stays bounded, but the renewal is
+    // scattered in space and invisible in time.
+    float blockPhase = codecHash(vec3(blockId, 91.0));
+    float phaseDist = abs(fract(blockPhase - refresh_phase + 0.5) - 0.5);
+    float refreshing = step(phaseDist, refresh_width * 0.5);
+    skip = min(skip, 1.0 - refreshing);
+    corrupt = min(corrupt, 1.0 - refreshing);
+
+    // Data pass: written and read raw, never through toOutputFormat.
+    // B carries the refresh flag: reconstruct has to honor it too, or a dropped
+    // slice can override the sweep and a block may never be re-coded from
+    // source, which lets error accumulate without bound.
+    gl_FragColor = vec4(skip, corrupt, refreshing, 1.0);
+  }
+";
+
+string reconstructGlsl = "
+  varying vec2 sourceTextureCoordinate;
+  BaseUniformsOpenGL;
+
+  uniform sampler2D auxSampler1;
+  uniform sampler2D auxSampler2;
+  uniform sampler2D auxSampler3;
+  uniform vec2 block_grid;
+  uniform vec2 pass_size;
+  uniform float slice_drop_probability;
+  uniform float drift_px;
+  uniform float decay_blend;
+  uniform float corrupt_shift;
+  uniform float garbage_rows;
+  uniform float flow_strength;
+  uniform float frame_index;
+  uniform float iframe;
+  uniform bool hasHistory;
+
+  const float FLOW_RANGE = 0.0625;
+
+  vec2 decodeFlow(vec2 e) {
+    return (e - 0.5) * (FLOW_RANGE / 0.5);
+  }
+
+  float codecHash(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.11369, 0.13787));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  void main() {
+    vec2 uv = sourceTextureCoordinate;
+    vec4 current = sampleInput(uv);
+
+    // I-frame: no prediction. Resets accumulated error and gives the
+    // snap back to clarity beat that makes the moshing read as intentional.
+    if (!hasHistory || iframe > 0.5) {
+      gl_FragColor = current;
+      return;
+    }
+
+    vec2 grid = max(block_grid, vec2(1.0));
+    vec2 blockId = floor(uv * grid);
+    // Snap to the decision texel center so block edges stay hard.
+    vec4 decision = texture2D(auxSampler1, (blockId + 0.5) / grid);
+    float skip = decision.r;
+    float corrupt = decision.g;
+
+    // Dropped slice: a whole row of macroblocks fails to update.
+    float sliceHold = step(codecHash(vec3(blockId.y, 5.0, frame_index)), slice_drop_probability);
+    // The intra-refresh sweep outranks every hold source. Without this a
+    // dropped slice can veto the sweep, breaking the guarantee that each block
+    // is re-coded from source once per sweep -- which is the only thing
+    // bounding accumulated error.
+    float hold = clamp(max(skip, sliceHold), 0.0, 1.0) * (1.0 - decision.b);
+
+    // Datamoshing proper: a P-frame whose I-frame was deleted still carries
+    // motion vectors, so stale content gets dragged along the direction the
+    // scene is actually moving. Sampling the flow field bilinearly (rather than
+    // snapping to the block center, as the skip/corrupt decisions do) keeps the
+    // displacement continuous across block edges, so the smear reads as a
+    // directional bleed instead of a grid of squares.
+    vec2 flow = decodeFlow(texture2D(auxSampler2, uv).xy) * flow_strength;
+    // A little per-block jitter on top, so identically-moving blocks do not all
+    // displace in perfect lockstep.
+    vec2 jitter = vec2(codecHash(vec3(blockId, 3.0)) - 0.5,
+                       codecHash(vec3(blockId, 11.0)) - 0.5) * 2.0 *
+                  drift_px / max(pass_size, vec2(1.0));
+    vec2 drift = flow + jitter;
+    vec4 stale = texture2D(auxSampler3, clamp(uv + drift * hold, vec2(0.0), vec2(1.0)));
+
+    // Bleed a little of the current frame into held blocks so accumulated error
+    // cannot run away into an unrecoverable mush before the next GOP.
+    stale = mix(stale, current, decay_blend);
+
+    vec4 color = mix(current, stale, hold);
+
+    if (corrupt > 0.5) {
+      // Chroma desync: the color planes shear away from luma.
+      float shift = corrupt_shift / max(pass_size.x, 1.0);
+      vec4 shiftedR = texture2D(auxSampler3, clamp(uv + vec2(shift * 2.0, 0.0), vec2(0.0), vec2(1.0)));
+      vec4 shiftedB = texture2D(auxSampler3, clamp(uv - vec2(shift, 0.0), vec2(0.0), vec2(1.0)));
+      color = vec4(shiftedR.r, color.g, shiftedB.b, color.a);
+
+      // Garbage rows: part of the block is filled with reference data pulled
+      // from the wrong horizontal offset -- the torn-macroblock look.
+      float row = floor(fract(uv.y * grid.y) * 8.0);
+      float garbage =
+          step(codecHash(vec3(blockId.x, row, floor(frame_index * 0.25))), garbage_rows);
+      vec2 wrapped = vec2(fract(uv.x + codecHash(vec3(row, blockId.y, frame_index))), uv.y);
+      color = mix(color, texture2D(auxSampler3, wrapped), garbage);
+    }
+
+    gl_FragColor = vec4(color.rgb, current.a);
+  }
+";
+
+string copyGlsl = "
+  varying vec2 sourceTextureCoordinate;
+  BaseUniformsOpenGL;
+
+  void main() {
+    gl_FragColor = toOutputFormat(sampleInput(sourceTextureCoordinate));
+  }
+";

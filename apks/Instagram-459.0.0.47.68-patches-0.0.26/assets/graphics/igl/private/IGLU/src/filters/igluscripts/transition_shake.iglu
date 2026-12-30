@@ -1,0 +1,281 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript port of transition_shake, QE-selectable for A/B vs TransitionShakeFilter; pixel-identical (transition_shake_igluscript_progress screenshot cases).
+[Filter TransitionShake]
+
+[Init]
+fun init(Filter filter) {
+  makeTexture('transition);
+  makeHistoricalTexture('noisePrev, 'noise);
+  filter.passes = {
+    {
+      name = 'noise, inputs = {'default}, scale = 0.00001,
+      uniforms = { transition_progress = 0.0, noise_seed = 758.87345, smoothness = 0.0 },
+      glslShader = noiseGlsl,
+    },
+    {
+      name = 'shake_zoom,
+      inputs = {'default, 'transition, 'noise},
+      shaderInputNames = {'default, 'second_input, 'noise},
+      uniforms = { uv_scale = 1.0, noise_scale = 0.0, uv_offset = 0.0, use_second_input = false },
+      glslShader = shakeZoomGlsl,
+    },
+    {
+      name = 'boxblur_1, inputs = {'shake_zoom}, scale = 0.5,
+      uniforms = { sourceSize = {1.0, 1.0} },
+      glslShader = boxBlurBilinear2x2Glsl,
+    },
+    {
+      name = 'boxblur_2, inputs = {'boxblur_1}, scale = 0.25,
+      uniforms = { sourceSize = {1.0, 1.0} },
+      glslShader = boxBlurBilinear2x2Glsl,
+    },
+    {
+      name = 'motion_blur,
+      inputs = {'boxblur_2, 'noise, 'noisePrev},
+      shaderInputNames = {'boxblur_2, 'noise, 'noisePrev},
+      scale = 0.25,
+      uniforms = { transition_progress = 0.0, blurSize = {1.0, 1.0}, shake_amount = 0.5 },
+      glslShader = motionBlurGlsl,
+    },
+    {
+      name = 'composite,
+      inputs = {'default, 'shake_zoom, 'motion_blur},
+      shaderInputNames = {'default, 'tex0, 'tex1},
+      uniforms = { fadeAlpha = 0.0, midOnly = 0.0 },
+      glslShader = crossfadeTriangleGlsl,
+    }
+  };
+}
+
+fun easeInOutCubic(f32 t) f32 {
+  if (t < 0.5) {
+    f32 u = 2.0 * t;
+    return u * u * u / 2.0;
+  }
+  f32 v = 2.0 - 2.0 * t;
+  return 1.0 - v * v * v / 2.0;
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  f32 t = easeInOutCubic(max(getParameterFloat('progress), getParameterFloat('transition_progress)));
+  setShaderUniform('noise, 'transition_progress, t);
+
+  # Zoom around the center and shake by the noise:
+  # (uv - .5) / zoomFactor + .5 + shake_amount * (noise * 2. - 1.) * transitionProgressMid
+  f32 transitionProgressMid = 1.0 - abs(t - 0.5) * 2.0;
+  f32 zoomFactor = (0.0 - 1.0) * transitionProgressMid + transitionProgressMid + 1.0;
+  f32 shake = 0.5 * transitionProgressMid;
+  f32 uvScale = 1.0 / zoomFactor;
+  setShaderUniform('shake_zoom, 'uv_scale, uvScale);
+  setShaderUniform('shake_zoom, 'noise_scale, 2.0 * shake);
+  setShaderUniform('shake_zoom, 'uv_offset, 0.5 - 0.5 * uvScale - shake);
+  # The second input shows where step(.5, t) is 1.
+  boolean useSecondInput = true;
+  if (t < 0.5) {
+    useSecondInput = false;
+  }
+  setShaderUniform('shake_zoom, 'use_second_input, useSecondInput);
+
+  vec2 size = getTextureSize('default);
+  vec2 halfSize = {floor(size.x * 0.5), floor(size.y * 0.5)};
+  setShaderUniform('boxblur_1, 'sourceSize, size);
+  setShaderUniform('boxblur_2, 'sourceSize, halfSize);
+  setShaderUniform('motion_blur, 'transition_progress, t);
+  vec2 quarterSize = {floor(size.x * 0.25), floor(size.y * 0.25)};
+  setShaderUniform('motion_blur, 'blurSize, quarterSize);
+
+  # Composite: smoothstep(0, 0.25, triangle pulse).
+  f32 fadeT = min(max((transitionProgressMid - 0.0) / (0.25 - 0.0), 0.0), 1.0);
+  f32 fadeAlpha = fadeT * fadeT * (3.0 - 2.0 * fadeT);
+  setShaderUniform('composite, 'fadeAlpha, fadeAlpha);
+  f32 midOnly = 0.0;
+  if (fadeAlpha == 1.0) {
+    midOnly = 1.0;
+  }
+  setShaderUniform('composite, 'midOnly, midOnly);
+}
+
+string noiseGlsl = "precision highp float;
+varying vec2 textureCoordinate;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform float transition_progress;
+uniform float noise_seed;
+uniform float smoothness;
+
+float rand(float n) { return fract(sin(n) * 43758.5453123); }
+
+float noise1D(float p) {
+  float fl = floor(p);
+  float fc = fract(p);
+  return mix(rand(fl), rand(fl + 1.0), fc);
+}
+
+vec4 noise2D(float transitionProgress, float noiseSeed) {
+  vec2 uv = sourceTextureCoordinate;
+  float baseSeed = transitionProgress * (noiseSeed + 289.);
+  float noiseA = noise1D(baseSeed);
+  float noiseB = noise1D((baseSeed + 5234.) * transitionProgress);
+  vec2 newNoise = vec2(noiseA, noiseB);
+  vec2 prevNoise = sampleInput(uv).xy;
+  // smoothness should make the previous result lean toward the center
+  vec2 decayingPrevNoise = mix(prevNoise, vec2(.5, .5), smoothness);
+  // apply smoothing by lerping with old noise
+  vec2 smoothNoise = mix(newNoise, decayingPrevNoise, pow(smoothness, .7));
+  return vec4(smoothNoise, 0., 1.);
+}
+
+void main() { gl_FragColor = noise2D(transition_progress, noise_seed); }
+";
+
+string shakeZoomGlsl = "
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D second_input;
+uniform sampler2D noise;
+uniform float uv_scale;
+uniform float noise_scale;
+uniform float uv_offset;
+uniform bool use_second_input;
+
+void main() {
+  vec2 noiseSample = texture2D(noise, vec2(0, 0)).xy;
+  vec2 shakeUV = sourceTextureCoordinate * uv_scale + (noiseSample * noise_scale + uv_offset);
+
+  // mirror repeat to hide oversampling
+  vec2 uvb = abs(shakeUV - 2. * floor(shakeUV * .5 + .5));
+
+  // sample only the clip shown at this progress
+  vec4 color;
+  if (use_second_input) {
+    color = texture2D(second_input, uvb);
+  } else {
+    color = sampleInput(uvb);
+  }
+
+  gl_FragColor = toOutputFormat(color);
+}
+";
+
+string boxBlurBilinear2x2Glsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform vec2 sourceSize;
+
+vec4 boxFilter(vec2 uv0, vec2 uv1) {
+  vec4 color;
+  color = sampleInput(uv0);
+  color += sampleInput(vec2(uv1.x, uv0.y));
+  color += sampleInput(vec2(uv0.x, uv1.y));
+  color += sampleInput(uv1);
+  return 0.25 * color;
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec2 duv = 1.0 / sourceSize;
+  // taps at uv - halfPixel -/+ duv, with halfPixel = 0.5 * duv
+  gl_FragColor = toOutputFormat(boxFilter(uv - 1.5 * duv, uv + 0.5 * duv));
+}
+";
+
+string motionBlurGlsl = "precision highp float;
+
+uniform sampler2D noise;
+uniform sampler2D noisePrev;
+uniform bool hasHistory;
+
+varying vec2 textureCoordinate;
+BaseUniformsOpenGL;
+uniform float transition_progress;
+uniform vec2 blurSize;
+uniform float shake_amount;
+
+float trianglePulse(float x) { return 1. - abs(.5 - x) * 2.; }
+
+// -PI * 1.5 * 1.5 * log2(e)
+const float WEIGHT_SCALE = -10.1978103;
+
+vec4 directionalGaussianBlur(vec2 direction, float kernelSize) {
+  vec2 duv = direction / blurSize;
+  vec2 uv = textureCoordinate;
+  vec4 color = sampleInput(uv);
+
+  // Calculate weights based on a normal distribution, exp(-PI * x * x) with
+  // x = i / kernelSize * 1.5, without an exp per sample: weight(i + 1) = weight(i) * ratio
+  // with ratio = weight(1)^(2i + 1), and ratio grows by ratioStep = weight(1)^2
+  float weight = exp2(WEIGHT_SCALE / (kernelSize * kernelSize));
+  float ratioStep = weight * weight;
+  float ratio = weight * ratioStep;
+  float totalWeight = 1.0;
+  float sampleCount = floor(kernelSize);
+  for (float i = 1.0; i < sampleCount; i += 1.0) {
+    vec2 sampleUV = uv - duv * i;
+    totalWeight += weight;
+    color += sampleInput(sampleUV) * weight;
+    weight *= ratio;
+    ratio *= ratioStep;
+  }
+
+  // Normalize the color by the total weight
+  color /= totalWeight;
+
+  return color;
+}
+
+vec4 directionalGaussianBlurRatio(vec2 blurVector) {
+  vec2 res = blurSize;
+
+  // determine kernel size based on blur distance in pixel space
+  float blurKernelSize = length(res * blurVector);
+  vec2 direction = normalize(blurVector);
+
+  return directionalGaussianBlur(direction, blurKernelSize);
+}
+
+vec4 motionBlur(float transitionProgress, float shake_amount) {
+  vec2 noiseCurrent = texture2D(noise, vec2(0., 0.)).xy;
+  // With no earlier frame, the previous noise is this frame's: no motion blur.
+  vec2 noisePrevious = hasHistory ? texture2D(noisePrev, vec2(0., 0.)).xy : noiseCurrent;
+
+  // match the noise mapping used in shakeAndZoom and determine blur vector
+  float transitionProgressMid = trianglePulse(transitionProgress);
+
+  // use the same alpha curve as final composite
+  transitionProgressMid = smoothstep(0., .25, transitionProgressMid);
+
+  // get motion vector for blur
+  vec2 noiseDiff = noiseCurrent - noisePrevious;
+  vec2 blurVector = noiseDiff * shake_amount * transitionProgressMid;
+
+  return directionalGaussianBlurRatio(blurVector);
+}
+
+void main() {
+  vec4 color = motionBlur(transition_progress, shake_amount);
+  gl_FragColor = toOutputFormat(color);
+}
+";
+
+string crossfadeTriangleGlsl = "
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D tex0;
+uniform sampler2D tex1;
+
+uniform float fadeAlpha;
+uniform float midOnly;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 midColor = texture2D(tex1, uv);
+  vec4 color = midColor;
+  if (midOnly == 0.0) {
+    vec4 startColor = texture2D(tex0, uv);
+    color = mix(startColor, midColor, fadeAlpha);
+  }
+
+  gl_FragColor = toOutputFormat(color);
+}
+";

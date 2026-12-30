@@ -1,0 +1,386 @@
+385
+dl
+log
+android
+EGL
+GLESv3
+c
+m
+z
+OpenSLES
+jnigraphics
+GLESv2
+stdc++
+c++_shared 5 0
+bsdiff 5
+comfacebookmillresonancecqlenumsdirectsqlnativeopsjni 5
+xplat_caffe2_minizAndroid 5
+fbandroid_java_com_facebook_cvat_ctsmartcreation_common_common-native 5
+fbandroid_java_com_facebook_privacy_acs_jni_jni-bridge-helpers 5
+xplat_security_prodsec_PointerSanitizer_PointerSanitizerAndroid 5
+shepherd_libscrollmerged 5
+xplat_privacy_infra_hpke_binary-viewAndroid 5
+third-party_crc32c_crc32cAndroid 5
+xplat_boxedalloc_webrtc_flags_boxedalloc_aligned_malloc_flagAndroid 5
+xplat_boxedalloc_webrtc_flags_boxedalloc_buffer_flagAndroid 5
+xplat_boxedalloc_webrtc_flags_boxedalloc_encoded_image_flagAndroid 5
+xplat_PrivacyManifests_FileTimestamp_C617_1_METALstat_C617_1Android 5
+xplat_langtech_titanium_utils_unicodeAndroid 5
+xplat_distribgw_client_djinni_djinniAndroid 5
+xplat_distribgw_rtc_holder_holderAndroid 5
+xplat_distribgw_rtc_rtcAndroid 5
+xplat_djinni_async_executor_async_executorAndroid 5
+xplat_langtech_titanium_utils_string_helperAndroid 5
+xplat_msi_filesystem_filesystemAndroid 5
+xplat_msi_utils_data_dataAndroid 5
+xplat_rtc_platform_crypto_wasm_thrift_frame_data_handler_type-cpp2-typesAndroid 5
+xplat_structuredlogger_events_gen_MantleClientDebugEvent_genAndroid 5
+xplat_third-party_opencv_opencv-highguiAndroid 5
+xplat_tools_cxx_apk_resource_managerAndroid 5
+xplat_tools_cxx_resource_managerAndroid 5
+xplat_tools_cxx_resourcesAndroid 5
+xplat_wearable_comms_calling_hera_shared_utils_h265nal_null_parser_h265_null_parserAndroid 5
+xplat_wearable_warp_core_impl_transport_device_connection_device_connectionAndroid 5
+xplat_whatsapp_magi_magi-db-zstdAndroid 5
+superpack-jni 5 2 1 0
+arcore_sdk_c 6 5 2 1 0
+androidx.graphics.path 6 5 0
+imagepipeline 9 5 1
+native-filters 9 5 1
+pl_droidsonroids_gif 10 9 5 2
+breakpad_cpp_helper 11 5 0
+Dav1dExo 12 4 3 2 1
+VideoJni 12 6
+breakpad 12 1
+fbandroid_libraries_devicesegmentation_lib_benchmark_benchmark-cpp 12 6 4 3 2 1
+third-party_djinni_support-lib_jni_cpp_thread_supportAndroid 12
+network-common 12
+datax_jni 12
+debugheadutil 12
+fb_ffmpeg_jni_2_8_20 12 6 1
+fb_mboost-lite 12 1
+fbandroid_java_com_facebook_memory_ion_libion_libion 12 1
+fbjitshared 12
+flexlayout 12 1
+xplat_wearable_warp_core_impl_media_mediaAndroid 12
+hprofsanitizercommon 12
+xplat_rtc_third_party_libva-h264_h264utilsAndroid 12
+xplat_langtech_mobile_shim_dylib_loaderAndroid 12
+xplat_rtc_third_party_jni_zero_jni_zeroAndroid 12 1
+lockfreecounter 12
+fbunwindstack 12 1
+xplat_mantle_logger_loggerAndroid 12
+minscompiler-jni 12
+native-imagetranscoder 12 1
+pgo-native-800 12
+pgo-native-810 12
+pgo-native-900 12
+xplat_privacy_infra_hpke_hpke-abstractAndroid 12
+third-party_cborg_cborgAndroid 12
+xplat_cvat_engines_audioenhancementfilter_audioenhancementengineAndroid 12
+xplat_cvat_logging_audioenhancement_metricscalculatorAndroid 12
+xplat_msi_error_errorAndroid 12
+xplat_privacy_infra_acs_acs-voprf-baseAndroid 12
+xplat_wearable_comms_calling_hera_shared_utils_math_mathAndroid 12
+xplat_wearable_warp_utils_json_jsonAndroid 12
+xplat_wearable_comms_calling_hera_shared_utils_tslog_nullEngine_nullTslogAndroid 12
+xplat_wearable_comms_calling_hera_shared_utils_thread_localAndroid 12
+xplat_whatsapp_magi_magi_binary_binaryAndroid 12
+commonpatchjni 13 1
+xplat_privacy_infra_hpke_hpke-commonAndroid 20 12
+arcore_sdk_jni 44
+earlystartup 52 7
+breakpad_extra 52
+fb_mboost 52
+unwindstack_binary 69
+xplat_wearable_comms_calling_hera_shared_utils_logAndroid 85 1
+xplat_whatsapp_magi_magi_cxx_magi-cxxAndroid 86
+startup 90 9 6 2
+acodechooks_jni 90
+analyticsutil-jni 90
+arfx-memory-jni 90 2
+artdistract 90
+benchmarkjni 90 53
+binderhookerjni 90
+compphoto-sdk-pipeline-graphs-common-autoenhanceinfo-native-android 90
+devtools-crashnownative 90
+fbjitoptionsjni 90
+featureconfig 90
+filestathelper 90
+forker 90
+gifimage 90 9
+hprofsanitizer 90 64
+igblur 90 9
+image-crop 90
+image_quality_utils 90 9 6
+ionmemory 90 60
+irpgoclient 90
+libciohook 90
+limitstack 90
+mapsreader 90
+mip_utils_jni 90
+mitigationtests_jni 90
+mobile_purpose_policy 90
+nativeheapstats 90
+papaya-hash 90
+reliability 90
+renderthread 90
+request_measurement_jni 90
+restricks 90
+stringregex-jni 90
+vmasaver 90
+xplat_libraries_actrie_actrieAndroid 90
+xplat_wearable_comms_calling_hera_android_logging_loggingAndroid 90
+zstddecoder 90
+xplat_wearable_comms_calling_hera_shared_utils_utilsAndroid 94 90
+xplat_wearable_comms_calling_hera_shared_utils_clock_clockAndroid 94
+ffsingletonmerged 96
+IGL 96 4 3
+airshield_light_mbed_jni 96
+hermesmerged 96
+dextricksmerged 96
+breakpad-fatal-java-exception-description-handler-jni 96
+cache_key_generator_jni 96
+realtime 96
+chipset 96
+cjmerged 96 10
+compphoto-hollywood-io 96
+crypto 96
+xplat_rsys_rscrypto_rscryptoHoldersAndroid 96
+cryptopub-jni 96
+ctvoiceeffectprocessor-native 96
+fbpayptt-android 96
+fssync 96
+xplat_wearable_comms_calling_hera_shared_utils_memory_memoryAndroid 96 94
+ig_libyuv_jni 96
+xplat_smart_gen_ai_unified_router_view_models-cpp2-typesAndroid 96
+xplat_mcfcpp_McfFolly_McfFollyAndroid 96
+xplat_rsys_rsnetobject_src_replication_packet_thrift-cpp2-typesAndroid 96
+xplat_rsys_rsrealtimesession_src_realtime_session_delivery_context_tracked_data_message_thrift-cpp2-typesAndroid 96
+xplat_rsys_rsrealtimesession_src_realtime_session_include_thrift-cpp2-typesAndroid 96
+xplat_structuredlogger_events_gen_RpClientReliabilityCriticalEventEvent_genAndroid 96
+xplat_rtc_overlayconfig_logging_OverlayConfigLogging-cpp2-typesAndroid 96
+xplat_rtc_platform_crypto_dtls_e2ee_thrift_dtls_authentication_info-cpp2-typesAndroid 96
+xplat_rsys_foundation_signaling_thrift_sctp_datagram-cpp2-typesAndroid 96
+xplat_rsys_foundation_logging_rtclog_thrift_log_value_thrift-cpp2-typesAndroid 96
+xplat_rtc_platform_crypto_group_e2ee_thrift_group_e2ee-cpp2-typesAndroid 96
+xplat_rtc_platform_crypto_group_e2ee_thrift_e2ee_state-cpp2-typesAndroid 96
+xplat_rsys_crypto_foundation_message_thrift_decrypted_e2ee_data-cpp2-typesAndroid 96
+xplat_djinni_mcf_exception_exceptionAndroid 96
+xplat_djinni_mcf_stop_token_stop_tokenAndroid 96
+igtigonasynchttpservice-jni 96
+igtntstigonprovider 96
+live-tree 96
+rtmpssl 96
+xplat_whatsapp_magi_magi_cxx_magi-ffi-zstdAndroid 96 95 42
+mantle-common-mantleDataValue 96
+mobileconfigtroubleshooting-jni 96
+mqtttransport_jni 96
+omnigridjni 96
+pando-config-instagram-jni 96
+pando-parsing-instagram-jni 96
+xplat_papaya_fb_if_acs-cpp2-typesAndroid 96
+quicksand 96
+rewritenativeinterceptorutils 96
+xplat_privacy_infra_hpke_aead_aead-sodium-basedAndroid 96 88
+xplat_compphoto_gpuEngine_common_gpuEngineCommonAndroid 96
+xplat_data_compression_dz_dz_instagram_static_dict_2Android 96
+xplat_privacy_infra_hkdf_hkdfAndroid 96
+xplat_rtc_data_channel_if_captions-cpp2-typesAndroid 96
+xplat_wearable_comms_calling_hera_shared_media_mediaAndroid 96 94
+zstdencoder 96
+msysxplatmerged 135
+xplat_msi_stash_sqlite_sqliteAndroid 135 80
+jsijnimdcd 138
+yogamerged 138
+loommerged 139 69
+graphservice-jni-factory 142
+pando-client-render-from-store-jni 142
+pando-serialize-jni 142
+glprogramcompiler 144
+ctaudiosync-native 149
+xplat_cvat_library_restorationAndroid 149
+xplat_cvat_library_modules_RmsStdAndroid 149
+xplat_cvat_library_modules_VoiceActivityDetectorGaussAndroid 149
+xplat_cvat_library_modules_PitchEstimatorStftAndroid 149
+xplat_cvat_library_modules_melfilterbankAndroid 149
+xplat_wearable_comms_calling_hera_android_jnicore_jnicoreAndroid 152 133
+xplat_wearable_comms_calling_hera_android_media_mediaAndroid 152 133 63
+xplat_wearable_comms_calling_hera_shared_audio_mock_mockAndroid 152 63
+live-tree-jni 171
+magi-jni 173
+zeronativerequestinterceptor 182
+xplat_privacy_infra_hpke_kdf_kdf-sodium-basedAndroid 186 88
+xplat_rtc_data_channel_if_genai_bot_state-cpp2-typesAndroid 187 154
+IGDWellBeingDatabaseSchemaDeployer-acg 190
+MCIAccountSessionBootstrapperMCFBridgejni 190
+MDCoreSyncEngineMCFBridgejni 190
+StandaloneDatabaseUtilMCFBridgejni 190
+advancedcryptometadataproviderjni 190
+pregensdpmerged 190
+torchmerged 190
+chatddgw-jni 190
+opencv 190
+xplat_rsys_rsgroupexpansion_rsgroupexpansionTableToCqlProcRegistrationAndroid 190
+mailboxsecureauthplatformpakejni 190
+mailboxcutoverinternaljni 190
+mailboxstandalonedatabasejni 190
+xplat_mantle_MantleCQLAndroid 190
+mcphealthmetadataproviderjni 190
+mpl-tracker 190
+msgnotificationenginejni 190
+msystracemetadataproviderjni 190
+pandoblobserializerjni 190
+xplat_apt_crypto_public-key-cryptoAndroid 190
+search-qpllogger 190
+xplat_apt_crypto_symm-key-cryptoAndroid 190
+xplat_privacy_infra_anon_cred_voprf-ed25519-implAndroid 190
+voprf-ristretto 190 17
+xplat_privacy_infra_acs_acs-voprf-ristrettoAndroid 190 81
+xplatmqttclient-jni 190
+xplat_enigma_sqliteAndroid 191
+artsmartgc 194
+backtrace-jni 194
+dalviksmartgc 194
+javamemmetrics 194 68
+native_allocation_hooks_installer_jni 194
+profilo_thread_lifecycle 194
+securityhooks-jni 194
+surfacenativemem 194
+xplat_cvat_library_modules_VadSnrAndroid 202
+xplat_cvat_library_modules_speechenhancerEngineAndroid 203 200
+xplat_cvat_library_modules_lightaudioclassifierAndroid 204 199
+xplat_privacy_infra_hpke_kem_kem-sodium-basedAndroid 211
+IGDWellBeingDatabaseSchemaDeployernovt 213
+ardelivery-merged 218 136
+rtc 218 142 8
+xplat_mcfcpp_McfCoro_McfCoroAndroid 218
+arlink 219
+xplat_third-party_opencv_opencv-videoioAndroid 221
+vesta_client_jni 223
+publickeycrypto 232
+symmkeycrypto 234
+voprf-ed25519 235 17
+enigma 239
+xplat_cvat_engines_audioenhancementfilter_audioenhancementfilter_conditionedAndroid 249 202 201 79 78
+xplat_cvat_autodub_eligibilitycheckerAndroid 250 248
+sodiumhpke 251 183 76
+IGDWellBeingDatabaseSchemaDeployer 252
+IGDWellBeingDatabaseSchemaDeployer-jninovt 252
+arstandalonetracking-native-android 253
+camera-xplat-spars-jni 253
+multipeerservice 253
+participantservice 253
+spark-qpluserflow-native 253
+arfxgraphicsmerged 254 253 138
+xplat_wearable_comms_calling_hera_engine_configurations_protobuf_nanopbwrapper_supportlibAndroid 254
+chatdutils 254
+xplat_wearable_comms_calling_hera_shared_audio_opus_opusAndroid 254 152 133 63
+igrtcconnectfunnel 254
+rsdevxagentjni 254
+rsysfuture 254 167
+spark-ocxlogger-native 254 253
+xplat_compphoto_gpuEngine_fileioAndroid 254 184
+xplat_wearable_comms_calling_hera_shared_utils_snappmanager_snappmanagerAndroid 254
+xplat_mcfcpp_MciCoro_MciCoroAndroid 255
+ctaudioprocessor-native 263
+ctaudioeligibilitychecker-native 264
+IGDWellBeingDatabaseSchemaDeployer-jni 266
+third-party_c2pa_c2paAndroid 273 77
+fbaudiomerged 273
+avatarsdkbridgeholder 273
+speechasrcal 273 139 55
+xplat_compphoto_gpuEngine_gpuEngineCore_gpuEngineCoreAndroid 273 184
+webrtcLatest 273 67 65 24 23 22 21
+mediapipeline-iglu-merged 273 144
+livestreaming 273 172
+xplat_privacy_infra_acs_acs-clientAndroid 273 237
+pdqhashing 273
+realtime-client-sync-jni 273
+static-webp 273
+webpdecoder-native 273
+webpencoder-native 273
+xplat_wearable_comms_calling_hera_engine_base_baseAndroid 274 134
+xplat_wearable_comms_calling_hera_shared_logging_loggingAndroid 274 253 133
+cryptocontextholder 275 147
+xplat_rsys_rstransport_rsdgwAndroid 275
+xplat_wearable_comms_calling_hera_android_snappmanager_snappmanagerAndroid 282
+android_c2pa 287
+effectservicehostmerged_1 290 288 219 144 44 15
+calpreload 290 54
+xplat_assistant_oacr_smart_comms_shared_smart_comms_porter_stemmerAndroid 290
+models-core_ig 290
+papaya-engine 290
+xplat_papaya_mldw_mldwAndroid 290
+xplat_papaya_client_engine_lightweight_lightweightAndroid 290
+xplat_papaya_log_glog_glogAndroid 290
+papaya-log 290
+papaya-mldw-network_transport 290
+papaya-model_loader 290
+papaya-store-encryptor-otp 290
+papaya-store-interface 290
+xplat_papaya_store_sqlite_sqliteAndroid 290
+xplat_assistant_oacr_core_utils_utf8Android 290 26
+xplat_assistant_oacr_smart_comms_shared_smart_comms_block_phraseAndroid 290 130
+xplat_assistant_oacr_smart_comms_smart_keyboard_utils_string_base_utilsAndroid 290
+xplat_compphoto_gpuEngine_colorAndroid 291
+xplat_compphoto_gpuEngine_baseAndroid 291 281
+xplat_compphoto_sdk_common_perfStatsComputerAndroid 291
+xplat_compphoto_sdk_common_textureUtilsAndroid 291
+iglu-filter-debug 293
+mediapipeline-iglufilter-detection 293
+mediapipeline-iglufilter-gpuimageloader 293
+mediapipeline-iglufilter-hardwarebuffer 293
+onecamera-iglufilter-graph 293
+shaderfetcher 293
+papaya-ig4a-jni-transport 295 290 180
+callenginebase 301 54
+xplat_wearable_comms_calling_hera_engine_core_coreAndroid 301
+xplat_wearable_comms_calling_hera_engine_device_deviceAndroid 301 133
+xplat_wearable_comms_calling_hera_shared_link_linkAndroid 302 152 134 84 83 82 40
+igrtcjniLatest 304 292 283 278 223 222 219 212 168 167 166 165 164 163 162 161 160 159 158 157 156 155 147 133 66 18
+ale 307
+arengineservicesutils 307
+arpersistenceserviceconfig 307
+audiopostprocessing-native 307
+effectservicehostmerged 307
+body-tracker 307
+filters-native-android 307 106
+graphqlservice 307
+regiontracking 307
+smartcapture_id 307
+papaya-fb-fa-mldw-falco-ig-executor 312
+papaya-lightweight-engine 314 313
+papaya-mldw 315 314 312
+papaya 315 314
+xplat_papaya_fb_store_manager_managerAndroid 320
+xplat_assistant_oacr_smart_comms_smart_avatars_smart_avatars_classifierAndroid 323 322 309
+ctcolorenhance-native 325 324
+xplat_compphoto_gpuEngine_pyramidAndroid 325
+xplat_wearable_comms_calling_hera_engine_audio_audioAndroid 336
+callenginecore 336 335
+xplat_wearable_comms_calling_hera_engine_telephony_telephonyAndroid 336
+xplat_wearable_comms_calling_hera_engine_video_videoAndroid 336
+xplat_wearable_comms_calling_hera_engine_camera_cameraAndroid 337 336
+xplat_wearable_comms_calling_hera_engine_consensus_consensusAndroid 337 336
+callenginedevice 337 335
+xplat_wearable_warp_core_api_impl_transport_transportAndroid 338
+xplat_wearable_comms_calling_hera_shared_audio_audioAndroid 338 188 63
+xplat_wearable_comms_calling_hera_shared_video_videoAndroid 338 188 63
+autogen_frameprocessor 344
+fb_amlfacetracker_jni 344 221
+graphicsengine-arengineservices-igsandboxeffectservicehost-native 344
+gltfrenderer-native-android 346
+papaya-store 354 319 318 315
+mantle-ig 355 226 219 174 70
+xplat_compphoto_gpuEngine_autoEnhanceAndroid 357
+callengineaudio 358 335
+callenginetelephony 360 335
+callenginevideo 361 335
+callenginecamera 362 335
+callengineconsensus 363 335
+xplat_wearable_warp_core_os_android_jni_transport_transportAndroid 365
+xplat_cvat_smartcreation_autoenhance_autoenhanceAndroid 374 324
+onecamera-autoenhance-native-android 374 326 324 307 103
+heraRsysLatest 380 367 366 305 292 276 207 206 205
+ctautoenhance-native 381

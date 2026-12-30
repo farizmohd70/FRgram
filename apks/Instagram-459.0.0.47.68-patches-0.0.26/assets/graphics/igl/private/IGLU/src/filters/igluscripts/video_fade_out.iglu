@@ -1,0 +1,27 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript implementation of the C++ video_fade_out; pixel-identical (video_fade_out_quarter_progress screenshot case). C++ stays registered for factories without a script resource loader.
+[Filter VideoFadeOutFilter]
+
+[Init]
+fun init(Filter filter) {
+  filter.passes = {{
+      name = 'fade, inputs = {'default},
+      uniforms = { progress = 0.0 },
+      glslShader = glsl
+    }};
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  setShaderUniform('fade, 'progress, getParameterFloat('progress));
+}
+
+string glsl = "varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+
+uniform float progress;
+
+void main() {
+  gl_FragColor = toOutputFormat(sampleInput(sourceTextureCoordinate) * (1.0 - progress));
+}
+";

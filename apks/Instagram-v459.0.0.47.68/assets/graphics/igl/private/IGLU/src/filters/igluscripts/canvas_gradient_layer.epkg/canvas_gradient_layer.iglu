@@ -1,0 +1,511 @@
+[Filter CanvasGradientLayer]
+# A canvas background gradient, drawn in one pass without sampling the media: a linear gradient or
+# an elliptical radial gradient with 2 to 10 color stops. The geometry follows Edits iOS's
+# `BSLCanvasBackgroundRenderer`: pixel space of the drawn quad, y down from its top edge, angles and
+# rotations clockwise.
+#
+# The output is the gradient alone, transparent where its colors are: the runtime binds an input to
+# the pass, but the shader never samples it, and what is drawn behind the gradient is the host's to
+# decide.
+#
+# Colors are extended sRGB and not premultiplied; stop locations must not decrease (they are not
+# sorted). Out-of-range values are clamped the way `BSLCanvasGradientLayer.validated()` clamps them,
+# except that a non-finite color component reads as 0 and a NaN alpha or location reads as 0 (see
+# README.md). Fewer than 2 stops or an unknown type draws nothing.
+#
+# The fragment shader declares 15 vec4 uniforms (10 colors, 3 for locations and visibility, 2 for
+# geometry and type) and one row holding the output size and the runtime's working-alpha flag: 16
+# rows under GLSL ES packing, the minimum OpenGL ES 2.0 guarantees. The base uniforms are not
+# referenced in the fragment stage.
+
+[Init]
+fun init(Filter filter) {
+  filter.parameters = {
+    {gradient_type = 0.0, min = 0.0, max = 1.0, description = "0 linear, 1 radial (elliptical)"},
+    {stop_count = 2.0, min = 0.0, max = 10.0, description = "Number of color stops used, 2 to 10"},
+    {center = {0.5, 0.5}, description = "Center: fractions of the width and of the height from the top"},
+    {angle_degrees = 0.0, description = "Linear: direction, 0 top to bottom, 90 left to right"},
+    {length = 1.0, min = 0.02, max = 2.0, description = "Linear: share of the corner-to-corner span"},
+    {radii = {0.5, 0.5}, description = "Radial: x and y radii, fractions of the shorter side"},
+    {rotation_degrees = 0.0, description = "Radial: clockwise rotation"},
+    {locations0 = {0.0, 1.0, 1.0, 1.0}, description = "Locations of stops 0 to 3, 0 to 1"},
+    {locations1 = {1.0, 1.0, 1.0, 1.0}, description = "Locations of stops 4 to 7, 0 to 1"},
+    {locations2 = {1.0, 1.0}, description = "Locations of stops 8 and 9, 0 to 1"},
+    {stop0 = {0.0, 0.0, 0.0, 1.0}, description = "Stop 0: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+    {stop1 = {1.0, 1.0, 1.0, 1.0}, description = "Stop 1: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+    {stop2 = {0.0, 0.0, 0.0, 1.0}, description = "Stop 2: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+    {stop3 = {0.0, 0.0, 0.0, 1.0}, description = "Stop 3: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+    {stop4 = {0.0, 0.0, 0.0, 1.0}, description = "Stop 4: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+    {stop5 = {0.0, 0.0, 0.0, 1.0}, description = "Stop 5: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+    {stop6 = {0.0, 0.0, 0.0, 1.0}, description = "Stop 6: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+    {stop7 = {0.0, 0.0, 0.0, 1.0}, description = "Stop 7: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+    {stop8 = {0.0, 0.0, 0.0, 1.0}, description = "Stop 8: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+    {stop9 = {0.0, 0.0, 0.0, 1.0}, description = "Stop 9: red, green, blue (extended sRGB) and alpha, not premultiplied"},
+  };
+
+  filter.passes = {{
+      name = 'gradient,
+      inputs = {'default},
+      uniforms = {
+        color0 = {0.0, 0.0, 0.0, 0.0},
+        color1 = {0.0, 0.0, 0.0, 0.0},
+        color2 = {0.0, 0.0, 0.0, 0.0},
+        color3 = {0.0, 0.0, 0.0, 0.0},
+        color4 = {0.0, 0.0, 0.0, 0.0},
+        color5 = {0.0, 0.0, 0.0, 0.0},
+        color6 = {0.0, 0.0, 0.0, 0.0},
+        color7 = {0.0, 0.0, 0.0, 0.0},
+        color8 = {0.0, 0.0, 0.0, 0.0},
+        color9 = {0.0, 0.0, 0.0, 0.0},
+        locations0 = {0.0, 1.0, 1.0, 1.0},
+        locations1 = {1.0, 1.0, 1.0, 1.0},
+        locations2 = {1.0, 1.0, 0.0, 0.0},
+        geometry0 = {0.5, 0.5, 1.0, 0.0},
+        geometry1 = {1.0, 0.0, 0.0, 0.0},
+        outputSize = {1.0, 1.0},
+        igluWorkingAlphaPremultiplied = 0.0,
+      },
+      glslShader = gradientGlsl,
+  }};
+}
+
+# A finite value: x - x is 0 for every finite x and NaN for NaN and infinities.
+fun isFiniteValue(f32 x) boolean {
+  f32 zero = x - x;
+  boolean finite = false;
+  if (zero == 0.0) {
+    finite = true;
+  }
+  return finite;
+}
+
+fun finiteOr(f32 x, f32 fallback) f32 {
+  f32 result = fallback;
+  if (isFiniteValue(x)) {
+    result = x;
+  }
+  return result;
+}
+
+# x clamped to lo...hi, with infinities at the bounds; NaN reads as nanValue.
+fun clampOr(f32 x, f32 lo, f32 hi, f32 nanValue) f32 {
+  f32 result = nanValue;
+  if (x == x) {
+    result = clamp(x, lo, hi);
+  }
+  return result;
+}
+
+fun normalizedDegrees(f32 degrees) f32 {
+  f32 result = degrees - 360.0 * floor(degrees / 360.0);
+  return result;
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  f32 count = clampOr(floor(getParameterFloat('stop_count)), 0.0, 10.0, 0.0);
+  f32 rawType = getParameterFloat('gradient_type);
+  f32 gradientType = -1.0;
+  if (isFiniteValue(rawType)) {
+    gradientType = floor(rawType);
+  }
+  f32 visible = 1.0;
+  if (count < 2.0 or gradientType < 0.0 or gradientType > 1.0) {
+    visible = 0.0;
+    gradientType = 0.0;
+  }
+  vec4 locations0 = getParameterVec4('locations0);
+  vec4 locations1 = getParameterVec4('locations1);
+  vec2 locations2 = getParameterVec2('locations2);
+  # Stops past `count` repeat the last stop at location 1, so their segments draw nothing new. A
+  # stop's components are checked inline as finiteOr and clampOr check them: this runs every frame,
+  # and a script function call costs more than the check.
+  vec4 lastColor = {0.0, 0.0, 0.0, 0.0};
+  vec4 c0 = lastColor;
+  f32 l0 = 1.0;
+  if (count > 0.5) {
+    vec4 stop0 = getParameterVec4('stop0);
+    f32 red0 = stop0.x;
+    f32 green0 = stop0.y;
+    f32 blue0 = stop0.z;
+    f32 alpha0 = stop0.w;
+    f32 location0 = locations0.x;
+    if (red0 - red0 != 0.0) {
+      red0 = 0.0;
+    }
+    if (green0 - green0 != 0.0) {
+      green0 = 0.0;
+    }
+    if (blue0 - blue0 != 0.0) {
+      blue0 = 0.0;
+    }
+    if (alpha0 != alpha0) {
+      alpha0 = 0.0;
+    }
+    if (location0 != location0) {
+      location0 = 0.0;
+    }
+    c0 = {red0, green0, blue0, clamp(alpha0, 0.0, 1.0)};
+    l0 = clamp(location0, 0.0, 1.0);
+    lastColor = c0;
+  }
+  setShaderUniform('gradient, 'color0, c0);
+  vec4 c1 = lastColor;
+  f32 l1 = 1.0;
+  if (count > 1.5) {
+    vec4 stop1 = getParameterVec4('stop1);
+    f32 red1 = stop1.x;
+    f32 green1 = stop1.y;
+    f32 blue1 = stop1.z;
+    f32 alpha1 = stop1.w;
+    f32 location1 = locations0.y;
+    if (red1 - red1 != 0.0) {
+      red1 = 0.0;
+    }
+    if (green1 - green1 != 0.0) {
+      green1 = 0.0;
+    }
+    if (blue1 - blue1 != 0.0) {
+      blue1 = 0.0;
+    }
+    if (alpha1 != alpha1) {
+      alpha1 = 0.0;
+    }
+    if (location1 != location1) {
+      location1 = 0.0;
+    }
+    c1 = {red1, green1, blue1, clamp(alpha1, 0.0, 1.0)};
+    l1 = clamp(location1, 0.0, 1.0);
+    lastColor = c1;
+  }
+  setShaderUniform('gradient, 'color1, c1);
+  vec4 c2 = lastColor;
+  f32 l2 = 1.0;
+  if (count > 2.5) {
+    vec4 stop2 = getParameterVec4('stop2);
+    f32 red2 = stop2.x;
+    f32 green2 = stop2.y;
+    f32 blue2 = stop2.z;
+    f32 alpha2 = stop2.w;
+    f32 location2 = locations0.z;
+    if (red2 - red2 != 0.0) {
+      red2 = 0.0;
+    }
+    if (green2 - green2 != 0.0) {
+      green2 = 0.0;
+    }
+    if (blue2 - blue2 != 0.0) {
+      blue2 = 0.0;
+    }
+    if (alpha2 != alpha2) {
+      alpha2 = 0.0;
+    }
+    if (location2 != location2) {
+      location2 = 0.0;
+    }
+    c2 = {red2, green2, blue2, clamp(alpha2, 0.0, 1.0)};
+    l2 = clamp(location2, 0.0, 1.0);
+    lastColor = c2;
+  }
+  setShaderUniform('gradient, 'color2, c2);
+  vec4 c3 = lastColor;
+  f32 l3 = 1.0;
+  if (count > 3.5) {
+    vec4 stop3 = getParameterVec4('stop3);
+    f32 red3 = stop3.x;
+    f32 green3 = stop3.y;
+    f32 blue3 = stop3.z;
+    f32 alpha3 = stop3.w;
+    f32 location3 = locations0.w;
+    if (red3 - red3 != 0.0) {
+      red3 = 0.0;
+    }
+    if (green3 - green3 != 0.0) {
+      green3 = 0.0;
+    }
+    if (blue3 - blue3 != 0.0) {
+      blue3 = 0.0;
+    }
+    if (alpha3 != alpha3) {
+      alpha3 = 0.0;
+    }
+    if (location3 != location3) {
+      location3 = 0.0;
+    }
+    c3 = {red3, green3, blue3, clamp(alpha3, 0.0, 1.0)};
+    l3 = clamp(location3, 0.0, 1.0);
+    lastColor = c3;
+  }
+  setShaderUniform('gradient, 'color3, c3);
+  vec4 c4 = lastColor;
+  f32 l4 = 1.0;
+  if (count > 4.5) {
+    vec4 stop4 = getParameterVec4('stop4);
+    f32 red4 = stop4.x;
+    f32 green4 = stop4.y;
+    f32 blue4 = stop4.z;
+    f32 alpha4 = stop4.w;
+    f32 location4 = locations1.x;
+    if (red4 - red4 != 0.0) {
+      red4 = 0.0;
+    }
+    if (green4 - green4 != 0.0) {
+      green4 = 0.0;
+    }
+    if (blue4 - blue4 != 0.0) {
+      blue4 = 0.0;
+    }
+    if (alpha4 != alpha4) {
+      alpha4 = 0.0;
+    }
+    if (location4 != location4) {
+      location4 = 0.0;
+    }
+    c4 = {red4, green4, blue4, clamp(alpha4, 0.0, 1.0)};
+    l4 = clamp(location4, 0.0, 1.0);
+    lastColor = c4;
+  }
+  setShaderUniform('gradient, 'color4, c4);
+  vec4 c5 = lastColor;
+  f32 l5 = 1.0;
+  if (count > 5.5) {
+    vec4 stop5 = getParameterVec4('stop5);
+    f32 red5 = stop5.x;
+    f32 green5 = stop5.y;
+    f32 blue5 = stop5.z;
+    f32 alpha5 = stop5.w;
+    f32 location5 = locations1.y;
+    if (red5 - red5 != 0.0) {
+      red5 = 0.0;
+    }
+    if (green5 - green5 != 0.0) {
+      green5 = 0.0;
+    }
+    if (blue5 - blue5 != 0.0) {
+      blue5 = 0.0;
+    }
+    if (alpha5 != alpha5) {
+      alpha5 = 0.0;
+    }
+    if (location5 != location5) {
+      location5 = 0.0;
+    }
+    c5 = {red5, green5, blue5, clamp(alpha5, 0.0, 1.0)};
+    l5 = clamp(location5, 0.0, 1.0);
+    lastColor = c5;
+  }
+  setShaderUniform('gradient, 'color5, c5);
+  vec4 c6 = lastColor;
+  f32 l6 = 1.0;
+  if (count > 6.5) {
+    vec4 stop6 = getParameterVec4('stop6);
+    f32 red6 = stop6.x;
+    f32 green6 = stop6.y;
+    f32 blue6 = stop6.z;
+    f32 alpha6 = stop6.w;
+    f32 location6 = locations1.z;
+    if (red6 - red6 != 0.0) {
+      red6 = 0.0;
+    }
+    if (green6 - green6 != 0.0) {
+      green6 = 0.0;
+    }
+    if (blue6 - blue6 != 0.0) {
+      blue6 = 0.0;
+    }
+    if (alpha6 != alpha6) {
+      alpha6 = 0.0;
+    }
+    if (location6 != location6) {
+      location6 = 0.0;
+    }
+    c6 = {red6, green6, blue6, clamp(alpha6, 0.0, 1.0)};
+    l6 = clamp(location6, 0.0, 1.0);
+    lastColor = c6;
+  }
+  setShaderUniform('gradient, 'color6, c6);
+  vec4 c7 = lastColor;
+  f32 l7 = 1.0;
+  if (count > 7.5) {
+    vec4 stop7 = getParameterVec4('stop7);
+    f32 red7 = stop7.x;
+    f32 green7 = stop7.y;
+    f32 blue7 = stop7.z;
+    f32 alpha7 = stop7.w;
+    f32 location7 = locations1.w;
+    if (red7 - red7 != 0.0) {
+      red7 = 0.0;
+    }
+    if (green7 - green7 != 0.0) {
+      green7 = 0.0;
+    }
+    if (blue7 - blue7 != 0.0) {
+      blue7 = 0.0;
+    }
+    if (alpha7 != alpha7) {
+      alpha7 = 0.0;
+    }
+    if (location7 != location7) {
+      location7 = 0.0;
+    }
+    c7 = {red7, green7, blue7, clamp(alpha7, 0.0, 1.0)};
+    l7 = clamp(location7, 0.0, 1.0);
+    lastColor = c7;
+  }
+  setShaderUniform('gradient, 'color7, c7);
+  vec4 c8 = lastColor;
+  f32 l8 = 1.0;
+  if (count > 8.5) {
+    vec4 stop8 = getParameterVec4('stop8);
+    f32 red8 = stop8.x;
+    f32 green8 = stop8.y;
+    f32 blue8 = stop8.z;
+    f32 alpha8 = stop8.w;
+    f32 location8 = locations2.x;
+    if (red8 - red8 != 0.0) {
+      red8 = 0.0;
+    }
+    if (green8 - green8 != 0.0) {
+      green8 = 0.0;
+    }
+    if (blue8 - blue8 != 0.0) {
+      blue8 = 0.0;
+    }
+    if (alpha8 != alpha8) {
+      alpha8 = 0.0;
+    }
+    if (location8 != location8) {
+      location8 = 0.0;
+    }
+    c8 = {red8, green8, blue8, clamp(alpha8, 0.0, 1.0)};
+    l8 = clamp(location8, 0.0, 1.0);
+    lastColor = c8;
+  }
+  setShaderUniform('gradient, 'color8, c8);
+  vec4 c9 = lastColor;
+  f32 l9 = 1.0;
+  if (count > 9.5) {
+    vec4 stop9 = getParameterVec4('stop9);
+    f32 red9 = stop9.x;
+    f32 green9 = stop9.y;
+    f32 blue9 = stop9.z;
+    f32 alpha9 = stop9.w;
+    f32 location9 = locations2.y;
+    if (red9 - red9 != 0.0) {
+      red9 = 0.0;
+    }
+    if (green9 - green9 != 0.0) {
+      green9 = 0.0;
+    }
+    if (blue9 - blue9 != 0.0) {
+      blue9 = 0.0;
+    }
+    if (alpha9 != alpha9) {
+      alpha9 = 0.0;
+    }
+    if (location9 != location9) {
+      location9 = 0.0;
+    }
+    c9 = {red9, green9, blue9, clamp(alpha9, 0.0, 1.0)};
+    l9 = clamp(location9, 0.0, 1.0);
+    lastColor = c9;
+  }
+  setShaderUniform('gradient, 'color9, c9);
+  vec4 rowA = {l0, l1, l2, l3};
+  vec4 rowB = {l4, l5, l6, l7};
+  vec4 rowC = {l8, l9, visible, 0.0};
+  setShaderUniform('gradient, 'locations0, rowA);
+  setShaderUniform('gradient, 'locations1, rowB);
+  setShaderUniform('gradient, 'locations2, rowC);
+  vec2 center = getParameterVec2('center);
+  f32 centerX = clampOr(center.x, 0.0, 1.0, 0.5);
+  f32 centerY = clampOr(center.y, 0.0, 1.0, 0.5);
+  f32 turn = normalizedDegrees(finiteOr(getParameterFloat('angle_degrees), 0.0));
+  vec4 geometry1 = {clampOr(getParameterFloat('length), 0.02, 2.0, 1.0), 0.0, 0.0, gradientType};
+  if (gradientType == 1.0) {
+    turn = normalizedDegrees(finiteOr(getParameterFloat('rotation_degrees), 0.0));
+    vec2 radii = getParameterVec2('radii);
+    geometry1 = {clampOr(radii.x, 0.02, 3.0, 0.5), clampOr(radii.y, 0.02, 3.0, 0.5), 0.0, gradientType};
+  }
+  f32 turnRadians = turn * 3.14159265358979 / 180.0;
+  vec4 geometry0 = {centerX, centerY, cos(turnRadians), sin(turnRadians)};
+  setShaderUniform('gradient, 'geometry0, geometry0);
+  setShaderUniform('gradient, 'geometry1, geometry1);
+}
+
+string gradientGlsl = "
+precision highp float;
+varying vec2 textureCoordinate;
+BaseUniformsOpenGL;
+uniform vec2 outputSize;
+// Set by the runtime: 1 where toOutputFormat() works in premultiplied RGB (Metal, and
+// OpenGL/Vulkan with the AlphaPremultOpenGL feature), else 0.
+uniform float igluWorkingAlphaPremultiplied;
+uniform vec4 color0;
+uniform vec4 color1;
+uniform vec4 color2;
+uniform vec4 color3;
+uniform vec4 color4;
+uniform vec4 color5;
+uniform vec4 color6;
+uniform vec4 color7;
+uniform vec4 color8;
+uniform vec4 color9;
+uniform vec4 locations0;
+uniform vec4 locations1;
+// The locations of stops 8 and 9, and 1 when the gradient is drawn.
+uniform vec4 locations2;
+// The center, and the cosine and sine of the angle or rotation.
+uniform vec4 geometry0;
+// The linear length or the radial radii, and the type.
+uniform vec4 geometry1;
+
+// The segment from stop a (at start) to stop b (at end), applied to the color so far from start on.
+vec4 segment(vec4 c, vec4 a, vec4 b, float start, float end, float t) {
+  float f = clamp((t - start) / max(end - start, 1.0e-6), 0.0, 1.0);
+  return mix(c, mix(a, b, f), step(start, t));
+}
+
+// The stop color at t: the first stop before the first location, the last after the last, and
+// each segment interpolated in non-premultiplied extended sRGB. Equal locations make a hard edge.
+vec4 stopColor(float t) {
+  vec4 c = color0;
+  c = segment(c, color0, color1, locations0.x, locations0.y, t);
+  c = segment(c, color1, color2, locations0.y, locations0.z, t);
+  c = segment(c, color2, color3, locations0.z, locations0.w, t);
+  c = segment(c, color3, color4, locations0.w, locations1.x, t);
+  c = segment(c, color4, color5, locations1.x, locations1.y, t);
+  c = segment(c, color5, color6, locations1.y, locations1.z, t);
+  c = segment(c, color6, color7, locations1.z, locations1.w, t);
+  c = segment(c, color7, color8, locations1.w, locations2.x, t);
+  c = segment(c, color8, color9, locations2.x, locations2.y, t);
+  return c;
+}
+
+void main() {
+  vec2 size = max(outputSize, vec2(1.0));
+  // The canvas's own pixel position, y down from its top edge. textureCoordinate spans the drawn
+  // quad and ignores texture_transform. UP is 1 where the bottom row comes first (OpenGL) and -1
+  // where the top does.
+  vec2 p = vec2(textureCoordinate.x, 0.5 - UP * (textureCoordinate.y - 0.5)) * size;
+  vec2 d = p - geometry0.xy * size;
+  float cosT = geometry0.z;
+  float sinT = geometry0.w;
+  vec4 gradient = vec4(0.0);
+  if (locations2.z <= 0.0) {
+    // Nothing to draw: the output is transparent.
+  } else if (geometry1.w < 0.5) {
+    vec2 direction = vec2(sinT, cosT);
+    float halfLength = max((abs(direction.x) * size.x + abs(direction.y) * size.y) * 0.5 * geometry1.x, 1.0e-6);
+    gradient = stopColor(0.5 + dot(d, direction) / (2.0 * halfLength));
+  } else {
+    // Undo the clockwise rotation of the y-down canvas; the radii are a share of the shorter side,
+    // so a circle stays round on any canvas.
+    vec2 local = vec2(cosT * d.x + sinT * d.y, cosT * d.y - sinT * d.x);
+    vec2 axes = max(geometry1.xy * min(size.x, size.y), vec2(1.0e-6));
+    gradient = stopColor(length(local / axes));
+  }
+  gradient.rgb *= mix(1.0, gradient.a, igluWorkingAlphaPremultiplied);
+  gl_FragColor = toOutputFormat(gradient);
+}
+";

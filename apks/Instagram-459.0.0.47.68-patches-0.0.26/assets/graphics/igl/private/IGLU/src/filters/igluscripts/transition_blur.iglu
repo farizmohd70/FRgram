@@ -1,0 +1,183 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript port of transition_blur, QE-selectable for A/B vs TransitionBlurFilter; pixel-identical (transition_blur_igluscript_progress screenshot cases).
+[Filter TransitionBlur]
+
+[Init]
+fun init(Filter filter) {
+  makeTexture('transition);
+  filter.passes = {
+    {
+      name = 'blendExposure,
+      inputs = {'default, 'transition},
+      shaderInputNames = {'default, 'second_input},
+      uniforms = { transition_progress = 0.0, crossfadeRatio = 0.4 },
+      glslShader = blendExposureGlsl,
+    },
+    {
+      name = 'box50, inputs = {'blendExposure}, scale = 0.5,
+      uniforms = { sourceSize = {1.0, 1.0} },
+      glslShader = boxBlurGlsl,
+    },
+    {
+      name = 'blurH, inputs = {'box50}, scale = 0.25,
+      uniforms = {
+        blurStep = 1.0, numSamples = 0.0, falloffCurve = 9.0, axis = {1.0, 0.0},
+        blurSize = {1.0, 1.0}
+      },
+      glslShader = gaussianBlurGlsl,
+    },
+    {
+      name = 'blurV, inputs = {'blurH}, scale = 0.25,
+      uniforms = {
+        blurStep = 1.0, numSamples = 0.0, falloffCurve = 9.0, axis = {0.0, 1.0},
+        blurSize = {1.0, 1.0}
+      },
+      glslShader = gaussianBlurGlsl,
+    },
+    {
+      name = 'compose,
+      inputs = {'default, 'blendExposure, 'blurV},
+      shaderInputNames = {'default, 'tex0, 'tex1},
+      uniforms = { fadeAlpha = 0.0, midOnly = 0.0 },
+      glslShader = crossfadeTriangleGlsl,
+    }
+  };
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  f32 progress = max(getParameterFloat('progress), getParameterFloat('transition_progress));
+  setShaderUniform('blendExposure, 'transition_progress, progress);
+
+  vec2 size = getTextureSize('default);
+  setShaderUniform('box50, 'sourceSize, size);
+  vec2 blurSize = {floor(size.x * 0.25), floor(size.y * 0.25)};
+  setShaderUniform('blurH, 'blurSize, blurSize);
+  setShaderUniform('blurV, 'blurSize, blurSize);
+
+  # Kernel size scales with the input resolution and peaks mid-transition (0 to 1 to 0).
+  f32 sizeScale = min(size.x, size.y) / 1080.0;
+  f32 blurProgress = 1.0 - (abs(progress - 0.5) * 2.0);
+  f32 blurKernelSize = 50.0 * sizeScale * blurProgress;
+  setShaderUniform('blurH, 'numSamples, blurKernelSize);
+  setShaderUniform('blurV, 'numSamples, blurKernelSize);
+
+  # smoothstep(fadeStart = 0, fadeEnd = 0.1, triangle pulse); min/max clamp NaN to 0 like clamp().
+  f32 triangle = 1.0 - abs(progress - 0.5) * 2.0;
+  f32 t = min(max((triangle - 0.0) / (0.1 - 0.0), 0.0), 1.0);
+  f32 fadeAlpha = t * t * (3.0 - 2.0 * t);
+  setShaderUniform('compose, 'fadeAlpha, fadeAlpha);
+  f32 midOnly = 0.0;
+  if (fadeAlpha == 1.0) {
+    midOnly = 1.0;
+  }
+  setShaderUniform('compose, 'midOnly, midOnly);
+}
+
+string blendExposureGlsl = "precision highp float;
+
+varying vec2 textureCoordinate;
+varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+uniform sampler2D second_input;
+uniform float transition_progress;
+uniform float crossfadeRatio;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  float mid = 1. - abs(transition_progress - .5) * 2.;
+  float halfCrossfade = crossfadeRatio * .5;
+  float alpha = smoothstep(0.5 - halfCrossfade, .5 + halfCrossfade, transition_progress);
+
+  vec4 a = sampleInput(uv);
+  vec4 b = texture2D(second_input, uv);
+  vec4 color = mix(a, b, alpha) * pow(2., mid * .3);
+
+  gl_FragColor = color;
+}
+";
+
+string boxBlurGlsl = "
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform vec2 sourceSize;
+
+vec4 boxFilter(vec2 uv, vec2 duv) {
+  vec4 color;
+  color = sampleInput(uv + vec2(-duv.x, -duv.y));
+  color += sampleInput(uv + vec2(duv.x, -duv.y));
+  color += sampleInput(uv + vec2(-duv.x, duv.y));
+  color += sampleInput(uv + vec2(duv.x, duv.y));
+  return 0.25 * color;
+}
+
+void main() {
+  if (sourceSize.x == 0.0 || sourceSize.y == 0.0) {
+    gl_FragColor = toOutputFormat(sampleInput(sourceTextureCoordinate));
+    return;
+  }
+  gl_FragColor = toOutputFormat(boxFilter(sourceTextureCoordinate, 1.0 / sourceSize));
+}
+";
+
+string gaussianBlurGlsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform float blurStep;
+uniform float numSamples;
+uniform float falloffCurve;
+uniform vec2 axis;
+uniform vec2 blurSize;
+
+float gauss(float x, float e) { return exp(-(x * x) / e); }
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  float kernelSizef = numSamples;
+  int kernelSize = int(kernelSizef);
+  float halfKernel = -0.5 * float(kernelSize - 1);
+
+  if (kernelSize <= 1) {
+    gl_FragColor = toOutputFormat(sampleInput(uv));
+    return;
+  }
+
+  float falloff = falloffCurve * kernelSizef * 0.5;
+  float accumWeight = 0.0;
+  vec4 accumColor = vec4(0.0);
+  vec2 offset = axis * blurStep / blurSize;
+
+  for (int i = 0; i < kernelSize; i++) {
+    float x = halfKernel + float(i);
+    float weight = gauss(x, falloff);
+    vec4 tex = sampleInput(uv + x * offset);
+    accumColor += weight * tex;
+    accumWeight += weight;
+  }
+  accumColor /= accumWeight;
+  gl_FragColor = toOutputFormat(accumColor);
+}
+";
+
+string crossfadeTriangleGlsl = "
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D tex0;
+uniform sampler2D tex1;
+
+uniform float fadeAlpha;
+uniform float midOnly;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 midColor = texture2D(tex1, uv);
+  vec4 color = midColor;
+  if (midOnly == 0.0) {
+    vec4 startColor = texture2D(tex0, uv);
+    color = mix(startColor, midColor, fadeAlpha);
+  }
+
+  gl_FragColor = toOutputFormat(color);
+}
+";

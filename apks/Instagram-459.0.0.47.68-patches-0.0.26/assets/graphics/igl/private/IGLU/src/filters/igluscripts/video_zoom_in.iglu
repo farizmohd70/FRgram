@@ -1,0 +1,42 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript implementation of the C++ video_zoom_in; pixel-identical (video_zoom_in_quarter_progress screenshot cases). C++ stays registered for factories without a script resource loader.
+[Filter VideoZoomInFilter]
+
+[Init]
+fun init(Filter filter) {
+  filter.parameters = {
+    {zoom = 2.0, min = 1.5, max = 4.0},
+  };
+  filter.passes = {{
+      name = 'zoom, inputs = {'default},
+      uniforms = { inverse_scale = 1.0 },
+      glslShader = glsl
+    }};
+}
+
+fun smoothstep01(f32 t) f32 {
+  f32 v = clamp(t, 0.0, 1.0);
+  return v * v * (3.0 - 2.0 * v);
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  f32 t = smoothstep01(getParameterFloat('progress));
+  f32 scale = 1.0 + (getParameterFloat('zoom) - 1.0) * t;
+  setShaderUniform('zoom, 'inverse_scale, 1.0 / scale);
+}
+
+string glsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+
+uniform float inverse_scale;
+
+void main() {
+  const vec2 center = vec2(0.5);
+  vec2 uv = (sourceTextureCoordinate - center) * inverse_scale + center;
+
+  gl_FragColor = toOutputFormat(sampleInput(uv));
+}
+";

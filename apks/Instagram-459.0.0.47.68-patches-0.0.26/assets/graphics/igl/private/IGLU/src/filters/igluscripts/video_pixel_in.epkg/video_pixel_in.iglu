@@ -1,0 +1,48 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript implementation of the C++ video_pixel_in; pixel-identical (video_pixel_in screenshot cases). C++ stays registered for factories without a script resource loader.
+[Filter VideoPixelInFilter]
+
+[Init]
+fun init(Filter filter) {
+  filter.parameters = {
+    {amount = 0.23076923, min = 0.0, max = 1.0},
+  };
+  filter.passes = {{
+      name = 'pixel, inputs = {'default},
+      uniforms = { pixelScale = 0.0, outSize = {1.0, 1.0} },
+      glslShader = glsl
+    }};
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  f32 p = getParameterFloat('progress);
+  f32 maxPixelScale = mix(0.02, 0.15, getParameterFloat('amount));
+  setShaderUniform('pixel, 'pixelScale, maxPixelScale * (1.0 - p));
+  setShaderUniform('pixel, 'outSize, getTextureSize('default));
+}
+
+string glsl = "varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+
+uniform float pixelScale;
+uniform vec2 outSize;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+
+  float aspectRatio = outSize.y / outSize.x;
+  vec2 pixelSize = vec2(pixelScale * aspectRatio, pixelScale);
+  vec2 minPixelSize = 1.0 / outSize;
+
+  if (aspectRatio < 1.0)
+    pixelSize = vec2(pixelScale, pixelScale / aspectRatio);
+
+  pixelSize = max(pixelSize, minPixelSize);
+
+  vec2 centeredUV = uv - 0.5;
+  vec2 pixelatedCenteredUV = floor(centeredUV / pixelSize) * pixelSize + pixelSize * 0.5;
+
+  gl_FragColor = toOutputFormat(sampleInput(pixelatedCenteredUV + 0.5));
+}
+";

@@ -1,0 +1,1 @@
+(function(){return e();function e(){const e=undefined,n=undefined,t=`${document.title} ${document.body.innerText}`,r=1e3,u=undefined;return t.substring(0,Math.min(t.length,r)).toLowerCase().replace(/[\r\n\f]+/g," ").replace(/[^\p{L}\p{N}\s]/gu,"").replace(/\s+/g," ").trim()}})();

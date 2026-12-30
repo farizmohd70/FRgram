@@ -1,0 +1,187 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript port of transition_drop_blur, QE-selectable for A/B vs TransitionDropBlurFilter; pixel-identical (transition_drop_blur_igluscript_progress screenshot cases).
+[Filter TransitionDropBlur]
+
+[Init]
+fun init(Filter filter) {
+  makeTexture('transition);
+  filter.passes = {
+    {
+      name = 'blend,
+      inputs = {'default, 'transition},
+      shaderInputNames = {'default, 'second_input},
+      uniforms = {
+        matteWidth = 0.97, matteHeight = 0.737, matteFalloff = 0.8,
+        dropOpacity = 0.0, matteLift = 0.0
+      },
+      glslShader = blendGlsl,
+    },
+    {
+      name = 'down, inputs = {'blend}, scale = 0.5,
+      uniforms = { sourceSize = {1.0, 1.0} },
+      glslShader = boxBlurGlsl,
+    },
+    {
+      name = 'blurH, inputs = {'down}, scale = 0.5,
+      uniforms = {
+        blurStep = 1.0, numSamples = 1.0, falloffCurve = 1.0, axis = {1.0, 0.0},
+        blurSize = {1.0, 1.0}
+      },
+      glslShader = gaussianBlurGlsl,
+    },
+    {
+      name = 'blurV, inputs = {'blurH}, scale = 0.5,
+      uniforms = {
+        blurStep = 1.0, numSamples = 1.0, falloffCurve = 1.0, axis = {0.0, 1.0},
+        blurSize = {1.0, 1.0}
+      },
+      glslShader = gaussianBlurGlsl,
+    },
+    {
+      name = 'compose,
+      inputs = {'default, 'blend, 'blurV},
+      shaderInputNames = {'default, 'tex0, 'tex1},
+      uniforms = { matteWidth = 0.97, matteHeight = 0.737, matteFalloff = 0.8 },
+      glslShader = composeGlsl,
+    }
+  };
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  f32 progress = min(max(max(getParameterFloat('progress), getParameterFloat('transition_progress)), 0.0), 1.0);
+  # Clip B's 5-frame opacity ramp at 30 fps over the 500 ms transition (167 / 500), and the white
+  # solid lifting the matte to full white over the whole transition.
+  f32 dropOpacity = min(max(progress / 0.334, 0.0), 1.0);
+  setShaderUniform('blend, 'dropOpacity, dropOpacity);
+  setShaderUniform('blend, 'matteLift, progress);
+
+  vec2 size = getTextureSize('default);
+  vec2 halfSize = {floor(size.x * 0.5), floor(size.y * 0.5)};
+  setShaderUniform('down, 'sourceSize, halfSize);
+  setShaderUniform('blurH, 'blurSize, halfSize);
+  setShaderUniform('blurV, 'blurSize, halfSize);
+}
+
+string blendGlsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+uniform sampler2D second_input;
+uniform float matteWidth;
+uniform float matteHeight;
+uniform float matteFalloff;
+uniform float dropOpacity;
+uniform float matteLift;
+
+float dropMatte(vec2 uv) {
+  vec2 p = (uv - 0.5) * 2.0;
+  float rx = pow(abs(p.x / max(matteWidth, 0.001)), 2.0);
+  float ry = pow(abs(p.y / max(matteHeight, 0.001)), 2.5);
+  float t = clamp(1.0 - sqrt(rx + ry), 0.0, 1.0);
+  return pow(t * t * (3.0 - 2.0 * t), matteFalloff);
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+
+  float lifted = mix(dropMatte(uv), 1.0, matteLift);
+  float alpha = clamp(dropOpacity * lifted, 0.0, 1.0);
+
+  vec4 a = sampleInput(uv);
+  vec4 b = texture2D(second_input, uv);
+
+  gl_FragColor = toOutputFormat(mix(a, b, alpha));
+}
+";
+
+string boxBlurGlsl = "
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform vec2 sourceSize;
+
+vec4 boxFilter(vec2 uv, vec2 duv) {
+  vec4 color;
+  color = sampleInput(uv + vec2(-duv.x, -duv.y));
+  color += sampleInput(uv + vec2(duv.x, -duv.y));
+  color += sampleInput(uv + vec2(-duv.x, duv.y));
+  color += sampleInput(uv + vec2(duv.x, duv.y));
+  return 0.25 * color;
+}
+
+void main() {
+  if (sourceSize.x == 0.0 || sourceSize.y == 0.0) {
+    gl_FragColor = toOutputFormat(sampleInput(sourceTextureCoordinate));
+    return;
+  }
+  gl_FragColor = toOutputFormat(boxFilter(sourceTextureCoordinate, 1.0 / sourceSize));
+}
+";
+
+string gaussianBlurGlsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform float blurStep;
+uniform float numSamples;
+uniform float falloffCurve;
+uniform vec2 axis;
+uniform vec2 blurSize;
+
+float gauss(float x, float e) { return exp(-(x * x) / e); }
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  float kernelSizef = numSamples;
+  int kernelSize = int(kernelSizef);
+  float halfKernel = -0.5 * float(kernelSize - 1);
+
+  if (kernelSize <= 1) {
+    gl_FragColor = toOutputFormat(sampleInput(uv));
+    return;
+  }
+
+  float falloff = falloffCurve * kernelSizef * 0.5;
+  float accumWeight = 0.0;
+  vec4 accumColor = vec4(0.0);
+  vec2 offset = axis * blurStep / blurSize;
+
+  for (int i = 0; i < kernelSize; i++) {
+    float x = halfKernel + float(i);
+    float weight = gauss(x, falloff);
+    vec4 tex = sampleInput(uv + x * offset);
+    accumColor += weight * tex;
+    accumWeight += weight;
+  }
+  accumColor /= accumWeight;
+  gl_FragColor = toOutputFormat(accumColor);
+}
+";
+
+string composeGlsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+uniform sampler2D tex0;
+uniform sampler2D tex1;
+uniform float matteWidth;
+uniform float matteHeight;
+uniform float matteFalloff;
+
+float dropMatte(vec2 uv) {
+  vec2 p = (uv - 0.5) * 2.0;
+  float rx = pow(abs(p.x / max(matteWidth, 0.001)), 2.0);
+  float ry = pow(abs(p.y / max(matteHeight, 0.001)), 2.5);
+  float t = clamp(1.0 - sqrt(rx + ry), 0.0, 1.0);
+  return pow(t * t * (3.0 - 2.0 * t), matteFalloff);
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 sharpColor = texture2D(tex0, uv);
+  vec4 blurColor = texture2D(tex1, uv);
+
+  gl_FragColor = toOutputFormat(mix(sharpColor, blurColor, dropMatte(uv)));
+}
+";

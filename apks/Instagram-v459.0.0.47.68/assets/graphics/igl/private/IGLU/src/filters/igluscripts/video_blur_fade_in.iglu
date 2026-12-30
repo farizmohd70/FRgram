@@ -1,0 +1,153 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript implementation of the C++ video_blur_fade_in; pixel-identical (video_blur_fade_in screenshot cases). C++ stays registered for factories without a script resource loader.
+[Filter VideoBlurFadeInFilter]
+
+[Init]
+fun init(Filter filter) {
+  filter.passes = {
+    {
+      name = 'box050, inputs = {'default}, scale = 0.5,
+      uniforms = { fullSize = {1.0, 1.0} },
+      glslShader = boxBlurGlsl
+    },
+    {
+      name = 'box025, inputs = {'box050}, scale = 0.25,
+      uniforms = { fullSize = {1.0, 1.0} },
+      glslShader = boxBlurGlsl
+    },
+    {
+      name = 'blurH, inputs = {'box025}, scale = 0.25,
+      uniforms = {
+        blurStep = 0.0, numSamples = 0.0, falloffCurve = 15.0, axis = {1.0, 0.0},
+        fullSize = {1.0, 1.0}, progress = 0.0, outro = 0.0
+      },
+      glslShader = gaussianBlurFadeGlsl
+    },
+    {
+      name = 'blurV, inputs = {'blurH}, scale = 0.25,
+      uniforms = {
+        blurStep = 0.0, numSamples = 0.0, falloffCurve = 15.0, axis = {0.0, 1.0},
+        fullSize = {1.0, 1.0}, progress = 0.0, outro = 0.0
+      },
+      glslShader = gaussianBlurFadeGlsl
+    },
+    {
+      name = 'compose, inputs = {'default, 'blurV}, shaderInputNames = {'default, 'tex1},
+      uniforms = { progress = 0.0, outro = 0.0 },
+      glslShader = composeGlsl
+    }
+  };
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  vec2 inputSize = getTextureSize('default);
+  f32 sizeScale = min(inputSize.x, inputSize.y) / 1080.0;
+  vec2 size = getTextureSize('default_output);
+  f32 blurStep = 3.0 * sizeScale;
+  f32 numSamples = 18.0 * sizeScale;
+  f32 progress = getParameterFloat('progress);
+  setShaderUniform('box050, 'fullSize, size);
+  setShaderUniform('box025, 'fullSize, size);
+  setShaderUniform('blurH, 'blurStep, blurStep);
+  setShaderUniform('blurH, 'numSamples, numSamples);
+  setShaderUniform('blurH, 'fullSize, size);
+  setShaderUniform('blurH, 'progress, progress);
+  setShaderUniform('blurV, 'blurStep, blurStep);
+  setShaderUniform('blurV, 'numSamples, numSamples);
+  setShaderUniform('blurV, 'fullSize, size);
+  setShaderUniform('blurV, 'progress, progress);
+  setShaderUniform('compose, 'progress, progress);
+}
+
+string boxBlurGlsl = "
+varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+uniform vec2 fullSize;
+
+vec4 boxFilter(vec2 uv, vec2 duv) {
+  vec4 color;
+  color = sampleInput(uv + vec2(-duv.x, -duv.y));
+  color += sampleInput(uv + vec2(duv.x, -duv.y));
+  color += sampleInput(uv + vec2(-duv.x, duv.y));
+  color += sampleInput(uv + vec2(duv.x, duv.y));
+  return 0.25 * color;
+}
+
+void main() {
+  gl_FragColor = toOutputFormat(boxFilter(sourceTextureCoordinate, 0.5 / fullSize));
+}
+";
+
+string gaussianBlurFadeGlsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+uniform float blurStep;
+uniform float numSamples;
+uniform float falloffCurve;
+uniform vec2 axis;
+uniform vec2 fullSize;
+uniform float progress;
+uniform float outro;
+
+float gauss(float x, float e) { return exp(-(x * x) / e); }
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  float progressDirection = mix(1.0 - progress, progress, step(0.5, outro));
+  float t = smoothstep(0.0, 1.0, progressDirection);
+  float kernelSizef = t * numSamples;
+  int kernelSize = int(kernelSizef);
+
+  if (kernelSize <= 1) {
+    gl_FragColor = sampleInput(uv);
+    return;
+  }
+
+  float falloff = falloffCurve * kernelSizef * 0.5;
+  float accumWeight = 0.0;
+  vec4 accumColor = vec4(0.0);
+  vec2 offset = axis * blurStep / fullSize;
+
+  const int maxSamples = 40;
+
+  for (int i = 0; i < maxSamples; i++) {
+    if (i >= kernelSize)
+      break;
+
+    float x = -0.5 * float(kernelSize - 1) + float(i);
+    float weight = gauss(x, falloff);
+    vec4 tex = sampleInput(uv + x * offset);
+    accumColor += weight * tex;
+    accumWeight += weight;
+  }
+  accumColor /= accumWeight;
+  gl_FragColor = accumColor;
+}
+";
+
+string composeGlsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+
+uniform sampler2D tex1;
+
+BaseUniformsOpenGL;
+uniform float progress;
+uniform float outro;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 base = sampleInput(uv);
+  vec4 blur = texture2D(tex1, uv);
+
+  float t = mix(1.0 - progress, progress, step(0.5, outro));
+  vec4 color = mix(base, blur, smoothstep(0.0, 0.25, t));
+  float alphaRamp = smoothstep(1.0, 0.5, t);
+  color *= alphaRamp;
+
+  gl_FragColor = toOutputFormat(color);
+}
+";

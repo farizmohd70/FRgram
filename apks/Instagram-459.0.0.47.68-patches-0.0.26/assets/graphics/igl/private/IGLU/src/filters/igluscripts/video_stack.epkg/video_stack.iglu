@@ -1,0 +1,56 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript implementation of the C++ video_stack; pixel-identical (video_stack screenshot cases). C++ stays registered for factories without a script resource loader.
+[Filter VideoStackFilter]
+
+[Init]
+fun init(Filter filter) {
+  filter.parameters = {
+    {amount = 3.0, min = 2.0, max = 7.0},
+    {position = 0.5, min = 0.0, max = 1.0},
+    {direction = 14.0, min = 0.0, max = 15.0},
+  };
+  filter.passes = {{
+      name = 'stack, inputs = {'default},
+      uniforms = { sliceCount = 3.0, position = 0.5, direction = 0.0 },
+      glslShader = glsl
+    }};
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  # Component.Direction: VERTICAL = 14 maps to 0, anything else (HORIZONTAL = 15) to 1.
+  f32 direction = 1.0;
+  if (floor(getParameterFloat('direction)) == 14.0) { direction = 0.0; }
+  setShaderUniform('stack, 'sliceCount, round(getParameterFloat('amount)));
+  setShaderUniform('stack, 'position, getParameterFloat('position));
+  setShaderUniform('stack, 'direction, direction);
+}
+
+string glsl = "varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+
+uniform float sliceCount;
+uniform float position;
+uniform float direction;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+
+  float sliceSize = 1.0 / sliceCount;
+  float maxOffset = 1.0 - sliceSize;
+
+  vec2 subD = mix(vec2(1.0, sliceCount), vec2(sliceCount, 1.0), direction);
+  vec2 localUV = fract(uv * subD);
+
+  float coord = mix(localUV.y, localUV.x, direction);
+  coord = coord * sliceSize + position * maxOffset;
+  localUV = mix(vec2(localUV.x, coord), vec2(coord, localUV.y), direction);
+
+  vec4 color = sampleInput(localUV);
+  if (sliceCount == 1.0) {
+    color = sampleInput(uv);
+  }
+
+  gl_FragColor = toOutputFormat(color);
+}
+";

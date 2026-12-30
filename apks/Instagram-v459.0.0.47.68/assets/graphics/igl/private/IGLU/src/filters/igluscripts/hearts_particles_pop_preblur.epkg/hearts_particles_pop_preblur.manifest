@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "identifier": "4c7fce6f-8dd1-43e1-9600-de4b5c7a0e21",
+  "displayName": "Heart Pop (pre-blurred)",
+  "description": "[IG Edits] Video effect name. Test variant of the Easel heart pop port that draws pre-blurred hearts instead of blurring them per frame. For performance comparison with Heart Pop (Easel port).",
+  "iglu": {
+    "legacyId": 10017,
+    "behavior": {
+      "type": "fixedIntro",
+      "durationMs": 1500,
+      "curve": "linear"
+    },
+    "customization": [
+      {
+        "name": "duration",
+        "default": 1.5,
+        "min": 0.5,
+        "max": 5.0,
+        "displayName": "Duration",
+        "displayNameDescription": "[IG Edits] Slider label controlling how long a video effect's animation lasts; exact units and range vary per effect (seconds or normalized).",
+        "displayMethod": "time"
+      }
+    ]
+  },
+  "assets": [
+    {
+      "name": "hearts_particles_pop_preblur_atlas.png"
+    }
+  ]
+}

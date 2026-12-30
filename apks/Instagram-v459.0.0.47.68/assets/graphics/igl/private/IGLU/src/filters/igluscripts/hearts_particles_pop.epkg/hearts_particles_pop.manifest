@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "identifier": "8f2bafbc-3a78-4d9c-8e5a-67c417ef6a90",
+  "displayName": "Heart Pop (Easel port)",
+  "description": "[IG Edits] Video effect name. Test port of the Easel heart pop: hearts burst across a glowing wipe that reveals the video. For performance comparison with Pop Particles.",
+  "iglu": {
+    "legacyId": 10016,
+    "behavior": {
+      "type": "fixedIntro",
+      "durationMs": 1500,
+      "curve": "linear"
+    },
+    "customization": [
+      {
+        "name": "duration",
+        "default": 1.5,
+        "min": 0.5,
+        "max": 5.0,
+        "displayName": "Duration",
+        "displayNameDescription": "[IG Edits] Slider label controlling how long a video effect's animation lasts; exact units and range vary per effect (seconds or normalized).",
+        "displayMethod": "time"
+      }
+    ]
+  },
+  "assets": [
+    {
+      "name": "hearts_particles_pop_atlas.png"
+    }
+  ]
+}

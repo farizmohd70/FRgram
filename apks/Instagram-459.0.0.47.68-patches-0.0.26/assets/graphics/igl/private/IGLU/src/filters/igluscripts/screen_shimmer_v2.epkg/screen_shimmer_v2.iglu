@@ -1,0 +1,461 @@
+[Filter ScreenShimmerV2]
+[MaskBehavior composite]
+
+
+[Init]
+fun init(Filter filter) {
+  filter.parameters = {
+    {waveWidth = 0.22, min = 0.05, max = 2.0, description = "waveWidth"},
+    {opacity = 0.05, min = 0.0, max = 1.0, description = "opacity"},
+    {type = 1.0, min = 0.0, max = 1.0, description = "type"},
+    {easeIn = 0.0, min = 0.0, max = 1.0, description = "easeIn"},
+    {easeOut = 0.049, min = 0.0, max = 1.0, description = "easeOut"},
+    {fadeIn = 0.167, min = 0.0, max = 0.5, description = "Fade the whole shimmer in over this share of the sweep (0 = no fade)"},
+    {fadeOut = 0.1, min = 0.0, max = 0.5, description = "Fade the whole shimmer out over this share of the sweep (0 = no fade)"},
+    {startPad = 0.312, min = 0.0, max = 1.5, description = "Start position: 1 starts fully off the top (worst-case safe), lower starts nearer the edge, 0 starts with the band's center on the top edge"},
+    {dipAmount = 0.1, min = 0.0, max = 1.0, description = "dipAmount"},
+    {dipSlope = 0.6, min = 0.25, max = 6.0, description = "dipSlope"},
+    {edgeGain = 5.2, min = 0.0, max = 16.0, description = "edgeGain"},
+    {edgeBlur = 2.0, min = 0.0, max = 8.0, description = "edgeBlur"},
+    {edgeAmount = 0.75, min = 0.0, max = 1.0, description = "edgeAmount"},
+    {washColor = {1.0, 1.0, 1.0, 1.0}, description = "washColor"},
+    {profileMix = 1.0, min = 0.0, max = 1.0, description = "Band shape: 0 original sine/gradient, 1 Tap and Flow edge profile"},
+    {waveRippleLead = 0.049, min = 0.0, max = 1.0, description = "Leading edge emphasis (Tap and Flow: 0.5)"},
+    {waveRippleFrontFalloff = 0.2, min = 0.0, max = 4.0, description = "Leading edge falloff (Tap and Flow: 0.7)"},
+    {waveRippleBackFalloff = 2.0, min = 0.0, max = 4.0, description = "Trailing edge falloff (Tap and Flow: 2.0)"},
+    {waveRippleSoftness = 1.0, min = 0.0, max = 3.0, description = "Band edge softness (Tap and Flow: 1.0)"},
+    {waveRippleOrganic = 0.121, min = 0.0, max = 2.0, description = "Organic warp amount (Tap and Flow: 1.0)"},
+    {waveRippleOrganicScale = 5.0, min = 0.05, max = 12.0, description = "Organic noise scale (Tap and Flow: 5.0)"},
+    {streakFade = 0.15, min = 0.01, max = 0.5, description = "Extra fade in/out for the streaks and relief, share of the sweep"},
+    {lightLeak = true, description = "Warm light streaks riding the band"},
+    {leakStrength = 0.15, min = 0.0, max = 3.0, description = "Light streak strength"},
+    {leakSize = 1.0, min = 0.1, max = 4.0, description = "Light streak length up from the band's leading edge (1 = same as the band)"},
+    {leakDensity = 10.0, min = 1.0, max = 40.0, description = "Light streaks across the screen"},
+    {leakCoreBoost = 0.3, min = 0.0, max = 6.0, description = "Extra streak strength in the band's core (follows lead and front/back falloff)"},
+    {leakCoreTightness = 12.0, min = 1.0, max = 12.0, description = "How tight the boosted core is around the band's peak"},
+    {reliefAmount = 0.62, min = 0.0, max = 3.0, description = "Fabric relief light inside the band (as Tap and Flow's tapRelief)"},
+    {reliefRadius = 2.0, min = 0.5, max = 12.0, description = "Relief light sample distance (Tap and Flow: 3.5)"},
+    {patternLap = 6000.0, min = 100.0, max = 20000.0, description = "Relief light rotation period, ms (Tap and Flow: 6000)"},
+  };
+
+  filter.passes = {
+    {
+      name = 'edges,
+      inputs = {'default},
+      scale = {0.5, 0.5},
+      uniforms = {
+        outputSize = {1080.0, 1920.0},
+        edgeGain = 4.0,
+      },
+      glslShader = edgesGlsl,
+    },
+    {
+      name = 'edgeBlurH,
+      inputs = {'edges},
+      scale = {0.5, 0.5},
+      uniforms = {
+        outputSize = {1080.0, 1920.0},
+        blurStep = 1.0,
+        axis = {1.0, 0.0},
+      },
+      glslShader = blurGlsl,
+    },
+    {
+      name = 'edgeBlurV,
+      inputs = {'edgeBlurH},
+      scale = {0.5, 0.5},
+      uniforms = {
+        outputSize = {1080.0, 1920.0},
+        blurStep = 1.0,
+        axis = {0.0, 1.0},
+      },
+      glslShader = blurGlsl,
+    },
+    {
+      name = 'compose,
+      inputs = {'default, 'edgeBlurV},
+      uniforms = {
+        outputSize = {1080.0, 1920.0},
+        phase = 0.0,
+        waveWidth = 0.5,
+        opacity = 0.6,
+        type = 0.0,
+        edgeAmount = 1.0,
+        dipAmount = 0.25,
+        dipSlope = 1.0,
+        washColor = {1.0, 1.0, 1.0, 1.0},
+        uProfile = {0.5, 0.7, 2.0, 1.0},
+        uProfileMix = 0.0,
+        uOrganic = {0.0, 5.0, 0.0, 1.0},
+        uLeak = {0.0, 1.0, 1.0, 10.0},
+        uRelief = {0.0, 3.5, 0.0, -1.0},
+        uStartReach = 0.12,
+        uLeakCore = {0.0, 3.0},
+        uMaster = 1.0,
+        igluWorkingAlphaPremultiplied = 0.0,
+      },
+      glslShader = composeGlsl,
+    }
+  };
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  vec2 size = getTextureSize('default);
+  f32 sizeScale = min(size.x, size.y) / 1080.0;
+
+  setShaderUniform('edges, 'outputSize, size);
+  setShaderUniform('edges, 'edgeGain, getParameterFloat('edgeGain));
+
+  f32 blurStep = getParameterFloat('edgeBlur) * sizeScale;
+  setShaderUniform('edgeBlurH, 'outputSize, size);
+  setShaderUniform('edgeBlurH, 'blurStep, blurStep);
+  setShaderUniform('edgeBlurV, 'outputSize, size);
+  setShaderUniform('edgeBlurV, 'blurStep, blurStep);
+
+  f32 p = clamp(getParameterFloat('progress), 0.0, 1.0);
+
+  f32 inDur = clamp(getParameterFloat('easeIn), 0.0, 1.0);
+  f32 outDur = clamp(getParameterFloat('easeOut), 0.0, 1.0);
+  f32 durSum = inDur + outDur;
+  if (durSum > 1.0) {
+    inDur = inDur / durSum;
+    outDur = outDur / durSum;
+  }
+
+  f32 total = 1.0 - 0.5 * (inDur + outDur);
+  f32 travelled = 0.5 * inDur + (p - inDur);
+
+  if (p < inDur) {
+    f32 x = p / inDur;
+    travelled = inDur * (x * x * x - 0.5 * x * x * x * x);
+  } else if (p > 1.0 - outDur) {
+    f32 y = (1.0 - p) / outDur;
+    f32 sy = y * y * y - 0.5 * y * y * y * y;
+    travelled = 0.5 * inDur + (1.0 - inDur - outDur) + outDur * (0.5 - sy);
+  }
+
+  f32 phase = travelled / total;
+
+  f32 fade = clamp(getParameterFloat('streakFade), 0.01, 0.5);
+  f32 fadeIn = clamp(p / fade, 0.0, 1.0);
+  fadeIn = fadeIn * fadeIn * (3.0 - 2.0 * fadeIn);
+  f32 fadeOut = clamp((1.0 - p) / fade, 0.0, 1.0);
+  fadeOut = fadeOut * fadeOut * (3.0 - 2.0 * fadeOut);
+  f32 envelope = fadeIn * fadeOut;
+  f32 leakOn = 0.0;
+  if (getParameterBoolean('lightLeak)) { leakOn = 1.0; }
+  f32 unit = min(size.x / 390.0, size.y / 844.0);
+
+  vec4 profile = {getParameterFloat('waveRippleLead), getParameterFloat('waveRippleFrontFalloff),
+      getParameterFloat('waveRippleBackFalloff), getParameterFloat('waveRippleSoftness)};
+  vec4 organic = {getParameterFloat('waveRippleOrganic), getParameterFloat('waveRippleOrganicScale), p * 2.2, unit};
+  vec4 leak = {leakOn * envelope, getParameterFloat('leakStrength), getParameterFloat('leakSize),
+      getParameterFloat('leakDensity)};
+
+  setShaderUniform('compose, 'edgeAmount, getParameterFloat('edgeAmount));
+  setShaderUniform('compose, 'dipAmount, getParameterFloat('dipAmount));
+  setShaderUniform('compose, 'dipSlope, max(getParameterFloat('dipSlope), 0.05));
+  setShaderUniform('compose, 'outputSize, size);
+  setShaderUniform('compose, 'phase, phase);
+  setShaderUniform('compose, 'waveWidth, max(getParameterFloat('waveWidth), 0.01));
+  setShaderUniform('compose, 'opacity, getParameterFloat('opacity));
+  setShaderUniform('compose, 'type, getParameterFloat('type));
+  setShaderUniform('compose, 'washColor, getParameterVec4('washColor));
+  setShaderUniform('compose, 'uProfile, profile);
+  setShaderUniform('compose, 'uProfileMix, getParameterFloat('profileMix));
+  setShaderUniform('compose, 'uOrganic, organic);
+  setShaderUniform('compose, 'uLeak, leak);
+  vec2 leakCore = {getParameterFloat('leakCoreBoost), getParameterFloat('leakCoreTightness)};
+  setShaderUniform('compose, 'uLeakCore, leakCore);
+
+  f32 master = 1.0;
+  f32 fadeInShare = getParameterFloat('fadeIn);
+  if (fadeInShare > 0.0) {
+    f32 m = clamp(p / fadeInShare, 0.0, 1.0);
+    master = master * m * m * (3.0 - 2.0 * m);
+  }
+  f32 fadeOutShare = getParameterFloat('fadeOut);
+  if (fadeOutShare > 0.0) {
+    f32 m = clamp((1.0 - p) / fadeOutShare, 0.0, 1.0);
+    master = master * m * m * (3.0 - 2.0 * m);
+  }
+  setShaderUniform('compose, 'uMaster, master);
+  f32 turn = 6.28318530718 * p * 2200.0 / max(getParameterFloat('patternLap), 1.0);
+  vec4 relief = {getParameterFloat('reliefAmount) * envelope, getParameterFloat('reliefRadius),
+      0.0 - 0.45 * cos(turn) + 0.89 * sin(turn), 0.0 - 0.45 * sin(turn) - 0.89 * cos(turn)};
+  setShaderUniform('compose, 'uRelief, relief);
+
+  f32 halfWidth = max(getParameterFloat('waveWidth), 0.01) * 0.5;
+  f32 frontShape = max(getParameterFloat('waveRippleSoftness) * getParameterFloat('waveRippleFrontFalloff), 0.0);
+  f32 profileOn = 0.0;
+  if (getParameterFloat('profileMix) > 0.0) { profileOn = 1.0; }
+  f32 frontReach = halfWidth * (1.0 + profileOn * frontShape);
+  f32 leakReach = leakOn * halfWidth * (1.0 + getParameterFloat('leakSize) * profileOn * frontShape);
+  f32 organicReach = getParameterFloat('waveRippleOrganic) * 58.5 * unit / size.y;
+  f32 startReach = (max(frontReach, leakReach) + getParameterFloat('dipAmount) + organicReach + 0.01)
+      * max(getParameterFloat('startPad), 0.0);
+  setShaderUniform('compose, 'uStartReach, startReach);
+}
+
+string blurGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform vec2 outputSize;
+uniform float blurStep;
+uniform vec2 axis;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec2 offset = axis * blurStep / outputSize;
+
+  vec4 c = sampleInput(uv) * 0.2270270270;
+  c += (sampleInput(uv + offset) + sampleInput(uv - offset)) * 0.1945945946;
+  c += (sampleInput(uv + offset * 2.0) + sampleInput(uv - offset * 2.0)) * 0.1216216216;
+  c += (sampleInput(uv + offset * 3.0) + sampleInput(uv - offset * 3.0)) * 0.0540540541;
+  c += (sampleInput(uv + offset * 4.0) + sampleInput(uv - offset * 4.0)) * 0.0162162162;
+
+  gl_FragColor = toOutputFormat(c);
+}
+";
+
+string edgesGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform vec2 outputSize;
+uniform float edgeGain;
+
+float luma(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec2 duv = 1.0 / outputSize;
+
+  float tl = luma(sampleInput(uv + duv * vec2(-1.0, 1.0)).rgb);
+  float tc = luma(sampleInput(uv + duv * vec2(0.0, 1.0)).rgb);
+  float tr = luma(sampleInput(uv + duv * vec2(1.0, 1.0)).rgb);
+  float ml = luma(sampleInput(uv + duv * vec2(-1.0, 0.0)).rgb);
+  float mr = luma(sampleInput(uv + duv * vec2(1.0, 0.0)).rgb);
+  float bl = luma(sampleInput(uv + duv * vec2(-1.0, -1.0)).rgb);
+  float bc = luma(sampleInput(uv + duv * vec2(0.0, -1.0)).rgb);
+  float br = luma(sampleInput(uv + duv * vec2(1.0, -1.0)).rgb);
+
+  float gx = tl + 2.0 * ml + bl - tr - 2.0 * mr - br;
+  float gy = tl + 2.0 * tc + tr - bl - 2.0 * bc - br;
+
+  float edge = clamp(sqrt(gx * gx + gy * gy) * edgeGain, 0.0, 1.0);
+
+  gl_FragColor = toOutputFormat(vec4(vec3(edge), 1.0));
+}
+";
+
+string composeGlsl = "
+precision highp float;
+uniform float igluWorkingAlphaPremultiplied;
+
+vec3 toGrade(vec4 rgba) {
+  float alphaScale = mix(1.0, max(rgba.a, step(rgba.a, 0.0)), igluWorkingAlphaPremultiplied);
+  vec3 linear = pow(clamp(rgba.rgb / alphaScale, 0.0, 1.0), vec3(2.4));
+  return mix(12.92 * linear, 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), linear));
+}
+
+vec3 fromGrade(vec3 rgb, float alpha) {
+  vec3 linear = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
+  return pow(linear, vec3(1.0 / 2.4)) * mix(1.0, alpha, igluWorkingAlphaPremultiplied);
+}
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform sampler2D auxSampler1;
+
+uniform vec2 outputSize;
+uniform float phase;
+uniform float waveWidth;
+uniform float opacity;
+uniform float type;
+uniform float edgeAmount;
+uniform float dipAmount;
+uniform float dipSlope;
+uniform vec4 washColor;
+uniform vec4 uProfile;
+uniform float uProfileMix;
+uniform vec4 uOrganic;
+uniform vec4 uLeak;
+uniform vec4 uRelief;
+uniform float uStartReach;
+uniform vec2 uLeakCore;
+uniform float uMaster;
+
+#define PI 3.14159265
+#define GRADIENT_SMOOTH 0.15
+
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+const vec3 WARM = vec3(1.0, 0.84, 0.66);
+
+vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 permute(vec4 x) { return mod289(((x * 34.0) + 10.0) * x); }
+vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+
+float snoise(vec3 v) {
+  const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+  vec3 i = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+  vec3 x1 = x0 - i1 + C.xxx;
+  vec3 x2 = x0 - i2 + C.yyy;
+  vec3 x3 = x0 - D.yyy;
+  i = mod289(i);
+  vec4 p = permute(permute(permute(i.z + vec4(0.0, i1.z, i2.z, 1.0)) + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+                   + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+  float n_ = 0.142857142857;
+  vec3 ns = n_ * D.wyz - D.xzx;
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+  vec4 b0 = vec4(x.xy, y.xy);
+  vec4 b1 = vec4(x.zw, y.zw);
+  vec4 s0 = floor(b0) * 2.0 + 1.0;
+  vec4 s1 = floor(b1) * 2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+  vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+  vec3 p0 = vec3(a0.xy, h.x);
+  vec3 p1 = vec3(a0.zw, h.y);
+  vec3 p2 = vec3(a1.xy, h.z);
+  vec3 p3 = vec3(a1.zw, h.w);
+  vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+  p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+  vec4 m = max(0.5 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+  m = m * m;
+  return 105.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+}
+
+float fbm2(vec3 p) { return 0.62 * snoise(p) + 0.31 * snoise(p * 2.03 + vec3(17.1, 9.3, 3.7)); }
+
+float bandProfile(float s, float half_, float front, float back, float lead) {
+  float soft = mix(front, back, step(s, 0.0));
+  float litv = 1.0 - smoothstep(max(half_ - soft, 0.0), half_ + soft, abs(s));
+  float x = clamp((s + half_ + back) / max(2.0 * half_ + back, 1e-3), 0.0, 1.0);
+  return litv * mix(1.0, x * x, clamp(lead, 0.0, 1.0));
+}
+
+float waveShape(float s, float halfBand, float front, float back) {
+  float profileWave = bandProfile(s, halfBand, front, back, uProfile.x);
+  if (uProfileMix >= 1.0) {
+    return profileWave;
+  }
+  float d = clamp(s / halfBand, -1.0, 1.0);
+  float sineWave = 0.5 + 0.5 * cos(d * PI);
+  float f = clamp(0.5 + 0.5 * d, 0.0, 1.0);
+  float gradientWave = clamp(
+      f * smoothstep(0.0, GRADIENT_SMOOTH, 1.0 - f) / (1.0 - GRADIENT_SMOOTH),
+      0.0, 1.0);
+  return mix(mix(sineWave, gradientWave, type), profileWave, uProfileMix);
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+
+  vec4 source = sampleInput(uv);
+  if (source.a == 0.0 || uMaster <= 0.0) {
+    gl_FragColor = toOutputFormat(source);
+    return;
+  }
+
+  float halfBand = max(waveWidth * 0.5, 0.001);
+  float maxDip = dipAmount;
+
+  float startY = 0.0 - uStartReach;
+  float endY = 1.0 + halfBand + maxDip;
+  float bandY = mix(startY, endY, phase);
+
+  float horizontal = clamp(abs(uv.x - 0.5) / 0.5, 0.0, 1.0);
+  float warped = pow(horizontal, 1.0 / max(dipSlope, 0.05));
+  float bell = 0.5 + 0.5 * cos(warped * PI);
+  float dipDirection = 1.0 - 2.0 * clamp(phase, 0.0, 1.0);
+  bandY = bandY + dipAmount * bell * dipDirection;
+
+  float front = max(uProfile.w * uProfile.y, 0.0) * halfBand + 0.001;
+  float back = max(uProfile.w * uProfile.z, 0.0) * halfBand + 0.001;
+
+  vec2 frameSize = outputSize / max(uOrganic.w, 1e-3);
+  float leakLength = max(uLeak.z, 0.05) * (1.0 - step(uLeak.x, 0.0));
+  float reachBelow = halfBand + front * max(1.0, leakLength);
+  float reachAbove = max(halfBand + back, leakLength * (2.0 * halfBand + back) - halfBand);
+  float warpReach = uOrganic.x * 90.0 * 0.7 / frameSize.y;
+  float s0 = uv.y - bandY;
+  if (s0 - warpReach > reachBelow || s0 + warpReach < -reachAbove) {
+    gl_FragColor = toOutputFormat(source);
+    return;
+  }
+
+  vec3 base = toGrade(source);
+
+  vec2 q = uv * frameSize;
+  float t = uOrganic.z;
+  float s = s0;
+  if (uOrganic.x > 0.0) {
+    float g = max(uOrganic.y, 0.05);
+    float warp = 0.45 * snoise(vec3(vec2(q.x / 200.0, q.y / 450.0) / g, t * 0.15))
+      + 0.2 * snoise(vec3(q / (70.0 * g), t * 0.25));
+    s = s0 + uOrganic.x * 90.0 * warp / frameSize.y;
+  }
+
+  float wave = waveShape(s, halfBand, front, back);
+  vec3 col = base;
+
+  if (uLeak.x > 0.0) {
+    float leakS = halfBand + (s - halfBand) / max(uLeak.z, 0.05);
+    float shape = waveShape(leakS, halfBand, front, back);
+    if (shape > 0.0) {
+      float sz = max(waveWidth * uLeak.z, 0.01);
+      float st = 0.72 + 0.28 * fbm2(vec3(uv.x * uLeak.w, 0.0, s / (0.9 * sz) + t * 0.25));
+      float core = uLeakCore.x * pow(shape, max(uLeakCore.y, 1.0));
+      float k = shape * (uLeak.y + core) * st * uLeak.x;
+      vec3 t2 = col * (1.0 + k * 0.4 * WARM);
+      vec3 ov = max(t2 - 1.0, 0.0);
+      col = min(t2, vec3(1.0));
+      col += (1.0 - col) * clamp(dot(ov, vec3(0.333)) * 0.6 + k * 0.07, 0.0, 1.0) * WARM;
+    }
+  }
+
+  if (uRelief.x > 0.001 && wave > 0.0) {
+    vec2 px = uOrganic.w / outputSize;
+    vec2 l = uRelief.zw * uRelief.y;
+    vec2 across = vec2(-l.y, l.x);
+    float rd = 0.0;
+    for (int i = -1; i <= 1; i++) {
+      vec2 o = across * (0.5 * float(i));
+      rd += dot(toGrade(sampleInput(uv + (o - l) * px)), LUMA) - dot(toGrade(sampleInput(uv + (o + l) * px)), LUMA);
+    }
+    rd /= 3.0;
+    float re = rd / 0.3;
+    col = clamp(col + uRelief.x * wave * rd * exp(-re * re) * (0.4 + 0.6 * col), 0.0, 1.0);
+  }
+
+  float edge = texture2D(auxSampler1, uv).r;
+  float edgeMask = mix(1.0, edge, edgeAmount);
+  float alpha = wave * opacity * washColor.a * edgeMask;
+  col = clamp(col + washColor.rgb * alpha, 0.0, 1.0);
+  col = mix(base, col, uMaster);
+
+  gl_FragColor = toOutputFormat(vec4(fromGrade(col, source.a), source.a));
+}
+";

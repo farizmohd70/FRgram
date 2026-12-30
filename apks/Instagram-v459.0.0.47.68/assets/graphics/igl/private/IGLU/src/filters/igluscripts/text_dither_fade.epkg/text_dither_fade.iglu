@@ -1,0 +1,144 @@
+[Filter IgluscriptTextDitherFadeFilter]
+
+# End of year 2026 Dither Fade text effect. The text holds, breaks into growing
+# pixel blocks that drop out through a noisy dither sweeping left to right, stays
+# gone briefly, then reassembles. At amount 0 the source passes through.
+
+[Init]
+fun init(Filter filter) {
+  filter.parameters = {
+    {uCycleDuration = 3.2, min = 0.5, max = 12.0, description = "Seconds for one hold, dissolve, gone, reassemble cycle"},
+    {uHoldFraction = 0.35, min = 0.0, max = 0.9, description = "Fraction of the cycle the text stays whole"},
+    {uDissolveFraction = 0.25, min = 0.05, max = 0.9, description = "Fraction of the cycle spent dissolving"},
+    {uGoneFraction = 0.1, min = 0.0, max = 0.5, description = "Fraction of the cycle the text stays gone; the rest reassembles"},
+    {uMaxAmount = 1.0, min = 0.0, max = 1.0, description = "Peak dissolve; below 1 some blocks always survive"},
+    {uMaxBlockSize = 0.12, min = 0.0, max = 0.4, description = "Largest pixel block as a fraction of font size"},
+    {uSweep = 0.6, min = 0.0, max = 2.0, description = "How far the dissolve front lags from left to right edge"},
+    {uStepsPerSecond = 15.0, min = 1.0, max = 60.0, description = "Stop-motion rate, rounded to whole steps per cycle"},
+    {uNoise = 0.85, min = 0.0, max = 1.0, description = "Dither pattern; 0 is an ordered Bayer grid, 1 is random per block"},
+  };
+
+  filter.passes = {
+    {
+      name = 'dither,
+      inputs = {'default},
+      uniforms = {
+        canvasSize = {1.0, 1.0},
+        fontSize = 100.0,
+        uAmount = 0.0,
+        uMaxBlockSize = 0.12,
+        uSweep = 0.6,
+        uNoise = 0.85,
+      },
+      glslShader = ditherGlsl,
+    },
+  };
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  vec2 size = getTextureSize('default);
+
+  # Android sends fontSize in sp, so size from the natural line height (about
+  # 1.2 em), which both hosts send in shader units.
+  f32 fontSize = min(size.x, size.y) * 0.09;
+  f32 naturalLine = getParameterFloat('lineHeight) - max(getParameterFloat('lineSpacing), 0.0);
+  if (naturalLine >= 1.0) {
+    fontSize = naturalLine / 1.2;
+  } else if (getParameterFloat('fontSize) >= 1.0) {
+    fontSize = getParameterFloat('fontSize);
+  }
+
+  f32 cycle = max(getParameterFloat('uCycleDuration), 0.1);
+  f32 time = max(getParameterFloat('time_sec), 0.0);
+  f32 wrappedTime = time - floor(time / cycle) * cycle;
+  f32 stepCount = max(round(cycle * max(getParameterFloat('uStepsPerSecond), 1.0)), 1.0);
+  f32 stepDuration = cycle / stepCount;
+  f32 progress = floor(wrappedTime / stepDuration) * stepDuration / cycle;
+
+  f32 hold = max(getParameterFloat('uHoldFraction), 0.0);
+  f32 dissolve = max(getParameterFloat('uDissolveFraction), 0.001);
+  f32 gone = max(getParameterFloat('uGoneFraction), 0.0);
+  f32 phaseScale = min(0.8 / (hold + dissolve + gone), 1.0);
+  f32 holdEnd = hold * phaseScale;
+  f32 dissolveEnd = holdEnd + dissolve * phaseScale;
+  f32 goneEnd = dissolveEnd + gone * phaseScale;
+  f32 reassemble = 1.0 - goneEnd;
+
+  f32 amount = 0.0;
+  if (progress >= holdEnd) {
+    f32 t = min((progress - holdEnd) / (dissolveEnd - holdEnd), 1.0);
+    amount = t * t * (3.0 - 2.0 * t);
+  }
+  if (progress >= goneEnd) {
+    f32 t = min((progress - goneEnd) / reassemble, 1.0);
+    amount = 1.0 - t * t * (3.0 - 2.0 * t);
+  }
+  amount = amount * getParameterFloat('uMaxAmount);
+
+  setShaderUniform('dither, 'canvasSize, size);
+  setShaderUniform('dither, 'fontSize, fontSize);
+  setShaderUniform('dither, 'uAmount, amount);
+  setShaderUniform('dither, 'uMaxBlockSize, getParameterFloat('uMaxBlockSize));
+  setShaderUniform('dither, 'uSweep, getParameterFloat('uSweep));
+  setShaderUniform('dither, 'uNoise, getParameterFloat('uNoise));
+}
+
+string ditherGlsl = "
+precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+
+uniform vec2 canvasSize;
+uniform float fontSize;
+uniform float uAmount;
+uniform float uMaxBlockSize;
+uniform float uSweep;
+uniform float uNoise;
+
+float bayer2(vec2 cell) {
+  vec2 p = cell - 2.0 * floor(cell * 0.5);
+  return fract(p.x * 0.5 + p.y * p.y * 0.75);
+}
+
+float bayer4(vec2 cell) { return bayer2(floor(cell * 0.5)) * 0.25 + bayer2(cell); }
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  vec4 source = sampleInput(sourceTextureCoordinate);
+  if (uAmount <= 0.0) {
+    gl_FragColor = toOutputFormat(source);
+    return;
+  }
+
+  float fontTexels = max(fontSize * mix(1.0, 2.0, step(UP, 0.0)), 1.0);
+  float blockTexels = max(floor(mix(1.0, max(uMaxBlockSize * fontTexels, 1.0), uAmount) + 0.5), 1.0);
+
+  vec2 pixel = sourceTextureCoordinate * canvasSize;
+  vec2 cell = floor(pixel / blockTexels);
+  vec2 blockOrigin = cell * blockTexels;
+  vec2 quarter = vec2(blockTexels * 0.25);
+  vec4 block = sampleInput((blockOrigin + quarter) / canvasSize);
+  block += sampleInput((blockOrigin + vec2(3.0, 1.0) * quarter) / canvasSize);
+  block += sampleInput((blockOrigin + vec2(1.0, 3.0) * quarter) / canvasSize);
+  block += sampleInput((blockOrigin + vec2(3.0, 3.0) * quarter) / canvasSize);
+  block *= 0.25;
+
+  float sweepPosition = (blockOrigin.x + blockTexels * 0.5) / canvasSize.x;
+  float localAmount = clamp(uAmount * (1.0 + uSweep) - uSweep * sweepPosition, 0.0, 1.0);
+  float threshold = max(mix(bayer4(cell) + 0.03125, hash12(cell), uNoise), 0.001);
+  float keep = step(threshold, block.a * (1.0 - localAmount));
+
+  vec3 blockColor = block.rgb / max(block.a, 0.00001);
+  vec4 dithered = vec4(blockColor, 1.0) * keep;
+
+  // Blend in over the first few percent so the effect leaves the source smoothly.
+  gl_FragColor = toOutputFormat(mix(source, dithered, smoothstep(0.0, 0.08, uAmount)));
+}
+";

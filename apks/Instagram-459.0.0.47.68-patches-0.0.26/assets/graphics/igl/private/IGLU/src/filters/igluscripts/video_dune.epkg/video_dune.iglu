@@ -1,0 +1,588 @@
+[Filter Dune]
+[MaskBehavior none]
+
+# Fixed Bloom -> Flare -> Oscars grain -> full AE grade.
+# Grain shader bodies reuse common_film_grain without its dust layer.
+string lutGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D auxSampler1;
+uniform sampler2D auxSampler2;
+uniform float opacity;
+vec3 lookup(vec3 rgb, sampler2D lut) {
+  vec3 c = clamp(rgb, 0.0, 1.0) * 15.0;
+  float slice = floor(c.b);
+  vec2 uv = (vec2(c.r + slice * 16.0, c.g) + 0.5) / vec2(256.0, 16.0);
+  vec2 uvNext = (vec2(c.r + min(slice + 1.0, 15.0) * 16.0, c.g) + 0.5) / vec2(256.0, 16.0);
+  return mix(texture2D(lut, uv).rgb, texture2D(lut, uvNext).rgb, fract(c.b));
+}
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 original = sampleInput(uv);
+  if (opacity <= 0.0) {
+    gl_FragColor = toOutputFormat(original);
+    return;
+  }
+  vec4 base = texture2D(auxSampler1, uv);
+  vec3 rgb = base.rgb / max(base.a, 0.00001);
+  vec4 graded = vec4(lookup(rgb, auxSampler2) * base.a, base.a);
+  // Blend after output conversion so both endpoints use the same encoding.
+  gl_FragColor = mix(toOutputFormat(original), toOutputFormat(graded), clamp(opacity, 0.0, 1.0));
+}";
+
+string glslNoise = "precision highp float;
+  BaseUniformsOpenGL;
+  varying vec2 textureCoordinate;
+
+  uniform vec2 noiseSize;
+  uniform float seed;
+  uniform float scale;
+  uniform float time;
+  uniform float framerate;
+
+  float rand(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    float scl = mix(0.5, 2.0, scale);
+    vec2 uv = textureCoordinate * scl * noiseSize + seed;
+    float t = floor(time * framerate);
+    float r = rand(floor(uv) + t);
+    float g = rand(floor(uv + noiseSize) + t);
+    float b = rand(floor(uv + noiseSize * 2.0) + t);
+    gl_FragColor = vec4(r, g, b, 1.0);
+  }";
+
+string glslGrainComposite = "precision highp float;
+  varying vec2 sourceTextureCoordinate;
+
+  uniform sampler2D auxSampler1;
+
+  uniform vec2 outputSize;
+  uniform float grainAmt;
+  uniform float grainContrast;
+  uniform float grainScale;
+  uniform float grainBrightness;
+  uniform float grainSaturation;
+  uniform float sourceBlur;
+  uniform float compositeStrength;
+
+  float luma(vec3 color) {
+    return dot(color, vec3(0.299, 0.587, 0.114));
+  }
+
+  vec3 brightnessContrast(vec3 value, float brightness, float contrast) {
+    return (value - 0.5 + brightness) * (1.0 + contrast) + 0.5;
+  }
+
+  vec3 saturation(vec3 color, float amount) {
+    return mix(vec3(dot(vec3(0.299, 0.587, 0.114), color)), color, amount);
+  }
+
+  void main() {
+    vec2 aspect = vec2(1.0, outputSize.y / outputSize.x);
+    vec2 uv = sourceTextureCoordinate * aspect;
+
+    vec4 scaleXS = texture2D(auxSampler1, fract(uv / grainScale));
+    vec4 scaleS  = texture2D(auxSampler1, fract(vec2(1.0 - uv.x, uv.y) * 0.9 / grainScale));
+    vec4 scaleM  = texture2D(auxSampler1, fract(vec2(uv.x, 1.0 - uv.y) * 0.8 / grainScale));
+    vec4 scaleL  = texture2D(auxSampler1, fract(vec2(1.0 - uv) * 0.7 / grainScale));
+
+    vec4 grain = scaleXS * 3.0 + scaleS * 0.6 + scaleM * 0.3 + scaleL * 0.1;
+    grain /= 4.0;
+    grain = smoothstep(0.0, 1.0, grain);
+    grain.rgb = brightnessContrast(grain.rgb, grainBrightness, grainContrast);
+    grain = mix(grain, smoothstep(0.0, 1.0, grain), 0.9);
+    grain = grain * 2.0 - 1.0;
+
+    grain.rgb = saturation(grain.rgb, grainSaturation) * 0.9;
+
+    vec2 texel = sourceBlur / (aspect * 675.0);
+    vec2 st = sourceTextureCoordinate + grain.xy * 0.002 * texel;
+    vec4 color = sampleInput(st);
+
+    color += sampleInput(st + vec2(texel.x, 0.0));
+    color += sampleInput(st - vec2(texel.x, 0.0));
+    color += sampleInput(st + vec2(0.0, texel.y));
+    color += sampleInput(st - vec2(0.0, texel.y));
+    color /= 5.0;
+
+    color.rgb /= max(color.a, 0.001);
+    color.rgb += grain.rgb * grainAmt;
+    color.rgb = clamp(color.rgb, 0.0, 1.0);
+    color.rgb *= color.a;
+
+    gl_FragColor = toOutputFormat(mix(sampleInput(sourceTextureCoordinate), color, compositeStrength));
+  }";
+
+string thresholdGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform float threshold;
+void main() {
+  vec4 base = sampleInput(sourceTextureCoordinate);
+  vec3 rgb = base.rgb / max(base.a, 0.00001);
+  float luminance = dot(rgb, vec3(0.3, 0.6, 0.1));
+  gl_FragColor = vec4(rgb * smoothstep(threshold - 0.2, threshold + 0.2, luminance) * base.a, base.a);
+}";
+
+string kawaseDownGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform vec2 passSize;
+uniform float offset;
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  if (offset <= 0.0) {
+    gl_FragColor = toOutputFormat(sampleInput(uv));
+    return;
+  }
+  vec2 halfpixel = offset / passSize;
+  vec4 sum = sampleInput(uv) * 4.0;
+  sum += sampleInput(uv - halfpixel);
+  sum += sampleInput(uv + halfpixel);
+  sum += sampleInput(uv + vec2(halfpixel.x, -halfpixel.y));
+  sum += sampleInput(uv - vec2(halfpixel.x, -halfpixel.y));
+  gl_FragColor = toOutputFormat(sum / 8.0);
+}";
+
+string kawaseUpGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform vec2 passSize;
+uniform float offset;
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  if (offset <= 0.0) {
+    gl_FragColor = toOutputFormat(sampleInput(uv));
+    return;
+  }
+  vec2 halfpixel = offset / passSize;
+  vec4 sum = sampleInput(uv + vec2(-halfpixel.x * 2.0, 0.0));
+  sum += sampleInput(uv + vec2(0.0, halfpixel.y * 2.0));
+  sum += sampleInput(uv + vec2(halfpixel.x * 2.0, 0.0));
+  sum += sampleInput(uv + vec2(0.0, -halfpixel.y * 2.0));
+  sum += sampleInput(uv + vec2(-halfpixel.x, -halfpixel.y)) * 2.0;
+  sum += sampleInput(uv + vec2(-halfpixel.x, halfpixel.y)) * 2.0;
+  sum += sampleInput(uv + vec2(halfpixel.x, -halfpixel.y)) * 2.0;
+  sum += sampleInput(uv + vec2(halfpixel.x, halfpixel.y)) * 2.0;
+  gl_FragColor = toOutputFormat(sum / 12.0);
+}";
+
+string bloomGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D auxSampler1;
+uniform vec2 passSize;
+uniform float offset;
+uniform float bloomStrength;
+vec3 reconstruct(vec2 uv) {
+  if (offset <= 0.0) { return texture2D(auxSampler1, uv).rgb; }
+  vec2 halfpixel = offset / passSize;
+  vec3 sum = texture2D(auxSampler1, uv + vec2(-halfpixel.x * 2.0, 0.0)).rgb;
+  sum += texture2D(auxSampler1, uv + vec2(0.0, halfpixel.y * 2.0)).rgb;
+  sum += texture2D(auxSampler1, uv + vec2(halfpixel.x * 2.0, 0.0)).rgb;
+  sum += texture2D(auxSampler1, uv + vec2(0.0, -halfpixel.y * 2.0)).rgb;
+  sum += texture2D(auxSampler1, uv + vec2(-halfpixel.x, -halfpixel.y)).rgb * 2.0;
+  sum += texture2D(auxSampler1, uv + vec2(-halfpixel.x, halfpixel.y)).rgb * 2.0;
+  sum += texture2D(auxSampler1, uv + vec2(halfpixel.x, -halfpixel.y)).rgb * 2.0;
+  sum += texture2D(auxSampler1, uv + vec2(halfpixel.x, halfpixel.y)).rgb * 2.0;
+  return sum / 12.0;
+}
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 base = sampleInput(uv);
+  // No separate full-size upsample target: reconstruct directly into composite.
+  vec3 glow = reconstruct(uv);
+  gl_FragColor = toOutputFormat(vec4(clamp(base.rgb + glow * 0.75 * max(bloomStrength, 0.0), 0.0, base.a), base.a));
+}";
+
+string flareGlsl = "varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+
+// Legacy shaders were compiled with highp as the default float precision.
+precision highp float;
+precision highp float;
+
+uniform float time;
+uniform float amount;
+uniform vec2 outputSize;
+
+uniform float flareBrightness;
+uniform float flareSaturation;
+uniform float flickerAmount;
+uniform float flickerRate;
+uniform float angleSpeed;
+uniform float angleWidth;
+uniform vec3 flareColor;
+
+const vec2 flareOrigin = vec2(-0.25, -0.5);
+const float flickerSpeed = 0.5;
+const float flickerSpeed2 = 3.0;
+
+vec3 lensflare(vec2 uv, vec2 pos) {
+  float intensity = flareBrightness;
+  vec2 main = uv - pos;
+  vec2 uvd = uv * (length(uv / 1.85));
+
+  float dist = length(main);
+  dist = pow(dist, 0.1);
+
+  float f1 = max(0.01 - pow(length(uv - 1.0 * pos), 1.9), 0.1) * 0.2;
+
+  float f2 = max(0.5 / (1.0 + 32.0 * pow(length(uvd + 0.7 * pos), 1.5)), 0.0) * 0.08;
+  float f22 = max(0.5 / (1.0 + 32.0 * pow(length(uvd + 0.75 * pos), 1.5)), 0.0) * 0.06;
+  float f23 = max(0.5 / (1.0 + 32.0 * pow(length(uvd + 0.8 * pos), 1.5)), 0.0) * 0.04;
+
+  vec2 uvx = mix(uv, uvd, -0.25);
+
+  float f4 = max(0.01 - pow(length(uvx + 0.4 * pos), 2.4), 0.0) * 1.0;
+  float f42 = max(0.01 - pow(length(uvx + 0.45 * pos), 2.4), 0.0) * 0.5;
+  float f43 = max(0.01 - pow(length(uvx + 0.5 * pos), 2.4), 0.0) * 0.3;
+
+  uvx = mix(uv, uvd, -0.4);
+
+  float f5 = max(0.011 - pow(length(uvx + 1.175 * pos), 3.25), 0.0) * 0.75;
+  float f52 = max(0.01 - pow(length(uvx + 1.2 * pos), 3.5), 0.0) * 1.0;
+  float f53 = max(0.008 - pow(length(uvx + 1.225 * pos), 3.75), 0.0) * 1.25;
+
+  uvx = mix(uv, uvd, -0.15);
+
+  float f6 = max(0.01 - pow(length(uvx + 0.3 * pos), 1.5), 0.0) * 0.55;
+  float f62 = max(0.01 - pow(length(uvx + 0.275 * pos), 1.6), 0.0) * 0.85;
+  float f63 = max(0.011 - pow(length(uvx + 0.285 * pos), 1.7), 0.0) * 0.75;
+
+  uvx = mix(uv, uvd, -0.35);
+
+  float f7 = max(0.015 - pow(length(uvx + 0.001 * pos), 1.8), 0.0) * 1.0;
+  float f72 = max(0.04 - pow(length(uvx + 0.02 * pos), 1.55), 0.0) * 0.5;
+  float f73 = max(0.0325 - pow(length(uvx + 0.025 * pos), 1.6), 0.0) * 0.85;
+
+  float f8 = max(0.03 - pow(length(uvx + 0.02 * pos), 5.3), 0.0) * 0.2;
+  float f82 = max(0.02 - pow(length(uvx + 0.04 * pos), 5.4), 0.0) * 0.15;
+  float f83 = max(0.01 - pow(length(uvx + 0.05 * pos), 5.6), 0.0) * 0.15;
+
+  vec3 c = vec3(0.0);
+
+  c.r += f2 + f4 + f5 + f6 + f7 + f8;
+  c.g += f22 + f42 + f52 + f62 + f72 + f82;
+  c.b += f23 + f43 + f53 + f63 + f73 + f83;
+
+  c = c * 1.3 + f1 - vec3(length(uvd) * 0.05);
+
+  return c * intensity;
+}
+
+vec3 cc(vec3 color, float factor, float factor2) {
+  float w = color.x + color.y + color.z;
+  return mix(color, vec3(w) * factor, w * factor2);
+}
+
+vec3 screenBlend(vec3 base, vec3 blend) {
+  return 1.0 - (1.0 - base) * (1.0 - blend);
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 base = sampleInput(uv);
+  vec2 ratio = vec2(outputSize.xy / outputSize.y);
+  float angle = time * angleSpeed;
+  vec2 flareCenter = flareOrigin - angleWidth * vec2(cos(angle), sin(angle));
+
+  float flicker = flickerAmount * (sin(time * (flickerSpeed * flickerRate) * 6.2831) * cos(time * flickerSpeed2 * 6.2831) * 0.5 + 0.5 - 1.0);
+
+  vec3 flareCol = vec3(1.2, 1.2, 1.3) * lensflare(vec2(uv.x, 0.5 - UP * (uv.y - 0.5)) * ratio, flareCenter) * flareColor;
+  flareCol = cc(flareCol, 1.0, 0.2);
+  float flareOpacity = (flareCol.r + flareCol.g + flareCol.b) / 3.0;
+  flareOpacity *= flicker - 0.2;
+  flareCol += flareOpacity;
+  float flareLuma = dot(flareCol, vec3(0.299, 0.587, 0.114));
+  flareCol = mix(vec3(flareLuma), flareCol, flareSaturation);
+
+  vec3 rgb = base.rgb / max(base.a, 0.00001);
+  vec3 screened = screenBlend(rgb, clamp(flareCol, 0.0, 1.0));
+  vec4 color = vec4(mix(rgb, screened, amount) * base.a, base.a);
+
+  gl_FragColor = toOutputFormat(color);
+}";
+
+[Init]
+fun init(Filter filter) {
+  makeTexture('video_dune_lut);
+  filter.parameters = {
+    {opacity = 1.0, min = 0.0, max = 1.0, description = "Opacity"},
+    {amount = 0.5, min = 0.0, max = 1.0, description = "Brightness"},
+    {intensity = 1.0, min = 0.0, max = 1.0, description = "Flare Intensity"}
+  };
+  filter.passes = {
+    {
+      name = 'threshold,
+      inputs = {'default},
+      bufferType = 'float16,
+      uniforms = { threshold = 0.75 },
+      glslShader = thresholdGlsl,
+    },
+    {
+      name = 'kawaseDown1,
+      inputs = {'threshold},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseDownGlsl,
+    },
+    {
+      name = 'kawaseDown2,
+      inputs = {'kawaseDown1},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseDownGlsl,
+    },
+    {
+      name = 'kawaseDown3,
+      inputs = {'kawaseDown2},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseDownGlsl,
+    },
+    {
+      name = 'kawaseDown4,
+      inputs = {'kawaseDown3},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseDownGlsl,
+    },
+    {
+      name = 'kawaseDown5,
+      inputs = {'kawaseDown4},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseDownGlsl,
+    },
+    {
+      name = 'kawaseDown6,
+      inputs = {'kawaseDown5},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseDownGlsl,
+    },
+    {
+      name = 'kawaseUp5,
+      inputs = {'kawaseDown6},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseUpGlsl,
+    },
+    {
+      name = 'kawaseUp4,
+      inputs = {'kawaseUp5},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseUpGlsl,
+    },
+    {
+      name = 'kawaseUp3,
+      inputs = {'kawaseUp4},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseUpGlsl,
+    },
+    {
+      name = 'kawaseUp2,
+      inputs = {'kawaseUp3},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseUpGlsl,
+    },
+    {
+      name = 'kawaseUp1,
+      inputs = {'kawaseUp2},
+      bufferType = 'float16,
+      uniforms = { passSize = {540.0, 960.0}, offset = 1.5 },
+      glslShader = kawaseUpGlsl,
+    },
+    {
+      name = 'bloom,
+      inputs = {'default, 'kawaseUp1},
+      uniforms = { bloomStrength = 0.5, passSize = {1080.0, 1920.0}, offset = 1.5 },
+      glslShader = bloomGlsl,
+    },
+    {
+      name = 'postFlare,
+      inputs = {'bloom},
+      uniforms = { amount = 1.0, time = 0.0, outputSize = {1080.0, 1920.0}, flareBrightness = 7.5, flareSaturation = 1.4, flickerAmount = 0.075, flickerRate = 1.0, angleSpeed = 0.0, angleWidth = 0.2, flareColor = {1.0, 1.0, 1.0} },
+      glslShader = flareGlsl,
+    },
+    {
+      name = 'postGrainNoise,
+      inputs = {'postFlare},
+      uniforms = { scale = 1.0, noiseSize = {1024.0, 1024.0}, seed = 0.0, time = 0.0, framerate = 8.0 },
+      glslShader = glslNoise,
+    },
+    {
+      name = 'postGrain,
+      inputs = {'postFlare, 'postGrainNoise},
+      uniforms = { outputSize = {1080.0, 1920.0}, grainAmt = 0.1, grainScale = 1.0, grainContrast = -0.24, grainBrightness = 0.0, grainSaturation = 0.33, sourceBlur = 0.5, compositeStrength = 1.0 },
+      glslShader = glslGrainComposite,
+    },
+    {
+      name = 'postGrade,
+      inputs = {'default, 'postGrain, 'video_dune_lut},
+      uniforms = { opacity = 1.0 },
+      glslShader = lutGlsl,
+    }
+  };
+}
+
+string lut_path = "lut_path";
+string video_dune_lut_path = "video_dune_lut_path";
+string video_dune_lut_filename = "";
+
+[PreRender]
+fun preRender(Filter filter) {
+  # A host-supplied LUT overrides the bundled package asset; video_dune_lut_path is for local testing.
+  string lut_param = getParameterString(lut_path);
+  if (lut_param == "") {
+    lut_param = getParameterString(video_dune_lut_path);
+  }
+  if (lut_param != "") {
+    string new_lut = stringAppend("textureFilePath://", lut_param);
+    if (new_lut != video_dune_lut_filename) {
+      video_dune_lut_filename = new_lut;
+      loadTexture('video_dune_lut, video_dune_lut_filename);
+    }
+  }
+  vec2 size = getTextureSize('default);
+  vec2 noiseSize = {1024.0, 1024.0};
+  f32 time = getParameterFloat('time_sec);
+  f32 brightnessControl = clamp(getParameterFloat('amount), 0.0, 1.0);
+  f32 brightness = mix(0.0, 0.4, brightnessControl * 2.0);
+  if (brightnessControl > 0.5) {
+    brightness = mix(0.4, 1.0, (brightnessControl - 0.5) * 2.0);
+  }
+  setShaderUniform('postGrade, 'opacity, clamp(getParameterFloat('opacity), 0.0, 1.0));
+  setTextureSize('postGrainNoise, noiseSize);
+  setShaderUniform('postGrain, 'outputSize, size);
+  setShaderUniform('postGrainNoise, 'time, time);
+  setShaderUniform('postFlare, 'time, time);
+  setShaderUniform('postFlare, 'outputSize, size);
+  setShaderUniform('postFlare, 'amount, mix(0.15, 0.8, clamp(getParameterFloat('intensity), 0.0, 1.0)));
+
+  f32 radius = brightness * 12.0;
+  f32 sigmaPixels = radius * min(size.x, size.y) / 1080.0;
+  f32 idealLevels = 0.5 * log2(0.9 * sigmaPixels * sigmaPixels / 2.25 + 1.0);
+  f32 levels = clamp(round(idealLevels), 0.0, 6.0);
+  levels = min(levels, floor(log2(max(min(size.x, size.y), 1.0))));
+  f32 kawaseOffset = 0.0;
+  if (levels > 0.0) {
+    kawaseOffset = sigmaPixels / sqrt((10.0 / 9.0) * (pow(4.0, levels) - 1.0));
+  }
+  setTextureSize('threshold, size);
+  setShaderUniform('threshold, 'threshold, mix(1.0, 0.5, brightness));
+
+  f32 downLevel1 = min(1.0, levels);
+  f32 downDivisor1 = pow(2.0, downLevel1);
+  vec2 downSize1 = {max(1.0, floor(size.x / downDivisor1)), max(1.0, floor(size.y / downDivisor1))};
+  f32 downOffset1 = 0.0;
+  if (1.0 <= levels) { downOffset1 = kawaseOffset; }
+  setTextureSize('kawaseDown1, downSize1);
+  setShaderUniform('kawaseDown1, 'passSize, downSize1);
+  setShaderUniform('kawaseDown1, 'offset, downOffset1);
+
+  f32 downLevel2 = min(2.0, levels);
+  f32 downDivisor2 = pow(2.0, downLevel2);
+  vec2 downSize2 = {max(1.0, floor(size.x / downDivisor2)), max(1.0, floor(size.y / downDivisor2))};
+  f32 downOffset2 = 0.0;
+  if (2.0 <= levels) { downOffset2 = kawaseOffset; }
+  setTextureSize('kawaseDown2, downSize2);
+  setShaderUniform('kawaseDown2, 'passSize, downSize2);
+  setShaderUniform('kawaseDown2, 'offset, downOffset2);
+
+  f32 downLevel3 = min(3.0, levels);
+  f32 downDivisor3 = pow(2.0, downLevel3);
+  vec2 downSize3 = {max(1.0, floor(size.x / downDivisor3)), max(1.0, floor(size.y / downDivisor3))};
+  f32 downOffset3 = 0.0;
+  if (3.0 <= levels) { downOffset3 = kawaseOffset; }
+  setTextureSize('kawaseDown3, downSize3);
+  setShaderUniform('kawaseDown3, 'passSize, downSize3);
+  setShaderUniform('kawaseDown3, 'offset, downOffset3);
+
+  f32 downLevel4 = min(4.0, levels);
+  f32 downDivisor4 = pow(2.0, downLevel4);
+  vec2 downSize4 = {max(1.0, floor(size.x / downDivisor4)), max(1.0, floor(size.y / downDivisor4))};
+  f32 downOffset4 = 0.0;
+  if (4.0 <= levels) { downOffset4 = kawaseOffset; }
+  setTextureSize('kawaseDown4, downSize4);
+  setShaderUniform('kawaseDown4, 'passSize, downSize4);
+  setShaderUniform('kawaseDown4, 'offset, downOffset4);
+
+  f32 downLevel5 = min(5.0, levels);
+  f32 downDivisor5 = pow(2.0, downLevel5);
+  vec2 downSize5 = {max(1.0, floor(size.x / downDivisor5)), max(1.0, floor(size.y / downDivisor5))};
+  f32 downOffset5 = 0.0;
+  if (5.0 <= levels) { downOffset5 = kawaseOffset; }
+  setTextureSize('kawaseDown5, downSize5);
+  setShaderUniform('kawaseDown5, 'passSize, downSize5);
+  setShaderUniform('kawaseDown5, 'offset, downOffset5);
+
+  f32 downLevel6 = min(6.0, levels);
+  f32 downDivisor6 = pow(2.0, downLevel6);
+  vec2 downSize6 = {max(1.0, floor(size.x / downDivisor6)), max(1.0, floor(size.y / downDivisor6))};
+  f32 downOffset6 = 0.0;
+  if (6.0 <= levels) { downOffset6 = kawaseOffset; }
+  setTextureSize('kawaseDown6, downSize6);
+  setShaderUniform('kawaseDown6, 'passSize, downSize6);
+  setShaderUniform('kawaseDown6, 'offset, downOffset6);
+
+  f32 upLevel5 = min(5.0, levels);
+  f32 upDivisor5 = pow(2.0, upLevel5);
+  vec2 upSize5 = {max(1.0, floor(size.x / upDivisor5)), max(1.0, floor(size.y / upDivisor5))};
+  f32 upOffset5 = 0.0;
+  if (5.0 < levels) { upOffset5 = kawaseOffset; }
+  setTextureSize('kawaseUp5, upSize5);
+  setShaderUniform('kawaseUp5, 'passSize, upSize5);
+  setShaderUniform('kawaseUp5, 'offset, upOffset5);
+
+  f32 upLevel4 = min(4.0, levels);
+  f32 upDivisor4 = pow(2.0, upLevel4);
+  vec2 upSize4 = {max(1.0, floor(size.x / upDivisor4)), max(1.0, floor(size.y / upDivisor4))};
+  f32 upOffset4 = 0.0;
+  if (4.0 < levels) { upOffset4 = kawaseOffset; }
+  setTextureSize('kawaseUp4, upSize4);
+  setShaderUniform('kawaseUp4, 'passSize, upSize4);
+  setShaderUniform('kawaseUp4, 'offset, upOffset4);
+
+  f32 upLevel3 = min(3.0, levels);
+  f32 upDivisor3 = pow(2.0, upLevel3);
+  vec2 upSize3 = {max(1.0, floor(size.x / upDivisor3)), max(1.0, floor(size.y / upDivisor3))};
+  f32 upOffset3 = 0.0;
+  if (3.0 < levels) { upOffset3 = kawaseOffset; }
+  setTextureSize('kawaseUp3, upSize3);
+  setShaderUniform('kawaseUp3, 'passSize, upSize3);
+  setShaderUniform('kawaseUp3, 'offset, upOffset3);
+
+  f32 upLevel2 = min(2.0, levels);
+  f32 upDivisor2 = pow(2.0, upLevel2);
+  vec2 upSize2 = {max(1.0, floor(size.x / upDivisor2)), max(1.0, floor(size.y / upDivisor2))};
+  f32 upOffset2 = 0.0;
+  if (2.0 < levels) { upOffset2 = kawaseOffset; }
+  setTextureSize('kawaseUp2, upSize2);
+  setShaderUniform('kawaseUp2, 'passSize, upSize2);
+  setShaderUniform('kawaseUp2, 'offset, upOffset2);
+
+  f32 upLevel1 = min(1.0, levels);
+  f32 upDivisor1 = pow(2.0, upLevel1);
+  vec2 upSize1 = {max(1.0, floor(size.x / upDivisor1)), max(1.0, floor(size.y / upDivisor1))};
+  f32 upOffset1 = 0.0;
+  if (1.0 < levels) { upOffset1 = kawaseOffset; }
+  setTextureSize('kawaseUp1, upSize1);
+  setShaderUniform('kawaseUp1, 'passSize, upSize1);
+  setShaderUniform('kawaseUp1, 'offset, upOffset1);
+
+  setShaderUniform('bloom, 'passSize, size);
+  setShaderUniform('bloom, 'offset, kawaseOffset);
+  setShaderUniform('bloom, 'bloomStrength, brightness);
+
+}

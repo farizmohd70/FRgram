@@ -1,0 +1,347 @@
+[Filter TransitionMulticlipFilmstrip]
+
+# Multiclip Filmstrip: contiguous panels descend at a fixed cruise speed.
+# The first half use Video 1; the second half use Video 2.
+# Burn ribbons travel downward faster than the strip, at uneven rates,
+# and fade before the aligned landing.
+#
+# Adapted from the Easel web tool's multiclip_filmstrip.iglu.
+
+[Init]
+fun init(Filter filter) {
+  makeTexture('transition);
+
+  filter.parameters = {
+    {burnAmount = 1.0, min = 0.0, max = 1.0, description = "Film Burn Amount"},
+    {motionBlur = 1.0, min = 0.0, max = 1.0, description = "Motion Blur"},
+    {duration = 0.6, min = 0.1, max = 5.0, description = "Duration"},
+  };
+
+  filter.passes = {{
+    name = 'strip,
+    inputs = {'default, 'transition},
+    shaderInputNames = {'default, 's_texture1},
+    uniforms = {
+      offset0 = 0.0,
+      offset1 = 0.0,
+      offsetMid = 0.0,
+      sampleSize = {1.0, 1.0},
+      blurSamples = 1.0,
+      panelCount = 4.0,
+      burnStrength = 0.0,
+      burnExposure = 0.0,
+      burnClock0 = 0.0,
+      burnClock1 = 0.0,
+      grain = 0.0,
+      seed = 0.0,
+    },
+    glslShader = glsl,
+  }};
+}
+
+# A wider shutter support with a tapered exposure produces a softer trail.
+f32 SHUTTER = 0.016667;
+
+fun softUnit(f32 x) f32 {
+  f32 v = clamp(x, 0.0, 1.0);
+  return v * v * (3.0 - 2.0 * v);
+}
+
+# The count includes the initial and final visible panels. Always add pairs
+# so both videos get the same number of complete filmstrip panels.
+fun panelCountFor(f32 duration) f32 {
+  f32 cruise = 8.0;
+  f32 launch = min(0.12, duration * 0.25);
+  f32 brake = min(0.30, duration * 0.50);
+  f32 capacity = cruise * max(duration - 0.5 * (launch + brake), 0.0) + 1.0;
+  return max(2.0, 2.0 * floor((capacity + 0.0001) / 2.0));
+}
+
+# Integral of quintic velocity. Acceleration and jerk meet the cruise/hold
+# at zero, eliminating abrupt changes at the start and braking joins.
+fun rampDistance(f32 x) f32 {
+  return x * x * x * x * (2.5 + x * (x - 3.0));
+}
+
+# Longer durations add distance, not a stretched easing curve. Ordinary
+# transitions cruise at 8 panel heights/s with a 120ms launch and at least
+# 300ms braking when duration permits. Panel-rounding spare time extends the
+# brake up to 600ms rather than turning into an abrupt stop and long hold.
+# Very short transitions compress the minimum two-panel move to fit.
+fun stripMotion(f32 time, f32 duration, f32 count) f32 {
+  f32 distance = count - 1.0;
+  f32 launch = min(0.12, duration * 0.25);
+  f32 brake = min(0.30, duration * 0.50);
+  brake = min(brake, max(0.001, 0.25 * distance - launch));
+  f32 rampLoss = 0.5 * (launch + brake);
+  f32 speed = max(8.0, distance / max(duration - rampLoss, 0.001));
+  # Keep ramps nonoverlapping and spend available duration on deceleration.
+  f32 availableBrake = 2.0 * (duration - distance / speed) - launch;
+  f32 nonoverlapBrake = 2.0 * distance / speed - launch;
+  brake = max(brake, min(0.60, min(availableBrake, nonoverlapBrake)));
+  rampLoss = 0.5 * (launch + brake);
+  f32 endTime = distance / speed + rampLoss;
+  if (time <= 0.0) {
+    return 0.0;
+  }
+  if (time >= endTime) {
+    return distance;
+  }
+  if (time < launch) {
+    return speed * launch * rampDistance(time / launch);
+  }
+  if (time <= endTime - brake) {
+    return speed * (time - 0.5 * launch);
+  }
+  return distance - speed * brake * rampDistance((endTime - time) / brake);
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  f32 p = clamp(max(getParameterFloat('progress), getParameterFloat('transition_progress)), 0.0, 1.0);
+  f32 duration = max(getParameterFloat('duration), 0.1);
+  f32 softness = softUnit((duration - 0.3) / 0.6);
+  f32 count = panelCountFor(duration);
+  f32 time = p * duration;
+  f32 phase = stripMotion(time, duration, count);
+  f32 distance = count - 1.0;
+  # Physical shutter duration stays the same as the transition grows.
+  f32 shutter = SHUTTER * getParameterFloat('motionBlur);
+  f32 o0 = stripMotion(max(time - shutter, 0.0), duration, count);
+  f32 o1 = stripMotion(min(time + shutter, duration), duration, count);
+  if (p <= 0.0 or p >= 1.0) {
+    o0 = phase;
+    o1 = phase;
+  }
+
+  # Fade the burn well before the landing, with more clear tail on long
+  # transitions. Gate the entire light/toner/grain before shutter sampling.
+  f32 envelope = softUnit(phase / 0.22) * (1.0 - softUnit((phase - (distance - 0.45)) / 0.45));
+  f32 edgeGuard = 0.033334;
+  f32 edgeFade = min(0.10, duration * 0.20);
+  f32 cleanTail = max(edgeGuard, min(0.60, duration * 0.15));
+  f32 endFade = min(0.35, duration * 0.18);
+  f32 burnOffTime = duration - cleanTail;
+  f32 edgeEnvelope = softUnit((time - edgeGuard) / edgeFade)
+    * softUnit((burnOffTime - time) / endFade);
+  if (time <= edgeGuard or time >= burnOffTime or phase >= distance - 0.000001) {
+    edgeEnvelope = 0.0;
+  }
+  f32 burn = getParameterFloat('burnAmount) * envelope * edgeEnvelope;
+  setShaderUniform('strip, 'offset0, o0);
+  setShaderUniform('strip, 'offset1, o1);
+  setShaderUniform('strip, 'offsetMid, phase);
+  vec2 sampleSize = getTextureSize('default);
+  f32 travelPixels = max(o1 - o0, 0.0) * sampleSize.y;
+  f32 samples = clamp(ceil(travelPixels * 1.5), 16.0, 96.0);
+  if (travelPixels < 0.001) {
+    samples = 1.0;
+  }
+  setShaderUniform('strip, 'sampleSize, sampleSize);
+  setShaderUniform('strip, 'blurSamples, samples);
+  setShaderUniform('strip, 'panelCount, count);
+  setShaderUniform('strip, 'burnStrength, burn * (1.0 - 0.20 * softness));
+  setShaderUniform('strip, 'burnExposure, 0.65 - 0.15 * softness);
+  f32 clockDuration = max(duration, 0.6);
+  f32 shutterProgress = shutter / duration;
+  setShaderUniform('strip, 'burnClock0, max(p - shutterProgress, 0.0) * clockDuration);
+  setShaderUniform('strip, 'burnClock1, min(p + shutterProgress, 1.0) * clockDuration);
+  setShaderUniform('strip, 'grain, 0.07 * burn * (1.0 - 0.55 * softness));
+  setShaderUniform('strip, 'seed, phase * 3.0);
+}
+
+string glsl = "
+varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+
+uniform sampler2D s_texture1;
+uniform float offset0;
+uniform float offset1;
+uniform float offsetMid;
+uniform vec2 sampleSize;
+uniform float blurSamples;
+uniform float panelCount;
+uniform float burnStrength;
+uniform float burnExposure;
+uniform float burnClock0;
+uniform float burnClock1;
+uniform float grain;
+uniform float seed;
+
+// Maps uv.y to distance from the top edge, and back, on every backend.
+float fromTop(float v) {
+  return max(UP, 0.0) + DOWN * v;
+}
+
+// Keep dark detail and a warm/lavender toner without a full-screen color cut.
+vec3 burnTone(vec3 c) {
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  float warmth = smoothstep(-0.08, 0.15, c.r - c.b);
+  vec3 shadow = vec3(0.36, 0.08, 0.22);
+  vec3 midtone = mix(vec3(0.84, 0.71, 0.95), vec3(1.0, 0.48, 0.15), warmth);
+  vec3 toner = mix(shadow, midtone, smoothstep(0.0, 0.48, l));
+  toner = mix(toner, vec3(1.0, 0.96, 0.86), smoothstep(0.42, 1.0, l));
+  return clamp(toner * (1.0 + burnExposure), 0.0, 1.0);
+}
+
+float hash(vec2 p) {
+  float base = dot(p, vec2(12.9898, 78.233));
+  float s = floor(seed);
+  float a = fract(sin(base + s * 17.0) * 43758.5453);
+  float b = fract(sin(base + (s + 1.0) * 17.0) * 43758.5453);
+  float t = fract(seed);
+  return mix(a, b, t * t * (3.0 - 2.0 * t));
+}
+
+vec2 ribbonPair(float y, float center, vec2 width) {
+  float distance = y - center;
+  distance -= 3.0 * floor(distance / 3.0 + 0.5);
+  vec2 d = distance / width;
+  return exp(-d * d);
+}
+
+// Smooth 2D density field; no per-frame random jumps or sine-band pulsing.
+float fieldHash(vec2 cell) {
+  return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float fieldNoise(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = fieldHash(cell);
+  float b = fieldHash(cell + vec2(1.0, 0.0));
+  float c = fieldHash(cell + vec2(0.0, 1.0));
+  float d = fieldHash(cell + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Advection carries the light down inside its envelope; the evolving warp
+// reshapes it in 2D, so hot islands grow, split and dissolve rather than
+// merely brightening and dimming a fixed horizontal stripe.
+float burnField(vec2 uv, float filmY, float clock) {
+  vec2 q = vec2(uv.x * 4.5, filmY * 8.0 - clock * 4.0);
+  vec2 warp = vec2(
+    fieldNoise(q * 0.58 + vec2(clock * 0.72, -clock * 0.43)),
+    fieldNoise(q * 0.58 + vec2(6.7 - clock * 0.51, clock * 0.61))
+  );
+  vec2 warped = q + (warp - 0.5) * 2.4;
+  float coarse = fieldNoise(warped);
+  float detail = fieldNoise(warped * 2.1 + vec2(9.3, -clock * 0.8));
+  float density = 0.68 * coarse + 0.32 * detail;
+  return density;
+}
+
+// The first half of the contiguous strip uses Video 1; the second half
+// uses Video 2. The last panel lands aligned, with no source-wide cut.
+vec3 stripAt(vec2 uv, float off, float clock, float cachedDensity) {
+  if (off <= 0.000001) {
+    return sampleInput(uv).rgb;
+  }
+  if (off >= panelCount - 1.000001) {
+    return texture2D(s_texture1, uv).rgb;
+  }
+  float filmY = clamp(fromTop(uv.y), 0.0, 0.999999) - off;
+  vec2 suv = vec2(uv.x, fromTop(fract(filmY)));
+  float splitY = 1.0 - 0.5 * panelCount;
+  vec3 c = filmY < splitY ? texture2D(s_texture1, suv).rgb : sampleInput(suv).rgb;
+
+  // Uniform branch before burn-only ALU; source color semantics are unchanged.
+  if (burnStrength <= 0.000001) {
+    return clamp(c, 0.0, 1.0);
+  }
+  // Trial: each band travels downward faster than the film at its own rate,
+  // with a gentle wobble whose slope never exceeds the extra speed, so every
+  // band keeps moving forward (never back up against the footage).
+  float wob = 0.12 * sin(off * 2.3 + 1.7);
+  float y1 = filmY - off * 0.55 - wob;
+  float y2 = filmY - off * 0.90 - 0.10 * sin(off * 3.1 + 4.2);
+  float y3 = filmY - off * 0.35 - 0.06 * sin(off * 1.9 + 0.6);
+  vec2 bands = ribbonPair(y1, -0.18, vec2(0.055, 0.19))
+    + ribbonPair(y2, -1.24, vec2(0.07, 0.24))
+    + ribbonPair(y3, -2.24, vec2(0.065, 0.22));
+  float core = bands.x;
+  float halo = bands.y;
+  float density = cachedDensity;
+  float islands = smoothstep(0.46, 0.71, density);
+  float movingCore = core * (0.22 + 1.85 * islands);
+  float movingHalo = halo * (0.28 + 1.10 * density);
+  float localBurn = clamp(burnStrength * movingHalo, 0.0, 1.0);
+  // Retain more source luminance under the warm halo rather than relying on
+  // darker toner midtones. Yellow-white highlights stay inside the same band.
+  c = mix(c, burnTone(c), 0.45 * localBurn);
+  vec3 hotColor = mix(vec3(1.0, 0.50, 0.10), vec3(1.0, 0.98, 0.85), islands);
+  vec3 light = 1.45 * burnStrength * (vec3(1.0, 0.48, 0.10) * 0.72 * movingHalo
+    + hotColor * 1.05 * movingCore);
+  c = 1.0 - (1.0 - c) * (1.0 - clamp(light, 0.0, 1.0));
+  c += (hash(floor(suv * vec2(720.0, 1280.0))) - 0.5) * grain * movingHalo;
+  return clamp(c, 0.0, 1.0);
+}
+
+// Reuse a small set of procedural density evaluations across the shutter.
+float fieldDensityAt(vec2 uv, float off, float clock) {
+  if (burnStrength <= 0.000001) {
+    return 0.0;
+  }
+  float filmY = clamp(fromTop(uv.y), 0.0, 0.999999) - off;
+  return burnField(uv, filmY - off * 0.6, clock);
+}
+
+float offsetAt(float f) {
+  return f < 0.5 ? mix(offset0, offsetMid, 2.0 * f)
+    : mix(offsetMid, offset1, 2.0 * f - 1.0);
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  if (blurSamples < 1.5) {
+    float clock = 0.5 * (burnClock0 + burnClock1);
+    gl_FragColor = toOutputFormat(vec4(stripAt(uv, offsetMid, clock,
+      fieldDensityAt(uv, offsetMid, clock)), 1.0));
+    return;
+  }
+  // Pixel-stable stratified jitter decorrelates repeated shutter edges.
+  // It never changes randomly between frames, avoiding added temporal flicker.
+  vec2 pixel = floor(uv * sampleSize);
+  float jitter = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+  // f advances monotonically through stratified bins; cache only two neighbors.
+  float cachedNode = -2.0;
+  float cachedLeft = 0.0;
+  float cachedRight = 0.0;
+  vec3 col = vec3(0.0);
+  float totalWeight = 0.0;
+  const int MAX_SAMPLES = 96;
+  for (int i = 0; i < MAX_SAMPLES; i++) {
+    if (float(i) >= blurSamples) {
+      break;
+    }
+    float midpoint = (float(i) + 0.5) / blurSamples;
+    float withinBin = fract(jitter + float(i) * 0.618033989);
+    float f = (float(i) + withinBin) / blurSamples;
+    // Fixed bin weights keep total exposure identical at every pixel.
+    float weight = 0.5 - 0.5 * cos(6.283185 * midpoint);
+    float off = f < 0.5 ? mix(offset0, offsetMid, 2.0 * f)
+      : mix(offsetMid, offset1, 2.0 * f - 1.0);
+    float nodePosition = f * 15.0;
+    float node = min(floor(nodePosition), 14.0);
+    if (node != cachedNode) {
+      // N=16 can skip an interval: reuse the right endpoint only when adjacent.
+      if (node == cachedNode + 1.0) {
+        cachedLeft = cachedRight;
+      } else {
+        float leftF = node / 15.0;
+        cachedLeft = fieldDensityAt(uv, offsetAt(leftF), mix(burnClock0, burnClock1, leftF));
+      }
+      float rightF = (node + 1.0) / 15.0;
+      cachedRight = fieldDensityAt(uv, offsetAt(rightF), mix(burnClock0, burnClock1, rightF));
+      cachedNode = node;
+    }
+    float density = mix(cachedLeft, cachedRight, nodePosition - node);
+    col += weight * stripAt(uv, off, mix(burnClock0, burnClock1, f), density);
+    totalWeight += weight;
+  }
+  col /= totalWeight;
+  gl_FragColor = toOutputFormat(vec4(clamp(col, 0.0, 1.0), 1.0));
+}
+";
