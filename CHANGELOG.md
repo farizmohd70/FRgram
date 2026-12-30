@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.52] - 2026-12-30
+
+### 🐛 Bug Fixes
+- **Direct accounts in search**:
+  - Unwrapped Instagram 460's search row wrappers (`LX/0T2P` → `LX/0b8A`/`LX/0b7z` → `LX/0T0U`/`LX/0W3D`) inside `DirectSearchAccounts.reorder()` so `isSuperKeyword()`, `isKeywordModel()`, and `isSearchItemModel()` actually match every row instead of returning the list unchanged.
+
 ## [0.1.51] - 2026-12-30
 
 ### 🐛 Bug Fixes
