@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.47] - 2026-12-30
+
+### 🐛 Bug Fixes
+- **FeedSeekbarFix**:
+  - Always installs `FeedSeekbarFix` from `FrostedGlassMenus.installHushGramMenus` so it runs whenever `FRgram settings` is enabled (not only when another `HushGramRowFix` patch is selected).
+  - Measures actual visual circle bounds (`innerVisualView` minus padding) instead of outer padded touch targets and clamps max toggle size to `28dp` (default `24dp`) so it matches Instagram's tag/mute buttons.
+  - Relaxes `mediaRoot` traversal (up to 8 non-scrolling wrappers of matching width, up to `+120dp` height) and raises discovery depths so `tagBtn`, `muteBtn`, `FeedSeekBar$Toggle`, and activity/repost bubbles are reliably found and lifted on Instagram `460.0.0.45.74`.
+
 ## [0.1.46] - 2026-12-30
 
 ### Changes

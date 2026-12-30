@@ -152,7 +152,7 @@ public final class FeedSeekbarFix {
     }
 
     private static void findToggles(View v, List<View> out, int depth) {
-        if (depth > 22 || v == null || v.getVisibility() != View.VISIBLE) return;
+        if (depth > 32 || v == null || v.getVisibility() != View.VISIBLE) return;
         int id = v.getId();
         if (id != View.NO_ID && (id == cachedPagerId || id == cachedSheetId)) {
             return;
@@ -173,12 +173,20 @@ public final class FeedSeekbarFix {
         ViewGroup root = frame;
         int fw = frame.getWidth();
         int fh = frame.getHeight();
-        for (int up = 0; up < 5; up++) {
+        float d = frame.getResources().getDisplayMetrics().density;
+        int maxExtraH = Math.round(120f * d);
+        for (int up = 0; up < 8; up++) {
             ViewParent p = root.getParent();
             if (!(p instanceof ViewGroup)) break;
             ViewGroup pg = (ViewGroup) p;
+            String cn = pg.getClass().getName();
+            if (cn.contains("RecyclerView") || cn.contains("ListView")
+                    || cn.contains("ScrollView") || cn.contains("ViewPager")) {
+                break;
+            }
             if (pg.canScrollVertically(1) || pg.canScrollVertically(-1)) break;
-            if (pg.getWidth() != fw || Math.abs(pg.getHeight() - fh) > 4) break;
+            if (Math.abs(pg.getWidth() - fw) > 4) break;
+            if (pg.getHeight() > fh + maxExtraH) break;
             root = pg;
         }
         return root;
@@ -242,15 +250,17 @@ public final class FeedSeekbarFix {
         collectBubbleUnits(scanRoot, toggle, seekBar, tagBtn, muteBtn,
                 rootLoc, rw, rh, d, bubbles, 0);
 
-        // 3. Size toggle visually via scaleX/scaleY to match tag/mute circle (avoids setLayoutParams
-        //    fighting with HushGram's FeedSeekBar.fit()).
+        // 3. Size toggle visually via scaleX/scaleY to match tag/mute visual circle (never padded
+        //    touch-target wrapper or HushGram's larger 28dp default).
         int targetSize = Math.round(24f * d);
-        if (tagBtn != null && tagBtn.getWidth() > 0 && tagBtn.getHeight() > 0) {
-            targetSize = Math.min(tagBtn.getWidth(), tagBtn.getHeight());
-        } else if (muteBtn != null && muteBtn.getWidth() > 0 && muteBtn.getHeight() > 0) {
-            targetSize = Math.min(muteBtn.getWidth(), muteBtn.getHeight());
+        int[] tagVb = tagBtn != null ? visualBounds(tagBtn, rootLoc) : null;
+        int[] muteVb = muteBtn != null ? visualBounds(muteBtn, rootLoc) : null;
+        if (tagVb != null && tagVb[2] > 0 && tagVb[3] > 0) {
+            targetSize = Math.min(tagVb[2], tagVb[3]);
+        } else if (muteVb != null && muteVb[2] > 0 && muteVb[3] > 0) {
+            targetSize = Math.min(muteVb[2], muteVb[3]);
         }
-        targetSize = Math.max(Math.round(20f * d), Math.min(Math.round(32f * d), targetSize));
+        targetSize = Math.max(Math.round(20f * d), Math.min(Math.round(28f * d), targetSize));
 
         int baseW = toggle.getWidth();
         int baseH = toggle.getHeight();
@@ -273,15 +283,13 @@ public final class FeedSeekbarFix {
         int targetLeft;
         int targetTop;
 
-        if (tagBtn != null) {
-            int[] tr = winBounds(tagBtn, rootLoc);
-            targetLeft = tr[0] + tr[2] + gap;
-            int tagCy = tr[1] + tr[3] / 2;
+        if (tagVb != null) {
+            targetLeft = tagVb[0] + tagVb[2] + gap;
+            int tagCy = tagVb[1] + tagVb[3] / 2;
             targetTop = tagCy - targetSize / 2;
-        } else if (muteBtn != null) {
-            int[] mr = winBounds(muteBtn, rootLoc);
-            targetLeft = Math.max(edgePad, rw - (mr[0] + mr[2]));
-            int muteCy = mr[1] + mr[3] / 2;
+        } else if (muteVb != null) {
+            targetLeft = Math.max(edgePad, rw - (muteVb[0] + muteVb[2]));
+            int muteCy = muteVb[1] + muteVb[3] / 2;
             targetTop = muteCy - targetSize / 2;
         } else {
             targetLeft = edgePad;
@@ -310,9 +318,8 @@ public final class FeedSeekbarFix {
         //    above the tag + seekbar row so everything moves up uniformly when seekbar toggles on.
         if (!bubbles.isEmpty()) {
             int rowTop = targetTop;
-            if (tagBtn != null) {
-                int[] tr = winBounds(tagBtn, rootLoc);
-                rowTop = Math.min(rowTop, tr[1]);
+            if (tagVb != null) {
+                rowTop = Math.min(rowTop, tagVb[1]);
             }
             int clusterBaseBottom = Integer.MIN_VALUE;
             for (View bubble : bubbles) {
@@ -338,7 +345,7 @@ public final class FeedSeekbarFix {
     private static void findSpecialButtons(Activity activity, View v, View toggle, View seekBar,
                                            int[] rootLoc, int rw, int rh,
                                            List<View> tagOut, List<View> muteOut, int depth) {
-        if (depth > 10 || v == null || v.getVisibility() != View.VISIBLE || v == toggle || v == seekBar) {
+        if (depth > 14 || v == null || v.getVisibility() != View.VISIBLE || v == toggle || v == seekBar) {
             return;
         }
         if (depth > 0) {
@@ -372,7 +379,7 @@ public final class FeedSeekbarFix {
                                            View tagBtn, View muteBtn,
                                            int[] rootLoc, int rw, int rh, float d,
                                            List<View> out, int depth) {
-        if (depth > 12 || v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f) {
+        if (depth > 16 || v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f) {
             return;
         }
         if (v == toggle || v == seekBar || v == tagBtn || v == muteBtn) return;
@@ -402,6 +409,22 @@ public final class FeedSeekbarFix {
                         rootLoc, rw, rh, d, out, depth + 1);
             }
         }
+    }
+
+    private static int[] visualBounds(View v, int[] rootLoc) {
+        View vis = innerVisualView(v);
+        if (vis == null) vis = v;
+        int[] wb = winBounds(vis, rootLoc);
+        int pl = vis.getPaddingLeft();
+        int pt = vis.getPaddingTop();
+        int pr = vis.getPaddingRight();
+        int pb = vis.getPaddingBottom();
+        int vw = wb[2] - pl - pr;
+        int vh = wb[3] - pt - pb;
+        if (vw > 0 && vh > 0) {
+            return new int[]{wb[0] + pl, wb[1] + pt, vw, vh};
+        }
+        return wb;
     }
 
     private static View innerVisualView(View root) {

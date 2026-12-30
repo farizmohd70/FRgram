@@ -109,6 +109,7 @@ public final class FrostedGlassMenus {
 
     public static void installHushGramMenus(Context context) {
         patchHushGramMenus = true;
+        FeedSeekbarFix.ensureInstalled(context);
         ensureInstalled(context);
     }
 
