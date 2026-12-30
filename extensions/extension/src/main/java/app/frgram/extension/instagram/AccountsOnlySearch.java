@@ -35,6 +35,7 @@ public final class AccountsOnlySearch {
 
     private static volatile boolean patchInstalled;
     private static volatile Context appContext;
+    private static volatile Object lastAnalytics;
 
     private static final ThreadLocal<Object> pendingHolder = new ThreadLocal<>();
     private static final ThreadLocal<Object> pendingState = new ThreadLocal<>();
@@ -205,18 +206,36 @@ public final class AccountsOnlySearch {
     @SuppressWarnings("unused")
     public static Object overrideFmeAction(Object sr, Object action, Object analytics) {
         try {
-            if (!isEnabled(appContext) || action != null || sr == null || analytics == null) {
+            if (!isEnabled(appContext) || action != null || sr == null) {
+                return action;
+            }
+            Object mod = analytics != null ? analytics : lastAnalytics;
+            if (mod == null) {
+                android.util.Log.d("FRgramSearch", "overrideFmeAction: analytics is null");
                 return action;
             }
             Object kw = getKeywordFromSearchResult(sr);
-            if (kw == null) return action;
+            if (kw == null) {
+                android.util.Log.d("FRgramSearch", "overrideFmeAction: kw is null");
+                return action;
+            }
             Object userTree = getUserTreeFromKeyword(kw);
-            if (userTree == null) return action;
+            if (userTree == null) {
+                return action; // Plain keyword
+            }
             Object user = wrapUserTree(userTree);
-            if (user == null) return action;
-            Object profileAction = createProfileAction(user, analytics);
-            return profileAction != null ? profileAction : action;
-        } catch (Throwable ignored) {
+            if (user == null) {
+                android.util.Log.d("FRgramSearch", "overrideFmeAction: user wrapper is null");
+                return action;
+            }
+            Object profileAction = createProfileAction(user, mod);
+            if (profileAction != null) {
+                android.util.Log.d("FRgramSearch", "overrideFmeAction: redirected to profile!");
+                return profileAction;
+            }
+            return action;
+        } catch (Throwable t) {
+            android.util.Log.d("FRgramSearch", "overrideFmeAction error: " + t);
             return action;
         }
     }
@@ -225,6 +244,15 @@ public final class AccountsOnlySearch {
     public static void beginBind(Object holder, Object suuState) {
         pendingHolder.set(holder);
         pendingState.set(suuState);
+    }
+
+    @SuppressWarnings("unused")
+    public static void beginBind(Object holder, Object suuState, Object analytics) {
+        pendingHolder.set(holder);
+        pendingState.set(suuState);
+        if (analytics != null) {
+            lastAnalytics = analytics;
+        }
     }
 
     @SuppressWarnings("unused")

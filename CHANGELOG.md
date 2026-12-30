@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.63] - 2026-12-30
+
+### Fixes
+- **Accounts only in search**: Also hooked delegating `Fme` wrappers (`LX/0T0r.Fme`, `LX/0kdU.Fme`) used by normal search typeahead, captured `lastAnalytics` directly from `LX/0T0s.A02` as fallback in `overrideFmeAction`, asserted `>=2` primary `Fme` handlers at patch time, and added `FRgramSearch` diagnostic logs.
+
 ## [0.1.62] - 2026-12-30
 
 ### Fixes / Features

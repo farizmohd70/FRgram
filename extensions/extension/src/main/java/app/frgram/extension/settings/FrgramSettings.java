@@ -57,7 +57,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.62  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.63  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -197,7 +197,7 @@ public final class FrgramSettings {
                     "Moves the linked account avatar from the right side of super-keyword rows to the left, intercepts Fme natively so tapping anywhere on the row opens the account profile directly, and adds an × button on the right to dismiss individual rows.",
                     ICON_SEARCH_USER,
                     false,
-                    "0.1.62"
+                    "0.1.63"
             ),
             new Entry(
                     "Search",

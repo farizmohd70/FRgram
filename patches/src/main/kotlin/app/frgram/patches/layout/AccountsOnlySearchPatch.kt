@@ -297,6 +297,12 @@ val accountsOnlySearchPatch = bytecodePatch(
 
         // 5. Hook every Fme handler (LX/0SYU.Fme, LX/0ZL7.Fme) so tapping ANY part of a
         //    super-keyword row passes LX/0hZn and opens the linked account profile directly.
+        if (fmeTargets.size < 2) {
+            throw PatchException(
+                "Accounts only in search: expected >=2 Fme handlers, found ${fmeTargets.size}: ${fmeTargets.map { it.first }}"
+            )
+        }
+        val hookedFmeOwners = fmeTargets.map { it.first }.toMutableSet()
         for ((ownerType, ref) in fmeTargets) {
             val ownerMut = mutableClassDefBy(ownerType)
             val methodMut = ownerMut.methods.first { m ->
@@ -327,8 +333,43 @@ val accountsOnlySearchPatch = bytecodePatch(
             )
         }
 
+        // Also hook delegating Fme wrappers (e.g. LX/0T0r.Fme used by normal search typeahead)
+        // using lastAnalytics captured from KeywordRowViewBinder.bind.
+        val wrapperTargets = mutableListOf<Pair<String, MethodReference>>()
+        classDefForEach { cd ->
+            if (cd.type in hookedFmeOwners) return@classDefForEach
+            val m = cd.methods.firstOrNull { method ->
+                method.returnType == "V" &&
+                    method.parameterTypes.size == 4 &&
+                    method.parameterTypes[0] == srClassType &&
+                    method.parameterTypes[1] == skwField.definingClass &&
+                    method.parameterTypes[2] == actInterface &&
+                    method.parameterTypes[3] == "Z" &&
+                    method.name == "Fme"
+            } ?: return@classDefForEach
+            wrapperTargets.add(cd.type to m)
+        }
+        for ((ownerType, ref) in wrapperTargets) {
+            val ownerMut = mutableClassDefBy(ownerType)
+            val methodMut = ownerMut.methods.first { m ->
+                m.name == ref.name && m.parameterTypes == ref.parameterTypes && m.returnType == ref.returnType
+            }
+            methodMut.addInstructions(
+                0,
+                """
+                    move-object/from16 v0, p1
+                    move-object/from16 v1, p3
+                    const/4 v2, 0x0
+                    invoke-static {v0, v1, v2}, $ACCOUNTS_ONLY_CLASS->overrideFmeAction(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+                    move-result-object v0
+                    check-cast v0, $actInterface
+                    move-object/from16 p3, v0
+                """.trimIndent()
+            )
+        }
+
         // 6. Hook KeywordRowViewBinder.bind (LX/0T0s.A02) with beginBind/endBind to move the
-        //    avatar left and add the individual × clear button.
+        //    avatar left, capture analyticsModule, and add the individual × clear button.
         val binderClass = mutableClassDefBy(binderRef.definingClass)
         val binderMethod = binderClass.methods.firstOrNull { m ->
             m.name == binderRef.name &&
@@ -338,7 +379,8 @@ val accountsOnlySearchPatch = bytecodePatch(
 
         val holderParamIdx = binderMethod.parameterTypes.indexOf(hType)
         val stateParamIdx = binderMethod.parameterTypes.indexOf(skwField.definingClass)
-        if (holderParamIdx < 0 || stateParamIdx < 0) {
+        val analyticsParamIdx = binderMethod.parameterTypes.indexOf(analyticsInterface)
+        if (holderParamIdx < 0 || stateParamIdx < 0 || analyticsParamIdx < 0) {
             throw PatchException("Accounts only in search: binder parameter indices not found")
         }
 
@@ -358,7 +400,8 @@ val accountsOnlySearchPatch = bytecodePatch(
             """
                 move-object/from16 v0, p$holderParamIdx
                 move-object/from16 v1, p$stateParamIdx
-                invoke-static {v0, v1}, $ACCOUNTS_ONLY_CLASS->beginBind(Ljava/lang/Object;Ljava/lang/Object;)V
+                move-object/from16 v2, p$analyticsParamIdx
+                invoke-static {v0, v1, v2}, $ACCOUNTS_ONLY_CLASS->beginBind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V
             """.trimIndent()
         )
     }

@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "app.frgram"
-version = "0.1.62"
+version = "0.1.63"
 
 patches {
     // TODO: Update this section with your project details.
