@@ -2,6 +2,13 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.62] - 2026-12-30
+
+### Fixes / Features
+- **Accounts only in search**:
+  - Intercepted `LX/0SYU.Fme` and `LX/0ZL7.Fme` natively via `overrideFmeAction` so any tap on a super-keyword row passes `LX/0hZn(LX/0R87(keyword.A02), analytics)` and opens the linked account profile directly instead of the search results page.
+  - Added a subtle `×` button on the right edge of transformed super-keyword rows to dismiss individual entries (persisted in `SharedPreferences` and cleanly restored on recycled `ViewHolder`s).
+
 ## [0.1.61] - 2026-12-30
 
 ### Fixes

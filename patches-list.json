@@ -31,7 +31,7 @@
     },
     {
       "name": "Accounts only in search",
-      "description": "Turns account super-keyword rows into direct account-style rows (avatar on left, tap opens profile directly) while keeping plain keywords untouched.",
+      "description": "Turns account super-keyword rows into direct account-style rows (avatar on left, tap opens profile directly, × button to clear individual rows) while keeping plain keywords untouched.",
       "default": true,
       "category": "Search",
       "compatiblePackages": [

@@ -16,6 +16,7 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 private const val ACCOUNTS_ONLY_CLASS = "Lapp/frgram/extension/instagram/AccountsOnlySearch;"
+private const val KEYWORD_CLASS = "Lcom/instagram/model/keyword/Keyword;"
 private const val KEYWORD_CAST_MSG = "null cannot be cast to non-null type com.instagram.search.common.recyclerview.model.KeywordSearchModel"
 private const val SEARCH_ITEM_CAST_MSG = "null cannot be cast to non-null type com.instagram.search.common.recyclerview.model.SearchItemModel"
 private const val HOLDER_CAST_MSG = "null cannot be cast to non-null type com.instagram.search.common.ui.KeywordRowViewBinder.Holder"
@@ -35,7 +36,7 @@ private val keywordBindHolderFingerprint = fingerprint {
 @Suppress("unused")
 val accountsOnlySearchPatch = bytecodePatch(
     name = "Accounts only in search",
-    description = "Turns account super-keyword rows into direct account-style rows (avatar on left, tap opens profile directly) while keeping plain keywords untouched.",
+    description = "Turns account super-keyword rows into direct account-style rows (avatar on left, tap opens profile directly, × button to clear individual rows) while keeping plain keywords untouched.",
     default = true
 ) {
     category("Search")
@@ -126,7 +127,6 @@ val accountsOnlySearchPatch = bytecodePatch(
             ?: throw PatchException("Accounts only in search: Holder avatar FrameLayout field not found")
         val leftBadgeField = holderClass.fields.firstOrNull { it.type == SIMPLE_IMAGE_VIEW }
 
-        // A02() returns the right-side CircularImageView avatar; the other CircularImageView is the left magnifying glass.
         val rightAvatarFieldName = holderClass.methods
             .firstOrNull { it.returnType == CIRCULAR_IMAGE_VIEW && it.parameterTypes.isEmpty() }
             ?.implementation?.instructions
@@ -138,7 +138,73 @@ val accountsOnlySearchPatch = bytecodePatch(
         } ?: holderClass.fields.firstOrNull { it.type == CIRCULAR_IMAGE_VIEW }
             ?: throw PatchException("Accounts only in search: Holder left icon field not found")
 
-        // 3. Populate register-safe stubs on AccountsOnlySearch.
+        // 3. Discover Fme handlers (LX/0SYU.Fme and LX/0ZL7.Fme) + profile action (LX/0hZn) + user wrapper (LX/0R87).
+        val analyticsInterface = binderRef.parameterTypes[1].toString()
+        val fmeTargets = mutableListOf<Pair<String, MethodReference>>()
+        var profileActionType: String? = null
+        var userWrapperType: String? = null
+        var actionAnalyticsFieldName: String? = null
+        var actionUserFieldName: String? = null
+        var srType: String? = null
+        var actionInterface: String? = null
+
+        classDefForEach { cd ->
+            val m = cd.methods.firstOrNull { method ->
+                method.returnType == "V" &&
+                    method.parameterTypes.size == 4 &&
+                    method.parameterTypes[1] == skwField.definingClass &&
+                    method.parameterTypes[3] == "Z" &&
+                    method.name == "Fme"
+            } ?: return@classDefForEach
+
+            val mInsns = m.implementation?.instructions?.toList() ?: return@classDefForEach
+            for (insn in mInsns) {
+                if (insn.opcode == Opcode.INSTANCE_OF) {
+                    val candType = ((insn as ReferenceInstruction).reference as TypeReference).type
+                    val candDef = classDefByOrNull(candType) ?: continue
+                    val candFields = candDef.instanceFields.toList()
+                    if (candFields.size == 2) {
+                        val aField = candFields.firstOrNull { it.type == analyticsInterface }
+                        val uField = candFields.firstOrNull { it.type != analyticsInterface }
+                        if (aField != null && uField != null) {
+                            profileActionType = candType
+                            actionAnalyticsFieldName = aField.name
+                            actionUserFieldName = uField.name
+                            userWrapperType = uField.type
+                            srType = m.parameterTypes[0].toString()
+                            actionInterface = m.parameterTypes[2].toString()
+                            fmeTargets.add(cd.type to m)
+                            break
+                        }
+                    }
+                }
+            }
+        }
+
+        val pActionType = profileActionType
+            ?: throw PatchException("Accounts only in search: profile action class (LX/0hZn) not found")
+        val uWrapperType = userWrapperType
+            ?: throw PatchException("Accounts only in search: user wrapper class (LX/0R87) not found")
+        val srClassType = srType
+            ?: throw PatchException("Accounts only in search: search result class (LX/0SRs) not found")
+        val actInterface = actionInterface
+            ?: throw PatchException("Accounts only in search: action interface (LX/0kvl) not found")
+
+        val uWrapperDef = classDefBy(uWrapperType)
+        val uWrapperCtor = uWrapperDef.methods.firstOrNull { m ->
+            m.name == "<init>" && m.parameterTypes.size == 1 && m.returnType == "V"
+        } ?: throw PatchException("Accounts only in search: user wrapper 1-arg constructor not found")
+        val userTreeType = uWrapperCtor.parameterTypes[0].toString()
+
+        val srDef = classDefBy(srClassType)
+        val kwField = srDef.instanceFields.firstOrNull { it.type == KEYWORD_CLASS }
+            ?: throw PatchException("Accounts only in search: Keyword field on $srClassType not found")
+
+        val kwDef = classDefBy(KEYWORD_CLASS)
+        val userTreeField = kwDef.instanceFields.firstOrNull { it.type == userTreeType }
+            ?: throw PatchException("Accounts only in search: userTree field ($userTreeType) on Keyword not found")
+
+        // 4. Populate register-safe stubs on AccountsOnlySearch.
         val extClass = mutableClassDefBy(ACCOUNTS_ONLY_CLASS)
         fun replaceBody(name: String, smali: String) {
             val m = extClass.methods.single { it.name == name }
@@ -191,9 +257,78 @@ val accountsOnlySearchPatch = bytecodePatch(
                 """
             )
         }
+        replaceBody(
+            "getKeywordFromSearchResult",
+            """
+                check-cast p0, $srClassType
+                iget-object v0, p0, $srClassType->${kwField.name}:$KEYWORD_CLASS
+                return-object v0
+            """
+        )
+        replaceBody(
+            "getUserTreeFromKeyword",
+            """
+                check-cast p0, $KEYWORD_CLASS
+                iget-object v0, p0, $KEYWORD_CLASS->${userTreeField.name}:$userTreeType
+                return-object v0
+            """
+        )
+        replaceBody(
+            "wrapUserTree",
+            """
+                new-instance v0, $uWrapperType
+                check-cast p0, $userTreeType
+                invoke-direct {v0, p0}, $uWrapperType-><init>($userTreeType)V
+                return-object v0
+            """
+        )
+        replaceBody(
+            "createProfileAction",
+            """
+                new-instance v0, $pActionType
+                invoke-direct {v0}, Ljava/lang/Object;-><init>()V
+                check-cast p0, $uWrapperType
+                iput-object p0, v0, $pActionType->$actionUserFieldName:$uWrapperType
+                check-cast p1, $analyticsInterface
+                iput-object p1, v0, $pActionType->$actionAnalyticsFieldName:$analyticsInterface
+                return-object v0
+            """
+        )
 
-        // 4. Hook every return-void of KeywordRowViewBinder.bind (LX/0T0s.A02) so super-keyword
-        //    rows are transformed right after Instagram finishes binding avatar, text, and click listeners.
+        // 5. Hook every Fme handler (LX/0SYU.Fme, LX/0ZL7.Fme) so tapping ANY part of a
+        //    super-keyword row passes LX/0hZn and opens the linked account profile directly.
+        for ((ownerType, ref) in fmeTargets) {
+            val ownerMut = mutableClassDefBy(ownerType)
+            val methodMut = ownerMut.methods.first { m ->
+                m.name == ref.name && m.parameterTypes == ref.parameterTypes && m.returnType == ref.returnType
+            }
+            val ownerAnalyticsField = ownerMut.instanceFields.firstOrNull { it.type == analyticsInterface }
+            val getAnalytics = if (ownerAnalyticsField != null) {
+                """
+                    move-object/from16 v0, p0
+                    iget-object v2, v0, $ownerType->${ownerAnalyticsField.name}:$analyticsInterface
+                """.trimIndent()
+            } else {
+                """
+                    move-object/from16 v2, p0
+                """.trimIndent()
+            }
+            methodMut.addInstructions(
+                0,
+                """
+                    $getAnalytics
+                    move-object/from16 v0, p1
+                    move-object/from16 v1, p3
+                    invoke-static {v0, v1, v2}, $ACCOUNTS_ONLY_CLASS->overrideFmeAction(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+                    move-result-object v0
+                    check-cast v0, $actInterface
+                    move-object/from16 p3, v0
+                """.trimIndent()
+            )
+        }
+
+        // 6. Hook KeywordRowViewBinder.bind (LX/0T0s.A02) with beginBind/endBind to move the
+        //    avatar left and add the individual × clear button.
         val binderClass = mutableClassDefBy(binderRef.definingClass)
         val binderMethod = binderClass.methods.firstOrNull { m ->
             m.name == binderRef.name &&
@@ -218,7 +353,6 @@ val accountsOnlySearchPatch = bytecodePatch(
                 """.trimIndent()
             )
         }
-        // Save holder & state at index 0 because LX/0T0s.A02 overwrites p4 and p7 before return-void.
         binderMethod.addInstructions(
             0,
             """

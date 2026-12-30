@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T13:25:00+05:30",
-  "description": "## [0.1.61] - 2026-12-30\n\n### 🐛 Fixes\n- **Accounts only in search**: Redirected click listeners on both the row root and every clickable non-avatar descendant (`redirectClicks`) to `avatarFrame.performClick()` so tapping anywhere on a transformed super-keyword row opens the account profile directly instead of the search results page.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.61/patches-0.1.61.mpp",
+  "created_at": "2026-12-30T14:30:00+05:30",
+  "description": "## [0.1.62] - 2026-12-30\n\n### ✨ Features / Fixes\n- **Accounts only in search**:\n  - Hooked Instagram's native `Fme` click dispatchers (`LX/0SYU.Fme` and `LX/0ZL7.Fme`) so tapping anywhere on a super-keyword row builds `LX/0hZn(LX/0R87(keyword.A02), analytics)` and opens the linked account profile directly instead of the search results page.\n  - Added a subtle `×` clear button on the right edge of transformed rows to dismiss individual entries (persisted in `SharedPreferences` and cleanly restored on recycled `ViewHolder`s).",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.62/patches-0.1.62.mpp",
   "signature_download_url": "",
-  "version": "0.1.61"
+  "version": "0.1.62"
 }
