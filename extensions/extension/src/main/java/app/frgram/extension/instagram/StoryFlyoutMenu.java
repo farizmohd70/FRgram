@@ -209,6 +209,25 @@ public final class StoryFlyoutMenu {
                                 lastTapY = ev.getRawY();
                                 lastTapTimeMs = SystemClock.uptimeMillis();
                             }
+                            if (action == MotionEvent.ACTION_DOWN) {
+                                Dialog d = activeFlyout.get();
+                                if (d != null && d.isShowing()) {
+                                    dismissActiveFlyout();
+                                    return true;
+                                }
+                            }
+                        } else if ("dispatchKeyEvent".equals(method.getName()) && args != null && args.length == 1
+                                && args[0] instanceof android.view.KeyEvent) {
+                            android.view.KeyEvent ke = (android.view.KeyEvent) args[0];
+                            if (ke.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
+                                Dialog d = activeFlyout.get();
+                                if (d != null && d.isShowing()) {
+                                    if (ke.getAction() == android.view.KeyEvent.ACTION_UP) {
+                                        dismissActiveFlyout();
+                                    }
+                                    return true;
+                                }
+                            }
                         }
                         try {
                             return method.invoke(orig, args);
@@ -723,29 +742,12 @@ public final class StoryFlyoutMenu {
             w.setBackgroundDrawable(new ColorDrawable(0));
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND
                     | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
-                    | WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-            w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    | WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
                     | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            w.setNavigationBarColor(Color.TRANSPARENT);
-            w.setStatusBarColor(Color.TRANSPARENT);
-            if (Build.VERSION.SDK_INT >= 29) {
-                w.setNavigationBarContrastEnforced(false);
-                w.setStatusBarContrastEnforced(false);
-            }
-            if (Build.VERSION.SDK_INT >= 30) {
-                w.setDecorFitsSystemWindows(false);
-            }
-            try {
-                View actDecor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
-                int actVis = actDecor != null ? actDecor.getSystemUiVisibility() : 0;
-                int lightMask = actVis & (View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-                w.getDecorView().setSystemUiVisibility(
-                        View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                                | lightMask);
-            } catch (Throwable ignored) {}
+            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
 
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.gravity = gravity;
@@ -903,12 +905,12 @@ public final class StoryFlyoutMenu {
             @Override public void onViewAttachedToWindow(View v) { frostedBg.startLive(); }
             @Override public void onViewDetachedFromWindow(View v) { frostedBg.stopLive(); }
         });
-        flyout.show();
-        // Mark sheetRoot INVISIBLE so HushGram's GlassTabBar.showsASheet() returns false
-        // and keeps the see-through gesture bar active while the flyout is open.
+        // Mark sheetRoot INVISIBLE before showing the flyout so HushGram's GlassTabBar.showsASheet()
+        // returns false and keeps the see-through gesture bar active with zero flash.
         if (sheetRoot != null) {
             sheetRoot.setVisibility(View.INVISIBLE);
         }
+        flyout.show();
         card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140L).start();
     }
 

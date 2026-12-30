@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.70] - 2026-12-30
+
+### Fixes
+- **Flyout menus (Story / Post / Profile Following)**: Made the flyout `Dialog` non-focusable (`FLAG_NOT_FOCUSABLE | FLAG_WATCH_OUTSIDE_TOUCH`) and removed `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS` / system bar overrides so `InstagramMainActivity` keeps focus and HushGram's see-through gesture bar never turns black on Android 15. Added Back-key and outside-tap dismissal in `wrapWindowCallback` and moved `sheetRoot.setVisibility(View.INVISIBLE)` ahead of `flyout.show()` to prevent any 1-frame flash.
+
 ## [0.1.69] - 2026-12-30
 
 ### UI & Previews

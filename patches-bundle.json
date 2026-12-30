@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T18:45:00+05:30",
-  "description": "## [0.1.69] - 2026-12-30\n\n### UI & Previews\n- **Revamped FRgram settings**: Gradient hero banner card with active patch count pill, modern pill search bar with magnifying-glass & clear button, horizontally scrollable category chips, OLED-deep dark / crisp light cards with subtle hairline borders, jewel-like bordered icon badges, and framed preview boxes.\n- **Redrawn preview images**: Rebuilt all 13 mini-phone vector previews with gradient media backdrops, Dynamic Island chrome, realistic bottom nav glyphs, glass sheen/rim flyouts, ambient ON-phone glow, transition arrows, and OFF/ON pill badges — and added the missing **Rounded Explore search bar** preview.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.69/patches-0.1.69.mpp",
+  "created_at": "2026-12-30T18:55:00+05:30",
+  "description": "## [0.1.70] - 2026-12-30\n\n### Fixes\n- **Flyout menus (Story / Post / Profile Following)**: Switched the flyout `Dialog` to a non-focusable overlay (`FLAG_NOT_FOCUSABLE | FLAG_WATCH_OUTSIDE_TOUCH`) without `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`, keeping focus on `InstagramMainActivity` so HushGram's see-through gesture bar stays transparent with no black bar behind it. Back key and outside taps still dismiss cleanly.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.70/patches-0.1.70.mpp",
   "signature_download_url": "",
-  "version": "0.1.69"
+  "version": "0.1.70"
 }
