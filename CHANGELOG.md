@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.55] - 2026-12-30
+
+### Fixes
+- **Accounts only in search**: Fixed `SearchItemModel state field not found` patch-time error by scanning forward past `if-eqz` after `instance-of KeywordSearchModel` in `LX/0SSV;->A0A`.
+
 ## [0.1.54] - 2026-12-30
 
 ### Fixes / Changes

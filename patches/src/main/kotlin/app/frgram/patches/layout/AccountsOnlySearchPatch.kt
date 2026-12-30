@@ -101,19 +101,23 @@ val accountsOnlySearchPatch = bytecodePatch(
         val itemType = searchItemModelType ?: throw PatchException("Accounts only in search: SearchItemModel type not found")
         val stateType = stateClassType ?: throw PatchException("Accounts only in search: Typeahead state class not found")
 
-        // Find the isSuperKeyword boolean chain: instance-of kwType -> check-cast kwType -> iget-object state -> iget-boolean isSkw
-        for (i in 0 until insns.size - 3) {
+        // Find the isSuperKeyword boolean chain: instance-of kwType -> [if-eqz] -> check-cast kwType -> iget-object state -> iget-boolean isSkw
+        outer@ for (i in insns.indices) {
             if (insns[i].opcode == Opcode.INSTANCE_OF &&
-                ((insns[i] as ReferenceInstruction).reference as TypeReference).type == kwType &&
-                insns[i + 2].opcode == Opcode.IGET_OBJECT &&
-                insns[i + 3].opcode == Opcode.IGET_BOOLEAN
+                ((insns[i] as ReferenceInstruction).reference as TypeReference).type == kwType
             ) {
-                val stField = (insns[i + 2] as ReferenceInstruction).reference as FieldReference
-                val skwField = (insns[i + 3] as ReferenceInstruction).reference as FieldReference
-                if (stField.type == skwField.definingClass) {
-                    searchItemStateField = stField
-                    isSuperKeywordField = skwField
-                    break
+                for (j in i + 1 until minOf(insns.size - 1, i + 8)) {
+                    if (insns[j].opcode == Opcode.IGET_OBJECT &&
+                        insns[j + 1].opcode == Opcode.IGET_BOOLEAN
+                    ) {
+                        val stField = (insns[j] as ReferenceInstruction).reference as FieldReference
+                        val skwField = (insns[j + 1] as ReferenceInstruction).reference as FieldReference
+                        if (stField.type == skwField.definingClass) {
+                            searchItemStateField = stField
+                            isSuperKeywordField = skwField
+                            break@outer
+                        }
+                    }
                 }
             }
         }

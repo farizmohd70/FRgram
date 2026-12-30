@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T10:55:00+05:30",
-  "description": "## [0.1.54] - 2026-12-30\n\n### ✨ Fixes / Changes\n- **Accounts only in search**:\n  - Keeps plain keyword suggestions and direct account results; **only removes account super-keywords**.\n  - Hooks the master `account_super_keywords` feature flag (`LX/0W14;->A01(UserSession;)Z`) discovered from `TypeaheadSearchQuery`, shutting down super-keyword generation across REST, GraphQL, and recent searches.\n  - Filters `LX/0T6e.<init>` using `SearchItemModel.state.isSuperKeyword` (`LX/0SUu;->A0K:Z`) instead of dropping all `KeywordSearchModel` rows.\n\n### Active Patches (13)\n- **Accounts only in search**\n- **Clean profile menu**\n- **FRgram settings**\n- **Fix HushGram Reels long-press buttons**\n- **Fix HushGram Reels row buttons**\n- **Glass refresh pill**\n- **Minimal Story reply bar**\n- **Move Reels 2x speed hint**\n- **Move Reels fullscreen exit button**\n- **Post flyout menu**\n- **Profile Following flyout**\n- **Rounded Explore search bar**\n- **Story flyout menu**",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.54/patches-0.1.54.mpp",
+  "created_at": "2026-12-30T11:10:00+05:30",
+  "description": "## [0.1.55] - 2026-12-30\n\n### 🐛 Fixes\n- **Accounts only in search**: Fixed `SearchItemModel state field not found` patch-time crash by scanning forward past `if-eqz` after `instance-of` in `LX/0SSV;->A0A`.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.55/patches-0.1.55.mpp",
   "signature_download_url": "",
-  "version": "0.1.54"
+  "version": "0.1.55"
 }
