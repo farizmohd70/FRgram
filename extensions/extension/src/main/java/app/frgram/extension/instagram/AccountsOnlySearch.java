@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Removes Instagram super-keyword and keyword suggestion rows from Search so only direct
- * account results remain (MyInsta style), and tapping a result opens the profile directly.
+ * Removes Instagram account super-keyword rows from Search while keeping plain keyword
+ * suggestions and direct account results intact.
  */
 public final class AccountsOnlySearch {
 
@@ -54,14 +54,30 @@ public final class AccountsOnlySearch {
         } catch (Throwable ignored) {}
     }
 
-    /** Filled in by AccountsOnlySearchPatch: true when object is KeywordSearchModel (includes super-keywords). */
+    /** Filled in by AccountsOnlySearchPatch: true when object is KeywordSearchModel. */
     public static boolean isKeywordModel(Object item) {
         return false;
     }
 
-    /** Filled in by AccountsOnlySearchPatch: true when object is SearchItemModel (direct account/entity). */
+    /** Filled in by AccountsOnlySearchPatch: true when object is SearchItemModel. */
     public static boolean isSearchItemModel(Object item) {
         return false;
+    }
+
+    /** Filled in by AccountsOnlySearchPatch: reads SearchItemModel.state (LX/0SUu). */
+    public static Object getSearchItemState(Object item) {
+        return null;
+    }
+
+    /** Filled in by AccountsOnlySearchPatch: reads state.isSuperKeyword (LX/0SUu.A0K). */
+    public static boolean isSuperKeywordState(Object state) {
+        return false;
+    }
+
+    private static boolean isSuperKeywordModel(Object item) {
+        if (!isKeywordModel(item)) return false;
+        Object state = getSearchItemState(item);
+        return state != null && isSuperKeywordState(state);
     }
 
     @SuppressWarnings("unused")
@@ -124,30 +140,24 @@ public final class AccountsOnlySearch {
     }
 
     @SuppressWarnings("unused")
-    public static List<?> filterToAccounts(List<?> items) {
+    public static List<?> filterSuperKeywords(List<?> items) {
         try {
             if (!isEnabled(appContext) || items == null || items.isEmpty()) {
                 return items;
             }
-            List<Object> accounts = new ArrayList<>(items.size());
+            List<Object> kept = new ArrayList<>(items.size());
             boolean droppedAny = false;
             for (int i = 0; i < items.size(); i++) {
                 Object item = items.get(i);
                 if (item == null) continue;
                 Object model = unwrap(item);
-                if (model == null) continue;
-                if (isKeywordModel(model)) {
+                if (model != null && isSuperKeywordModel(model)) {
                     droppedAny = true;
                     continue;
                 }
-                if (isSearchItemModel(model)) {
-                    accounts.add(item);
-                }
+                kept.add(item);
             }
-            if (!droppedAny || accounts.isEmpty()) {
-                return items;
-            }
-            return accounts;
+            return droppedAny ? kept : items;
         } catch (Throwable ignored) {
             return items;
         }

@@ -57,7 +57,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.53  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.54  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -193,11 +193,11 @@ public final class FrgramSettings {
                     "Search Results",
                     "accounts_only_search",
                     "Accounts only in search",
-                    "Remove super-keywords and keyword rows so only direct accounts appear (MyInsta style)",
-                    "Disables account super-keyword rows and filters out keyword suggestion rows while searching so only direct @account results appear and tapping opens profiles directly. Also prevents recent accounts from converting into super-keyword rows.",
+                    "Remove account super-keywords while keeping plain keywords and direct accounts",
+                    "Disables Instagram's account super-keyword feature flag and filters out only super-keyword rows (SearchItemModel.state.isSuperKeyword) while keeping plain keyword suggestions and direct @account results.",
                     ICON_SEARCH_USER,
                     false,
-                    "0.1.53"
+                    "0.1.54"
             ),
             new Entry(
                     "Search",

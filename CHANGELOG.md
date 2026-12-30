@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.54] - 2026-12-30
+
+### Fixes / Changes
+- **Accounts only in search**:
+  - Keeps plain keyword suggestions and direct account results; **only removes account super-keywords**.
+  - Hooks the master `account_super_keywords` feature flag (`LX/0W14;->A01(UserSession;)Z`) discovered from `TypeaheadSearchQuery`, shutting down super-keyword generation across REST, GraphQL, and recent searches.
+  - Filters `LX/0T6e.<init>` using `SearchItemModel.state.isSuperKeyword` (`LX/0SUu;->A0K:Z`) instead of dropping all `KeywordSearchModel` rows.
+
 ## [0.1.53] - 2026-12-30
 
 ### ✨ Changes

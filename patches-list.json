@@ -31,7 +31,7 @@
     },
     {
       "name": "Accounts only in search",
-      "description": "Removes super-keyword and keyword suggestion rows from Search so only direct account results are shown (MyInsta style).",
+      "description": "Removes account super-keyword rows from Search while keeping plain keyword suggestions and direct account results.",
       "default": true,
       "category": "Search",
       "compatiblePackages": [

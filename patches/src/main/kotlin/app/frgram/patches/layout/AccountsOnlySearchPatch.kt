@@ -13,6 +13,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
@@ -42,7 +43,7 @@ private val recentSkwCacheFingerprint = fingerprint {
 @Suppress("unused")
 val accountsOnlySearchPatch = bytecodePatch(
     name = "Accounts only in search",
-    description = "Removes super-keyword and keyword suggestion rows from Search so only direct account results are shown (MyInsta style).",
+    description = "Removes account super-keyword rows from Search while keeping plain keyword suggestions and direct account results.",
     default = true
 ) {
     category("Search")
@@ -59,6 +60,8 @@ val accountsOnlySearchPatch = bytecodePatch(
         var keywordModelType: String? = null
         var searchItemModelType: String? = null
         var stateClassType: String? = null
+        var searchItemStateField: FieldReference? = null
+        var isSuperKeywordField: FieldReference? = null
 
         for (i in insns.indices) {
             val str = ((insns[i] as? ReferenceInstruction)?.reference as? StringReference)?.string
@@ -98,6 +101,28 @@ val accountsOnlySearchPatch = bytecodePatch(
         val itemType = searchItemModelType ?: throw PatchException("Accounts only in search: SearchItemModel type not found")
         val stateType = stateClassType ?: throw PatchException("Accounts only in search: Typeahead state class not found")
 
+        // Find the isSuperKeyword boolean chain: instance-of kwType -> check-cast kwType -> iget-object state -> iget-boolean isSkw
+        for (i in 0 until insns.size - 3) {
+            if (insns[i].opcode == Opcode.INSTANCE_OF &&
+                ((insns[i] as ReferenceInstruction).reference as TypeReference).type == kwType &&
+                insns[i + 2].opcode == Opcode.IGET_OBJECT &&
+                insns[i + 3].opcode == Opcode.IGET_BOOLEAN
+            ) {
+                val stField = (insns[i + 2] as ReferenceInstruction).reference as FieldReference
+                val skwField = (insns[i + 3] as ReferenceInstruction).reference as FieldReference
+                if (stField.type == skwField.definingClass) {
+                    searchItemStateField = stField
+                    isSuperKeywordField = skwField
+                    break
+                }
+            }
+        }
+
+        val stateField = searchItemStateField
+            ?: throw PatchException("Accounts only in search: SearchItemModel state field not found")
+        val skwField = isSuperKeywordField
+            ?: throw PatchException("Accounts only in search: isSuperKeyword field not found")
+
         val extClass = mutableClassDefBy(ACCOUNTS_ONLY_CLASS)
         extClass.methods.single { it.name == "isKeywordModel" }.replaceInstructions(
             0,
@@ -113,8 +138,24 @@ val accountsOnlySearchPatch = bytecodePatch(
                 return v0
             """.trimIndent()
         )
+        extClass.methods.single { it.name == "getSearchItemState" }.replaceInstructions(
+            0,
+            """
+                check-cast p0, ${stateField.definingClass}
+                iget-object v0, p0, ${stateField.definingClass}->${stateField.name}:${stateField.type}
+                return-object v0
+            """.trimIndent()
+        )
+        extClass.methods.single { it.name == "isSuperKeywordState" }.replaceInstructions(
+            0,
+            """
+                check-cast p0, ${skwField.definingClass}
+                iget-boolean v0, p0, ${skwField.definingClass}->${skwField.name}:Z
+                return v0
+            """.trimIndent()
+        )
 
-        // 1. Filter the typeahead UI state list (unwrapping Instagram 460 row wrappers).
+        // 1. Filter only super-keyword rows out of the typeahead UI state list (keeps plain keywords & accounts).
         val stateClass = mutableClassDefBy(stateType)
         val ctor = stateClass.methods.firstOrNull { m ->
             m.name == "<init>" && m.parameterTypes.size >= 2 && m.parameterTypes[1] == "Ljava/util/List;"
@@ -132,12 +173,45 @@ val accountsOnlySearchPatch = bytecodePatch(
         ctor.addInstructions(
             listPutIdx,
             """
-                invoke-static {v$listReg}, $ACCOUNTS_ONLY_CLASS->filterToAccounts(Ljava/util/List;)Ljava/util/List;
+                invoke-static {v$listReg}, $ACCOUNTS_ONLY_CLASS->filterSuperKeywords(Ljava/util/List;)Ljava/util/List;
                 move-result-object v$listReg
             """.trimIndent()
         )
 
-        // 2. Disable enable_account_super_keywords in both GraphQL and REST typeahead requests.
+        // 2. Disable the master account_super_keywords feature flag (LX/0W14;->A01(UserSession;)Z)
+        //    found as the first static (UserSession;)Z call inside TypeaheadSearchQuery builder.
+        val graphqlInsns = superKeywordGraphqlFingerprint.method.implementation?.instructions?.toList()
+        val skwFlagRef = graphqlInsns?.firstOrNull { insn ->
+            insn.opcode == Opcode.INVOKE_STATIC && run {
+                val ref = (insn as ReferenceInstruction).reference as MethodReference
+                ref.parameterTypes.size == 1 &&
+                    ref.parameterTypes[0] == "Lcom/instagram/common/session/UserSession;" &&
+                    ref.returnType == "Z"
+            }
+        }?.let { (it as ReferenceInstruction).reference as MethodReference }
+
+        if (skwFlagRef != null) {
+            val flagClass = mutableClassDefBy(skwFlagRef.definingClass)
+            val flagMethod = flagClass.methods.firstOrNull { m ->
+                m.name == skwFlagRef.name &&
+                    m.parameterTypes == skwFlagRef.parameterTypes &&
+                    m.returnType == skwFlagRef.returnType
+            }
+            flagMethod?.addInstructions(
+                0,
+                """
+                    invoke-static {}, $ACCOUNTS_ONLY_CLASS->shouldBypassRecentSuperKeywords()Z
+                    move-result v0
+                    if-eqz v0, :cond_frgram_skw_flag
+                    const/4 v0, 0x0
+                    return v0
+                    :cond_frgram_skw_flag
+                    nop
+                """.trimIndent()
+            )
+        }
+
+        // 3. Disable enable_account_super_keywords in both GraphQL and REST typeahead requests.
         listOf(superKeywordGraphqlFingerprint.method, superKeywordRestFingerprint.method).forEach { m ->
             val mInsns = m.implementation?.instructions?.toList() ?: return@forEach
             val strIdx = mInsns.indexOfFirst { insn ->
