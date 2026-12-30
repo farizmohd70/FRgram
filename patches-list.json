@@ -30,33 +30,6 @@
       "options": []
     },
     {
-      "name": "Accounts only in search",
-      "description": "Turns account super-keyword rows into direct account-style rows (avatar on left, tap opens profile directly, × button to clear individual rows) while keeping plain keywords untouched.",
-      "default": true,
-      "category": "Search",
-      "compatiblePackages": [
-        {
-          "packageName": "com.instagram.android",
-          "name": "Instagram",
-          "description": null,
-          "apkFileType": "APK",
-          "appIconColor": "#E1306C",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "460.0.0.45.74",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
       "name": "FRgram settings",
       "description": "Adds a FRgram settings row at the top of Instagram's Settings and activity screen.",
       "default": true,

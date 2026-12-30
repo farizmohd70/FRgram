@@ -42,7 +42,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import app.frgram.extension.instagram.AccountsOnlySearch;
 import app.frgram.extension.instagram.ExploreSearchBarFix;
 import app.frgram.extension.instagram.FeedSeekbarFix;
 import app.frgram.extension.instagram.FrostedGlassMenus;
@@ -57,7 +56,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.65  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.66  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -190,17 +189,6 @@ public final class FrgramSettings {
             ),
             new Entry(
                     "Search",
-                    "Search Results",
-                    "accounts_only_search",
-                    "Accounts only in search",
-                    "Turn super-keyword rows into direct account rows with × clear button",
-                    "Moves the linked account avatar from the right side of super-keyword rows to the left, intercepts Fme natively so tapping anywhere on the row opens the account profile directly, and adds an × button on the right to dismiss individual rows.",
-                    ICON_SEARCH_USER,
-                    false,
-                    "0.1.65"
-            ),
-            new Entry(
-                    "Search",
                     "Search Bar",
                     "rounded_explore_search_bar",
                     "Rounded Explore search bar",
@@ -297,9 +285,6 @@ public final class FrgramSettings {
         }
         if ("glass_refresh_pill".equals(e.key)) {
             return HushGramRowFix.isRefreshPillPatchInstalled();
-        }
-        if ("accounts_only_search".equals(e.key)) {
-            return AccountsOnlySearch.isPatchInstalled();
         }
         if ("rounded_explore_search_bar".equals(e.key)) {
             return ExploreSearchBarFix.isPatchInstalled();
@@ -906,8 +891,6 @@ public final class FrgramSettings {
                 checked = ReelsOverlayPositionFix.isSpeedHintEnabled(context);
             } else if ("glass_refresh_pill".equals(e.key)) {
                 checked = HushGramRowFix.isGlassRefreshPill(context);
-            } else if ("accounts_only_search".equals(e.key)) {
-                checked = AccountsOnlySearch.isEnabled(context);
             } else if ("rounded_explore_search_bar".equals(e.key)) {
                 checked = ExploreSearchBarFix.isEnabled(context);
             } else if ("story_flyout_menu".equals(e.key)) {
@@ -949,8 +932,6 @@ public final class FrgramSettings {
                     FeedSeekbarFix.setEnabled(context, isChecked);
                 } else if ("glass_refresh_pill".equals(e.key)) {
                     HushGramRowFix.setGlassRefreshPill(context, isChecked);
-                } else if ("accounts_only_search".equals(e.key)) {
-                    AccountsOnlySearch.setEnabled(context, isChecked);
                 } else if ("rounded_explore_search_bar".equals(e.key)) {
                     ExploreSearchBarFix.setEnabled(context, isChecked);
                 }

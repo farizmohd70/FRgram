@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.66] - 2026-12-30
+
+### Removed
+- **Accounts only in search**: Scrapped and removed the patch, its extension helper, settings entry, and preview hook completely (12 active patches remaining).
+
 ## [0.1.65] - 2026-12-30
 
 ### Fixes
