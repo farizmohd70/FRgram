@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.56] - 2026-12-30
+
+### Fixes
+- **Accounts only in search**: Fixed `IndexOutOfBoundsException` in `replaceInstructions` when replacing the 2-instruction `getSearchItemState` / `isSuperKeywordState` stubs with 3-instruction bodies.
+
 ## [0.1.55] - 2026-12-30
 
 ### Fixes

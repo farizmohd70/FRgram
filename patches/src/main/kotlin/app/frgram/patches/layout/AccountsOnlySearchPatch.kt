@@ -4,7 +4,7 @@ import app.frgram.patches.settings.frgramSettingsPatch
 import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.frgram.patches.shared.Constants.hookInstagramOnCreate
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.replaceInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
 import app.morphe.patcher.fingerprint
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
@@ -128,35 +128,43 @@ val accountsOnlySearchPatch = bytecodePatch(
             ?: throw PatchException("Accounts only in search: isSuperKeyword field not found")
 
         val extClass = mutableClassDefBy(ACCOUNTS_ONLY_CLASS)
-        extClass.methods.single { it.name == "isKeywordModel" }.replaceInstructions(
-            0,
+        fun replaceBody(name: String, smali: String) {
+            val m = extClass.methods.single { it.name == name }
+            val count = m.implementation?.instructions?.size ?: 0
+            if (count > 0) {
+                m.removeInstructions(0, count)
+            }
+            m.addInstructions(0, smali.trimIndent())
+        }
+        replaceBody(
+            "isKeywordModel",
             """
                 instance-of v0, p0, $kwType
                 return v0
-            """.trimIndent()
+            """
         )
-        extClass.methods.single { it.name == "isSearchItemModel" }.replaceInstructions(
-            0,
+        replaceBody(
+            "isSearchItemModel",
             """
                 instance-of v0, p0, $itemType
                 return v0
-            """.trimIndent()
+            """
         )
-        extClass.methods.single { it.name == "getSearchItemState" }.replaceInstructions(
-            0,
+        replaceBody(
+            "getSearchItemState",
             """
                 check-cast p0, ${stateField.definingClass}
                 iget-object v0, p0, ${stateField.definingClass}->${stateField.name}:${stateField.type}
                 return-object v0
-            """.trimIndent()
+            """
         )
-        extClass.methods.single { it.name == "isSuperKeywordState" }.replaceInstructions(
-            0,
+        replaceBody(
+            "isSuperKeywordState",
             """
                 check-cast p0, ${skwField.definingClass}
                 iget-boolean v0, p0, ${skwField.definingClass}->${skwField.name}:Z
                 return v0
-            """.trimIndent()
+            """
         )
 
         // 1. Filter only super-keyword rows out of the typeahead UI state list (keeps plain keywords & accounts).
