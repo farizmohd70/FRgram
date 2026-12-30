@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.60] - 2026-12-30
+
+### Fixes
+- **Accounts only in search**: Detect account super-keyword rows directly via `avatarFrame` (`VISIBLE` + `hasOnClickListeners()`) instead of `LX/0SUu.A0K`, support moving `avatarFrame` into any `ViewGroup` parent using `leftIcon`'s `LayoutParams`, and use `View.INVISIBLE` in non-`LinearLayout` parents to preserve sibling constraints.
+
 ## [0.1.59] - 2026-12-30
 
 ### Fixes

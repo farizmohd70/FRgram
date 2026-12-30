@@ -158,16 +158,18 @@ public final class AccountsOnlySearch {
             View row = getRowView(holder);
             if (row == null) return;
 
-            if (!isEnabled(appContext) || suuState == null || !isSuperKeywordState(suuState)) {
-                restoreRow(row);
-                return;
-            }
-
             final View avatarFrame = getAvatarFrameView(holder);
             final View leftIcon = getLeftIconView(holder);
             final View leftBadge = getLeftBadgeView(holder);
 
-            if (avatarFrame == null || !avatarFrame.hasOnClickListeners()) {
+            // KeywordRowViewBinder (LX/0T0s.A04) always sets avatarFrame to GONE and clears its
+            // click listener on plain keywords. Only account super-keywords have it VISIBLE with
+            // Instagram's native profile-open click listener attached.
+            boolean hasAccountAvatar = avatarFrame != null
+                    && avatarFrame.getVisibility() == View.VISIBLE
+                    && avatarFrame.hasOnClickListeners();
+
+            if (!isEnabled(appContext) || !hasAccountAvatar) {
                 restoreRow(row);
                 return;
             }
@@ -186,34 +188,31 @@ public final class AccountsOnlySearch {
                     int origLeftVis = leftIcon.getVisibility();
                     int origBadgeVis = leftBadge != null ? leftBadge.getVisibility() : View.GONE;
 
-                    // Move when sharing the same parent or into a LinearLayout/FrameLayout slot.
-                    boolean canMove = (origParent == leftParent)
-                            || (leftParent instanceof android.widget.LinearLayout)
-                            || (leftParent instanceof android.widget.FrameLayout);
-                    if (canMove) {
-                        int leftIndex = leftParent.indexOfChild(leftIcon);
-                        ViewGroup.LayoutParams leftParams = leftIcon.getLayoutParams();
+                    int leftIndex = leftParent.indexOfChild(leftIcon);
+                    ViewGroup.LayoutParams leftParams = leftIcon.getLayoutParams();
+                    boolean isLinear = leftParent instanceof android.widget.LinearLayout;
 
-                        origParent.removeView(avatarFrame);
-                        if (origParent == leftParent && origIndex < leftIndex) {
-                            leftIndex = Math.max(0, leftIndex - 1);
-                        }
-                        int insertAt = Math.min(Math.max(0, leftIndex), leftParent.getChildCount());
-                        if (leftParams != null) {
-                            leftParent.addView(avatarFrame, insertAt, leftParams);
-                        } else {
-                            leftParent.addView(avatarFrame, insertAt);
-                        }
-                        avatarFrame.setVisibility(View.VISIBLE);
-                        leftIcon.setVisibility(View.GONE);
-                        if (leftBadge != null) {
-                            leftBadge.setVisibility(View.GONE);
-                        }
-                        transformedRows.put(row, new RecycledState(
-                                avatarFrame, origParent, origIndex, origParams,
-                                leftIcon, origLeftVis, leftBadge, origBadgeVis
-                        ));
+                    origParent.removeView(avatarFrame);
+                    if (origParent == leftParent && origIndex < leftIndex) {
+                        leftIndex = Math.max(0, leftIndex - 1);
                     }
+                    int insertAt = Math.min(Math.max(0, isLinear ? leftIndex : leftIndex + 1), leftParent.getChildCount());
+                    if (leftParams != null) {
+                        leftParent.addView(avatarFrame, insertAt, leftParams);
+                    } else {
+                        leftParent.addView(avatarFrame, insertAt);
+                    }
+                    avatarFrame.setVisibility(View.VISIBLE);
+                    // In LinearLayout use GONE so it doesn't reserve double width; in
+                    // ConstraintLayout/RelativeLayout/FrameLayout use INVISIBLE to preserve anchors.
+                    leftIcon.setVisibility(isLinear ? View.GONE : View.INVISIBLE);
+                    if (leftBadge != null) {
+                        leftBadge.setVisibility(View.GONE);
+                    }
+                    transformedRows.put(row, new RecycledState(
+                            avatarFrame, origParent, origIndex, origParams,
+                            leftIcon, origLeftVis, leftBadge, origBadgeVis
+                    ));
                 }
             }
         } catch (Throwable ignored) {}
