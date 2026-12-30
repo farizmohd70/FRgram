@@ -57,7 +57,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.56  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.57  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -197,7 +197,7 @@ public final class FrgramSettings {
                     "Disables Instagram's account super-keyword feature flag and filters out only super-keyword rows (SearchItemModel.state.isSuperKeyword) while keeping plain keyword suggestions and direct @account results.",
                     ICON_SEARCH_USER,
                     false,
-                    "0.1.56"
+                    "0.1.57"
             ),
             new Entry(
                     "Search",

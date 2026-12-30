@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.57] - 2026-12-30
+
+### Fixes
+- **Accounts only in search**: Stopped dropping rows client-side in `filterSuperKeywords` so accounts are not lost when Instagram disables super-keywords via `LX/0W14;->A01` and `enable_account_super_keywords`.
+
 ## [0.1.56] - 2026-12-30
 
 ### Fixes

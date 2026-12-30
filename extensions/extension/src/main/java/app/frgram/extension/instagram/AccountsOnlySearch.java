@@ -141,25 +141,8 @@ public final class AccountsOnlySearch {
 
     @SuppressWarnings("unused")
     public static List<?> filterSuperKeywords(List<?> items) {
-        try {
-            if (!isEnabled(appContext) || items == null || items.isEmpty()) {
-                return items;
-            }
-            List<Object> kept = new ArrayList<>(items.size());
-            boolean droppedAny = false;
-            for (int i = 0; i < items.size(); i++) {
-                Object item = items.get(i);
-                if (item == null) continue;
-                Object model = unwrap(item);
-                if (model != null && isSuperKeywordModel(model)) {
-                    droppedAny = true;
-                    continue;
-                }
-                kept.add(item);
-            }
-            return droppedAny ? kept : items;
-        } catch (Throwable ignored) {
-            return items;
-        }
+        // Keep all rows returned by Instagram when LX/0W14.A01 and enable_account_super_keywords
+        // are disabled so account rows associated with former super-keywords are never dropped.
+        return items;
     }
 }
