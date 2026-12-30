@@ -1,16 +1,18 @@
 package app.frgram.extension.instagram;
 
 import android.content.Context;
+import android.view.View;
+import android.view.ViewGroup;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
- * Removes Instagram account super-keyword rows from Search while keeping plain keyword
- * suggestions and direct account results intact.
+ * Transforms Instagram account super-keyword rows in Search into direct account-style rows:
+ * moves the linked account avatar from the right to the left (replacing the magnifying glass),
+ * hides the right-side avatar container, and redirects tapping the row to open the profile
+ * directly via Instagram's own avatar click listener. Plain keyword rows are left untouched.
  */
 public final class AccountsOnlySearch {
 
@@ -19,7 +21,33 @@ public final class AccountsOnlySearch {
 
     private static volatile boolean patchInstalled;
     private static volatile Context appContext;
-    private static final ConcurrentHashMap<Class<?>, Field[]> objFieldsCache = new ConcurrentHashMap<>();
+
+    private static final Map<View, RecycledState> transformedRows =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static final class RecycledState {
+        final View avatarFrame;
+        final ViewGroup origParent;
+        final int origIndex;
+        final ViewGroup.LayoutParams origParams;
+        final View leftIcon;
+        final int origLeftIconVisibility;
+        final View leftBadge;
+        final int origLeftBadgeVisibility;
+
+        RecycledState(View avatarFrame, ViewGroup origParent, int origIndex,
+                      ViewGroup.LayoutParams origParams, View leftIcon, int origLeftIconVisibility,
+                      View leftBadge, int origLeftBadgeVisibility) {
+            this.avatarFrame = avatarFrame;
+            this.origParent = origParent;
+            this.origIndex = origIndex;
+            this.origParams = origParams;
+            this.leftIcon = leftIcon;
+            this.origLeftIconVisibility = origLeftIconVisibility;
+            this.leftBadge = leftBadge;
+            this.origLeftBadgeVisibility = origLeftBadgeVisibility;
+        }
+    }
 
     private AccountsOnlySearch() {}
 
@@ -54,95 +82,120 @@ public final class AccountsOnlySearch {
         } catch (Throwable ignored) {}
     }
 
-    /** Filled in by AccountsOnlySearchPatch: true when object is KeywordSearchModel. */
-    public static boolean isKeywordModel(Object item) {
-        return false;
-    }
-
-    /** Filled in by AccountsOnlySearchPatch: true when object is SearchItemModel. */
-    public static boolean isSearchItemModel(Object item) {
-        return false;
-    }
-
-    /** Filled in by AccountsOnlySearchPatch: reads SearchItemModel.state (LX/0SUu). */
-    public static Object getSearchItemState(Object item) {
-        return null;
-    }
-
     /** Filled in by AccountsOnlySearchPatch: reads state.isSuperKeyword (LX/0SUu.A0K). */
     public static boolean isSuperKeywordState(Object state) {
         return false;
     }
 
-    private static boolean isSuperKeywordModel(Object item) {
-        if (!isKeywordModel(item)) return false;
-        Object state = getSearchItemState(item);
-        return state != null && isSuperKeywordState(state);
+    /** Filled in by AccountsOnlySearchPatch: reads holder.A00 (row root View). */
+    public static View getRowView(Object holder) {
+        return null;
     }
 
-    @SuppressWarnings("unused")
-    public static Boolean disableSuperKeywords(Boolean stock) {
-        return isEnabled(appContext) ? Boolean.FALSE : stock;
+    /** Filled in by AccountsOnlySearchPatch: reads holder.A0B (left CircularImageView). */
+    public static View getLeftIconView(Object holder) {
+        return null;
     }
 
-    @SuppressWarnings("unused")
-    public static boolean shouldBypassRecentSuperKeywords() {
-        return isEnabled(appContext);
+    /** Filled in by AccountsOnlySearchPatch: reads holder.A04 (right avatar FrameLayout). */
+    public static View getAvatarFrameView(Object holder) {
+        return null;
     }
 
-    private static Field[] getObjectFields(Class<?> cls) {
-        Field[] cached = objFieldsCache.get(cls);
-        if (cached != null) return cached;
-        List<Field> list = new ArrayList<>(2);
+    /** Filled in by AccountsOnlySearchPatch: reads holder.A05 (optional left sparkle badge). */
+    public static View getLeftBadgeView(Object holder) {
+        return null;
+    }
+
+    private static void restoreRow(View row) {
+        if (row == null) return;
+        RecycledState state = transformedRows.remove(row);
+        if (state == null) return;
         try {
-            for (Field f : cls.getDeclaredFields()) {
-                int mod = f.getModifiers();
-                if (Modifier.isStatic(mod)) continue;
-                Class<?> ft = f.getType();
-                if (ft.isPrimitive() || ft == String.class || ft.isEnum()) continue;
-                f.setAccessible(true);
-                list.add(f);
+            View avatar = state.avatarFrame;
+            if (avatar.getParent() instanceof ViewGroup) {
+                ((ViewGroup) avatar.getParent()).removeView(avatar);
+            }
+            if (state.origParent != null && avatar.getParent() == null) {
+                int insertAt = Math.min(Math.max(0, state.origIndex), state.origParent.getChildCount());
+                if (state.origParams != null) {
+                    state.origParent.addView(avatar, insertAt, state.origParams);
+                } else {
+                    state.origParent.addView(avatar, insertAt);
+                }
+            }
+            if (state.leftIcon != null) {
+                state.leftIcon.setVisibility(state.origLeftIconVisibility);
+            }
+            if (state.leftBadge != null) {
+                state.leftBadge.setVisibility(state.origLeftBadgeVisibility);
             }
         } catch (Throwable ignored) {}
-        Field[] arr = list.toArray(new Field[0]);
-        objFieldsCache.put(cls, arr);
-        return arr;
-    }
-
-    /**
-     * Unwraps Instagram 460 row wrappers (e.g. T2P -> b8A/b7z -> T0U/W3D) down to the
-     * underlying KeywordSearchModel or SearchItemModel.
-     */
-    private static Object unwrap(Object item) {
-        Object cur = item;
-        for (int depth = 0; depth < 4 && cur != null; depth++) {
-            if (isKeywordModel(cur) || isSearchItemModel(cur)) {
-                return cur;
-            }
-            Field[] fields = getObjectFields(cur.getClass());
-            Object next = null;
-            for (int i = 0; i < fields.length; i++) {
-                try {
-                    Object val = fields[i].get(cur);
-                    if (val == null || val == cur) continue;
-                    if (isKeywordModel(val) || isSearchItemModel(val)) {
-                        return val;
-                    }
-                    if (next == null) {
-                        next = val;
-                    }
-                } catch (Throwable ignored) {}
-            }
-            if (next == null) break;
-            cur = next;
-        }
-        return item;
     }
 
     @SuppressWarnings("unused")
-    public static List<?> filterSuperKeywords(List<?> items) {
-        // Keep all rows returned by Instagram when LX/0W14.A01 and enable_account_super_keywords
-        // are disabled so account rows associated with former super-keywords are never dropped.
-        return items;
+    public static void transformSuperKeywordRow(Object holder, Object suuState) {
+        try {
+            if (holder == null) return;
+            View row = getRowView(holder);
+            if (row == null) return;
+
+            if (!isEnabled(appContext) || suuState == null || !isSuperKeywordState(suuState)) {
+                restoreRow(row);
+                return;
+            }
+
+            final View avatarFrame = getAvatarFrameView(holder);
+            final View leftIcon = getLeftIconView(holder);
+            final View leftBadge = getLeftBadgeView(holder);
+
+            if (avatarFrame == null || !avatarFrame.hasOnClickListeners()) {
+                restoreRow(row);
+                return;
+            }
+
+            // Redirect tapping anywhere on the row to Instagram's native avatar click listener
+            // so it opens the linked account's profile directly.
+            row.setOnClickListener(v -> avatarFrame.performClick());
+
+            // Move the right-side avatar FrameLayout into the left icon slot if not already moved.
+            if (leftIcon != null && leftIcon.getParent() instanceof ViewGroup && !transformedRows.containsKey(row)) {
+                ViewGroup leftParent = (ViewGroup) leftIcon.getParent();
+                if (avatarFrame.getParent() instanceof ViewGroup) {
+                    ViewGroup origParent = (ViewGroup) avatarFrame.getParent();
+                    int origIndex = origParent.indexOfChild(avatarFrame);
+                    ViewGroup.LayoutParams origParams = avatarFrame.getLayoutParams();
+                    int origLeftVis = leftIcon.getVisibility();
+                    int origBadgeVis = leftBadge != null ? leftBadge.getVisibility() : View.GONE;
+
+                    // Only move between LinearLayout/FrameLayout/same parent so layout rules stay intact.
+                    boolean canMove = (origParent == leftParent) || (leftParent instanceof android.widget.LinearLayout);
+                    if (canMove) {
+                        int leftIndex = leftParent.indexOfChild(leftIcon);
+                        ViewGroup.LayoutParams leftParams = leftIcon.getLayoutParams();
+
+                        origParent.removeView(avatarFrame);
+                        if (origParent == leftParent && origIndex < leftIndex) {
+                            leftIndex = Math.max(0, leftIndex - 1);
+                        }
+                        int insertAt = Math.min(Math.max(0, leftIndex), leftParent.getChildCount());
+                        if (leftParams != null) {
+                            leftParent.addView(avatarFrame, insertAt, leftParams);
+                        } else {
+                            leftParent.addView(avatarFrame, insertAt);
+                        }
+                        avatarFrame.setVisibility(View.VISIBLE);
+                        leftIcon.setVisibility(View.GONE);
+                        if (leftBadge != null) {
+                            leftBadge.setVisibility(View.GONE);
+                        }
+                        transformedRows.put(row, new RecycledState(
+                                avatarFrame, origParent, origIndex, origParams,
+                                leftIcon, origLeftVis, leftBadge, origBadgeVis
+                        ));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 }

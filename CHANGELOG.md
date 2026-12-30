@@ -2,6 +2,13 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.58] - 2026-12-30
+
+### Changes
+- **Accounts only in search** (Option 2):
+  - Keeps `enable_account_super_keywords` enabled so Instagram's server still sends accounts like `@cristiano` for short prefixes like `"cris"`.
+  - Hooks `KeywordRowViewBinder` (`LX/0T0s.A02`) to transform super-keyword rows into account-style rows: moves the right-side avatar `FrameLayout` to the left icon slot (hiding the magnifying glass & sparkle badge), keeps plain keywords untouched (with full RecyclerView recycling restore), and redirects row taps to open the profile directly via Instagram's own avatar click listener.
+
 ## [0.1.57] - 2026-12-30
 
 ### Fixes
