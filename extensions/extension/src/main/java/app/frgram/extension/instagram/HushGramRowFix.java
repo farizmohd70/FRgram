@@ -186,100 +186,74 @@ public final class HushGramRowFix {
     public static boolean isStoryReplyPatchInstalled() { return patchStoryReply; }
     public static boolean isRefreshPillPatchInstalled() { return patchRefreshPill; }
 
-    public static boolean isReelsRowFixEnabled(Context context) {
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> prefCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.HashMap<String, Integer> resIdCache = new java.util.HashMap<>();
+    private static long lastStoryReplyMs;
+    private static long lastRefreshDialogMs;
+    private static long lastFlyoutAlignMs;
+
+    private static boolean getCachedBool(Context context, String key, boolean def) {
+        Boolean cached = prefCache.get(key);
+        if (cached != null) return cached;
         try {
-            if (context == null) return true;
-            return context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                    .getBoolean(KEY_REELS_ROW_ENABLED, true);
+            if (context == null) return def;
+            boolean val = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+                    .getBoolean(key, def);
+            prefCache.put(key, val);
+            return val;
         } catch (Throwable ignored) {
-            return true;
+            return def;
         }
+    }
+
+    private static void setCachedBool(Context context, String key, boolean enabled) {
+        prefCache.put(key, enabled);
+        try {
+            if (context == null) return;
+            context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+                    .edit().putBoolean(key, enabled).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    public static boolean isReelsRowFixEnabled(Context context) {
+        return getCachedBool(context, KEY_REELS_ROW_ENABLED, true);
     }
 
     public static void setReelsRowFixEnabled(Context context, boolean enabled) {
-        try {
-            if (context == null) return;
-            context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                    .edit().putBoolean(KEY_REELS_ROW_ENABLED, enabled).apply();
-        } catch (Throwable ignored) {}
+        setCachedBool(context, KEY_REELS_ROW_ENABLED, enabled);
     }
 
     public static boolean isSeekbarStabilizerEnabled(Context context) {
-        try {
-            if (context == null) return true;
-            return context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                    .getBoolean(KEY_SEEKBAR_ENABLED, true);
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return getCachedBool(context, KEY_SEEKBAR_ENABLED, true);
     }
 
     public static void setSeekbarStabilizerEnabled(Context context, boolean enabled) {
-        try {
-            if (context == null) return;
-            context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                    .edit().putBoolean(KEY_SEEKBAR_ENABLED, enabled).apply();
-        } catch (Throwable ignored) {}
+        setCachedBool(context, KEY_SEEKBAR_ENABLED, enabled);
     }
 
     public static boolean isStoryMinimalReply(Context context) {
-        try {
-            if (context == null) return true;
-            SharedPreferences p = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
-            return p.getBoolean(KEY_STORY_MINIMAL_REPLY, true);
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return getCachedBool(context, KEY_STORY_MINIMAL_REPLY, true);
     }
 
     public static void setStoryMinimalReply(Context context, boolean enabled) {
-        try {
-            if (context == null) return;
-            context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean(KEY_STORY_MINIMAL_REPLY, enabled)
-                    .apply();
-        } catch (Throwable ignored) {}
+        setCachedBool(context, KEY_STORY_MINIMAL_REPLY, enabled);
     }
 
     public static boolean isGlassRefreshPill(Context context) {
-        try {
-            if (context == null) return true;
-            SharedPreferences p = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
-            return p.getBoolean(KEY_GLASS_REFRESH_PILL, true);
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return getCachedBool(context, KEY_GLASS_REFRESH_PILL, true);
     }
 
     public static void setGlassRefreshPill(Context context, boolean enabled) {
-        try {
-            if (context == null) return;
-            context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean(KEY_GLASS_REFRESH_PILL, enabled)
-                    .apply();
-        } catch (Throwable ignored) {}
+        setCachedBool(context, KEY_GLASS_REFRESH_PILL, enabled);
     }
 
     public static boolean isRoundedSaveIconEnabled(Context context) {
-        try {
-            if (context == null) return true;
-            return context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                    .getBoolean(KEY_ROUNDED_SAVE_ICON, true);
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return getCachedBool(context, KEY_ROUNDED_SAVE_ICON, true);
     }
 
     public static void setRoundedSaveIconEnabled(Context context, boolean enabled) {
-        try {
-            if (context == null) return;
-            context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean(KEY_ROUNDED_SAVE_ICON, enabled)
-                    .apply();
-        } catch (Throwable ignored) {}
+        setCachedBool(context, KEY_ROUNDED_SAVE_ICON, enabled);
     }
 
     public static void install(Context context) {
@@ -385,14 +359,30 @@ public final class HushGramRowFix {
                             }
                         }
                         if (runReelsRow) {
-                            alignShareLongPressFlyout(activity, (ViewGroup) directPager);
+                            long nowMs = android.os.SystemClock.uptimeMillis();
+                            if (nowMs - lastFlyoutAlignMs >= 100L) {
+                                lastFlyoutAlignMs = nowMs;
+                                alignShareLongPressFlyout(activity, (ViewGroup) directPager);
+                            }
                         }
                     }
                 }
             }
 
-            if (patchStoryReply) applyStoryReplyUi(activity);
-            if (patchRefreshPill) styleRefreshDialogs(activity);
+            if (patchStoryReply) {
+                long nowMs = android.os.SystemClock.uptimeMillis();
+                if (nowMs - lastStoryReplyMs >= 200L) {
+                    lastStoryReplyMs = nowMs;
+                    applyStoryReplyUi(activity);
+                }
+            }
+            if (patchRefreshPill) {
+                long nowMs = android.os.SystemClock.uptimeMillis();
+                if (nowMs - lastRefreshDialogMs >= 150L) {
+                    lastRefreshDialogMs = nowMs;
+                    styleRefreshDialogs(activity);
+                }
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -1258,15 +1248,20 @@ public final class HushGramRowFix {
 
     private static void applyStoryReplyUi(Activity activity) {
         boolean enabled = isStoryMinimalReply(activity);
-        View decor = activity.getWindow().getDecorView();
 
         int boxId = resId(activity, STORY_BOX_ID);
         int oldBoxId = resId(activity, STORY_OLD_BOX_ID);
         if (boxId == 0 && oldBoxId == 0) return;
 
-        List<View> boxes = new ArrayList<>();
-        if (boxId != 0) findShownWithId(decor, boxId, boxes);
-        if (oldBoxId != 0) findShownWithId(decor, oldBoxId, boxes);
+        View b1 = boxId != 0 ? activity.findViewById(boxId) : null;
+        View b2 = oldBoxId != 0 ? activity.findViewById(oldBoxId) : null;
+        boolean s1 = b1 != null && b1.isShown();
+        boolean s2 = b2 != null && b2.isShown();
+        if (!s1 && !s2) return;
+
+        List<View> boxes = new ArrayList<>(2);
+        if (s1) boxes.add(b1);
+        if (s2) boxes.add(b2);
 
         for (View box : boxes) {
             boolean typing = box.hasFocus() || hasFocusedEditText(box);
@@ -1737,7 +1732,12 @@ public final class HushGramRowFix {
     }
 
     private static int resId(Context ctx, String name) {
-        return ctx.getResources().getIdentifier(name, "id", ctx.getPackageName());
+        if (ctx == null) return 0;
+        Integer cached = resIdCache.get(name);
+        if (cached != null) return cached;
+        int id = ctx.getResources().getIdentifier(name, "id", ctx.getPackageName());
+        if (id != 0) resIdCache.put(name, id);
+        return id;
     }
 
     private static void findShownWithId(View root, int id, List<View> out) {

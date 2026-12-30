@@ -115,17 +115,25 @@ public final class ReelsOverlayPositionFix {
         setBool(context, KEY_SPEED_HINT, enabled);
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> prefCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private static boolean getBool(Context context, String key) {
+        Boolean cached = prefCache.get(key);
+        if (cached != null) return cached;
         try {
             Context ctx = context != null ? context : appContext;
             if (ctx == null) return true;
-            return ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).getBoolean(key, true);
+            boolean val = ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).getBoolean(key, true);
+            prefCache.put(key, val);
+            return val;
         } catch (Throwable ignored) {
             return true;
         }
     }
 
     private static void setBool(Context context, String key, boolean val) {
+        prefCache.put(key, val);
         try {
             Context ctx = context != null ? context : appContext;
             if (ctx == null) return;
@@ -169,16 +177,16 @@ public final class ReelsOverlayPositionFix {
     private static void apply(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
 
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastApplyMs < 64L) return;
+        lastApplyMs = now;
+
         boolean doExit = patchFullscreenExit && isFullscreenExitEnabled(activity);
         boolean doSpeed = patchSpeedHint && isSpeedHintEnabled(activity);
 
         if (!doExit) resetSet(shiftedExitViews);
         if (!doSpeed) resetSet(shiftedSpeedViews);
         if (!doExit && !doSpeed) return;
-
-        long now = android.os.SystemClock.uptimeMillis();
-        if (now - lastApplyMs < 48L) return;
-        lastApplyMs = now;
 
         if (cachedPagerId < 0) {
             cachedPagerId = activity.getResources().getIdentifier(

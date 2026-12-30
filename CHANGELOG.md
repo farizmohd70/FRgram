@@ -2,6 +2,16 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.67] - 2026-12-30
+
+### Performance
+- **Smoother scrolling & lower UI-thread overhead**:
+  - `FeedSeekbarFix`: Removed `|| activeToggles.isEmpty()` that forced a full 32-level DFS of the entire view tree on every frame on non-video screens (throttled discovery scan to 200ms), cached `isEnabled` in memory, and reused a static `ROOT_LOC` buffer instead of allocating `new int[2]` every frame.
+  - `HushGramRowFix`: Cached `SharedPreferences` booleans and `Resources.getIdentifier()` results in memory, replaced two per-frame full-decor DFS scans in `applyStoryReplyUi` with direct `findViewById` lookups, and throttled `alignShareLongPressFlyout` (100ms), `styleRefreshDialogs` (150ms), and `applyStoryReplyUi` (200ms).
+  - `StoryFlyoutMenu`: Cached preference booleans and `resId()` lookups, checked enabled flags before `isInReelsSection()`, and throttled `checkBottomSheet` (120ms) on `OnGlobalLayoutListener`.
+  - `ProfileMenuCleanup`: Cached `isEnabled` and throttled `checkProfileMenu` (150ms) so scroll layout passes stop spamming `getGlobalWindowViews()` reflection.
+  - `ReelsLongPressFix` & `ReelsOverlayPositionFix`: Cached preference booleans in memory and moved `ReelsOverlayPositionFix`'s throttle check (64ms) ahead of preference reads.
+
 ## [0.1.66] - 2026-12-30
 
 ### Removed

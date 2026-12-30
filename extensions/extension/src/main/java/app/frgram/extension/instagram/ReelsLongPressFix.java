@@ -98,17 +98,24 @@ public final class ReelsLongPressFix {
         return patchInstalled;
     }
 
+    private static volatile Boolean cachedEnabled;
+
     public static boolean isEnabled(Context context) {
+        Boolean c = cachedEnabled;
+        if (c != null) return c;
         try {
             if (context == null) return true;
-            return context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+            boolean val = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
                     .getBoolean(KEY_ENABLED, true);
+            cachedEnabled = val;
+            return val;
         } catch (Throwable ignored) {
             return true;
         }
     }
 
     public static void setEnabled(Context context, boolean enabled) {
+        cachedEnabled = enabled;
         try {
             if (context == null) return;
             context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)

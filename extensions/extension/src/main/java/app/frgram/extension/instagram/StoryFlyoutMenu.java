@@ -160,17 +160,27 @@ public final class StoryFlyoutMenu {
         setBoolPref(context, KEY_FOLLOW_ENABLED, enabled);
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> prefCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.HashMap<String, Integer> resIdCache = new java.util.HashMap<>();
+    private static long lastSheetCheckMs;
+
     private static boolean getBoolPref(Context context, String key, boolean def) {
+        Boolean cached = prefCache.get(key);
+        if (cached != null) return cached;
         try {
             Context ctx = context != null ? context : appContext;
             if (ctx == null) return def;
-            return ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).getBoolean(key, def);
+            boolean val = ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).getBoolean(key, def);
+            prefCache.put(key, val);
+            return val;
         } catch (Throwable ignored) {
             return def;
         }
     }
 
     private static void setBoolPref(Context context, String key, boolean val) {
+        prefCache.put(key, val);
         try {
             Context ctx = context != null ? context : appContext;
             if (ctx == null) return;
@@ -242,7 +252,11 @@ public final class StoryFlyoutMenu {
 
     private static int resId(Context ctx, String name) {
         if (ctx == null) return 0;
-        return ctx.getResources().getIdentifier(name, "id", ctx.getPackageName());
+        Integer cached = resIdCache.get(name);
+        if (cached != null) return cached;
+        int id = ctx.getResources().getIdentifier(name, "id", ctx.getPackageName());
+        if (id != 0) resIdCache.put(name, id);
+        return id;
     }
 
     private static boolean isInReelsSection(Activity activity) {
@@ -294,11 +308,14 @@ public final class StoryFlyoutMenu {
     }
 
     private static void checkBottomSheet(final Activity activity) {
-        if (isInReelsSection(activity)) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastSheetCheckMs < 120L) return;
+        lastSheetCheckMs = now;
         boolean anyEnabled = (patchStory && isEnabled(activity))
                 || (patchPost && isPostEnabled(activity))
                 || (patchFollow && isFollowEnabled(activity));
         if (!anyEnabled) return;
+        if (isInReelsSection(activity)) return;
 
         try {
             int holderId = resId(activity, "layout_container_bottom_sheet");

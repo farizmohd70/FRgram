@@ -36,9 +36,11 @@ public final class FeedSeekbarFix {
 
     private static volatile boolean callbacksInstalled;
     private static volatile Context appContext;
+    private static volatile Boolean cachedEnabled;
     private static int cachedPagerId = -1;
     private static int cachedSheetId = -1;
     private static long lastScanMs;
+    private static final int[] ROOT_LOC = new int[2];
     private static final List<WeakReference<View>> activeToggles = new ArrayList<>(4);
     private static final List<View> togglesBuf = new ArrayList<>(4);
     private static final List<View> tagBuf = new ArrayList<>(2);
@@ -73,13 +75,18 @@ public final class FeedSeekbarFix {
     }
 
     public static boolean isEnabled(Context context) {
+        Boolean val = cachedEnabled;
+        if (val != null) return val;
         Context c = context != null ? context : appContext;
         if (c == null) return true;
-        return c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+        boolean enabled = c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
                 .getBoolean(KEY_ENABLED, true);
+        cachedEnabled = enabled;
+        return enabled;
     }
 
     public static void setEnabled(Context context, boolean enabled) {
+        cachedEnabled = enabled;
         Context c = context != null ? context : appContext;
         if (c == null) return;
         c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
@@ -127,7 +134,7 @@ public final class FeedSeekbarFix {
     private static void applyFix(Activity activity, View root) {
         if (root == null) return;
         long now = SystemClock.uptimeMillis();
-        if (now - lastScanMs >= 80L || activeToggles.isEmpty()) {
+        if (now - lastScanMs >= 200L) {
             lastScanMs = now;
             ensureIds(activity);
             View content = activity.findViewById(android.R.id.content);
@@ -201,7 +208,7 @@ public final class FeedSeekbarFix {
         ViewGroup scanRoot = mediaRoot(frame);
         int rw = scanRoot.getWidth();
         int rh = scanRoot.getHeight();
-        int[] rootLoc = new int[2];
+        int[] rootLoc = ROOT_LOC;
         scanRoot.getLocationInWindow(rootLoc);
 
         float d = frame.getResources().getDisplayMetrics().density;

@@ -107,18 +107,26 @@ public final class ProfileMenuCleanup {
         return patchInstalled;
     }
 
+    private static volatile Boolean cachedEnabled;
+    private static long lastCheckMenuMs;
+
     public static boolean isEnabled(Context context) {
+        Boolean cached = cachedEnabled;
+        if (cached != null) return cached;
         try {
             Context ctx = context != null ? context : appContext;
             if (ctx == null) return true;
-            return ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+            boolean val = ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
                     .getBoolean(KEY_ENABLED, true);
+            cachedEnabled = val;
+            return val;
         } catch (Throwable ignored) {
             return true;
         }
     }
 
     public static void setEnabled(Context context, boolean enabled) {
+        cachedEnabled = enabled;
         try {
             Context ctx = context != null ? context : appContext;
             if (ctx == null) return;
@@ -245,6 +253,9 @@ public final class ProfileMenuCleanup {
                 || activity.isFinishing() || activity.isDestroyed()) {
             return;
         }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastCheckMenuMs < 150L) return;
+        lastCheckMenuMs = now;
         if (!isHushGramProfileExtrasOn()) return;
 
         // Check PopupWindow windows (Instagram's default 3-dots profile menu)

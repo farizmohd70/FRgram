@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T17:25:00+05:30",
-  "description": "## [0.1.66] - 2026-12-30\n\n### Removed\n- **Accounts only in search**: Removed the patch and its settings entry completely (12 active patches remaining).",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.66/patches-0.1.66.mpp",
+  "created_at": "2026-12-30T17:35:00+05:30",
+  "description": "## [0.1.67] - 2026-12-30\n\n### Performance\n- **Smoother scrolling & lower UI-thread overhead**: Stopped `FeedSeekbarFix` from doing full 32-level view-tree scans on every frame when no video toggle is visible (throttled to 200ms) and reused its coordinate buffer; cached `SharedPreferences` flags and `Resources.getIdentifier()` lookups in memory across `HushGramRowFix`, `FeedSeekbarFix`, `StoryFlyoutMenu`, `ProfileMenuCleanup`, `ReelsLongPressFix`, and `ReelsOverlayPositionFix`; replaced per-frame full-decor DFS scans in `applyStoryReplyUi` with direct `findViewById`; and throttled background checks (`applyStoryReplyUi`, `styleRefreshDialogs`, `alignShareLongPressFlyout`, `checkBottomSheet`, `checkProfileMenu`, and `ReelsOverlayPositionFix`).",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.67/patches-0.1.67.mpp",
   "signature_download_url": "",
-  "version": "0.1.66"
+  "version": "0.1.67"
 }
