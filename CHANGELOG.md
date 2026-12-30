@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.50] - 2026-12-30
+
+### 🐛 Bug Fixes
+- **FeedSeekbarFix**:
+  - Tracked adjusted tag/mute row containers in `adjustedRows` and restored their `translationY` to `0f` when the Feed seekbar is toggled off (fixing rows staying stuck elevated after HushGram skipped its exact-match restore).
+
 ## [0.1.49] - 2026-12-30
 
 ### 🐛 Bug Fixes

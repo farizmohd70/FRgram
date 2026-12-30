@@ -44,6 +44,7 @@ public final class FeedSeekbarFix {
     private static final List<View> tagBuf = new ArrayList<>(2);
     private static final List<View> muteBuf = new ArrayList<>(2);
     private static final List<View> bubbleBuf = new ArrayList<>(6);
+    private static final WeakHashMap<View, Boolean> adjustedRows = new WeakHashMap<>();
     private static final WeakHashMap<Activity, ViewTreeObserver.OnPreDrawListener> watchers =
             new WeakHashMap<>();
 
@@ -287,6 +288,7 @@ public final class FeedSeekbarFix {
                 if (tagRow != null) {
                     float nextTy = Math.min(0f, tagRow.getTranslationY() + shiftDown);
                     if (Math.abs(nextTy - tagRow.getTranslationY()) > 0.5f) {
+                        adjustedRows.put(tagRow, Boolean.TRUE);
                         tagRow.setTranslationY(nextTy);
                         moved = true;
                     }
@@ -294,6 +296,7 @@ public final class FeedSeekbarFix {
                 if (muteRow != null && muteRow != tagRow) {
                     float nextTy = Math.min(0f, muteRow.getTranslationY() + shiftDown);
                     if (Math.abs(nextTy - muteRow.getTranslationY()) > 0.5f) {
+                        adjustedRows.put(muteRow, Boolean.TRUE);
                         muteRow.setTranslationY(nextTy);
                         moved = true;
                     }
@@ -302,6 +305,35 @@ public final class FeedSeekbarFix {
                     if (tagBtn != null) tagVb = circleBoundsFor(tagBtn, rootLoc, d);
                     if (muteBtn != null) muteVb = circleBoundsFor(muteBtn, rootLoc, d);
                 }
+            }
+        } else if (!adjustedRows.isEmpty()) {
+            // HushGram only restores a row when translationY == original - liftedBy; since we
+            // lowered it while the seekbar was on, we restore it to 0f when toggled back off.
+            boolean restored = false;
+            List<View> toRemove = null;
+            for (View row : adjustedRows.keySet()) {
+                if (row == null || !row.isAttachedToWindow()) {
+                    if (toRemove == null) toRemove = new ArrayList<>(4);
+                    toRemove.add(row);
+                    continue;
+                }
+                if (containsView(scanRoot, row)) {
+                    if (Math.abs(row.getTranslationY()) > 0.5f) {
+                        row.setTranslationY(0f);
+                        restored = true;
+                    }
+                    if (toRemove == null) toRemove = new ArrayList<>(4);
+                    toRemove.add(row);
+                }
+            }
+            if (toRemove != null) {
+                for (int i = 0; i < toRemove.size(); i++) {
+                    adjustedRows.remove(toRemove.get(i));
+                }
+            }
+            if (restored) {
+                if (tagBtn != null) tagVb = circleBoundsFor(tagBtn, rootLoc, d);
+                if (muteBtn != null) muteVb = circleBoundsFor(muteBtn, rootLoc, d);
             }
         }
 
