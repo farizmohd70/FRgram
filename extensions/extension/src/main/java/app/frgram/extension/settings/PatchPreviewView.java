@@ -65,6 +65,7 @@ final class PatchPreviewView extends View {
                 return ACCENT_AMBER;
             case "glass_refresh_pill":
             case "feed_seekbar_fix":
+            case "activity_bubble_size":
                 return ACCENT_GREEN;
             case "rounded_explore_search_bar":
                 return ACCENT_BLUE;
@@ -348,6 +349,9 @@ final class PatchPreviewView extends View {
                 break;
             case "feed_seekbar_fix":
                 drawFeedSeekbarFixScreen(c, x, y, w, h, on, accent);
+                break;
+            case "activity_bubble_size":
+                drawActivityBubbleSizeScreen(c, x, y, w, h, on, accent);
                 break;
             case "rounded_explore_search_bar":
                 drawExploreSearchBarScreen(c, x, y, w, h, on, accent);
@@ -919,6 +923,49 @@ final class PatchPreviewView extends View {
                 p.setColor(0x1FFFFFFF);
                 c.drawRect(fl + 5f * d, ry + 7f * d, fl + fw - 5f * d, ry + 7.8f * d, p);
             }
+        }
+    }
+
+    private void drawActivityBubbleSizeScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        drawMediaBackdrop(c, x, y, w, h, 0xFF1F2D3A, 0xFF17222E, 0xFF0C1016);
+        drawMiniNavBar(c, x, y, w, h, 0, accent);
+        float bottom = y + h - 24f * d;
+
+        // Subtle post action bar hint
+        p.setColor(0x33FFFFFF);
+        r.set(x + 7f * d, bottom - 3.5f * d, x + w - 7f * d, bottom - 1.5f * d);
+        c.drawRoundRect(r, 1f * d, 1f * d, p);
+
+        // Tag & mute corner circles
+        p.setColor(0xAA242A34);
+        c.drawCircle(x + 12.5f * d, bottom - 12f * d, 4.4f * d, p);
+        c.drawCircle(x + w - 12.5f * d, bottom - 12f * d, 4.4f * d, p);
+
+        // Activity bubble (avatar + tiny heart/repost badge) anchored bottom-left above tag button
+        float br = on ? 6.6f * d : 10.2f * d;
+        float bx = x + 9f * d + br;
+        float by = bottom - 22f * d - br;
+
+        // Bubble ring & avatar
+        p.setColor(on ? accent : ACCENT_VIOLET);
+        c.drawCircle(bx, by, br, p);
+        p.setColor(0xFFE5E7EB);
+        c.drawCircle(bx, by, br * 0.72f, p);
+
+        // Heart/repost badge corner dot
+        float badgeR = br * 0.40f;
+        p.setColor(ACCENT_PINK);
+        c.drawCircle(bx + br * 0.68f, by + br * 0.64f, badgeR, p);
+        st.setStrokeWidth(0.9f * d);
+        st.setColor(0xFF0E1118);
+        c.drawCircle(bx + br * 0.68f, by + br * 0.64f, badgeR, st);
+
+        // Subtle scale indicator pill on ON screen
+        if (on) {
+            drawGlassPanel(c, x + w - 34f * d, by - 6f * d, 27f * d, 11f * d, 5.5f * d, true);
+            p.setColor(accent);
+            r.set(x + w - 28f * d, by - 1.5f * d, x + w - 13f * d, by + 1.5f * d);
+            c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
         }
     }
 }

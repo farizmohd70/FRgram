@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import app.frgram.extension.instagram.ActivityBubbleSize;
 import app.frgram.extension.instagram.ExploreSearchBarFix;
 import app.frgram.extension.instagram.FeedSeekbarFix;
 import app.frgram.extension.instagram.FrostedGlassMenus;
@@ -56,7 +57,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.71  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.72  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -188,6 +189,17 @@ public final class FrgramSettings {
                     "0.1.31"
             ),
             new Entry(
+                    "Feed",
+                    "Activity Bubbles",
+                    "activity_bubble_size",
+                    "Activity bubble size",
+                    "Resize like, repost & activity bubbles with a 4-size dropdown (1 bigger, 3 smaller)",
+                    "Scales Feed activity bubbles (like, repost, and social context avatars) anchored cleanly at the bottom-left corner so they never drift or collide with FeedSeekbarFix. Choose from Large (118%), Compact (85%), Small (72%), or Mini (58%).",
+                    ICON_SLIDERS,
+                    false,
+                    "0.1.72"
+            ),
+            new Entry(
                     "Search",
                     "Search Bar",
                     "rounded_explore_search_bar",
@@ -285,6 +297,9 @@ public final class FrgramSettings {
         }
         if ("glass_refresh_pill".equals(e.key)) {
             return HushGramRowFix.isRefreshPillPatchInstalled();
+        }
+        if ("activity_bubble_size".equals(e.key)) {
+            return ActivityBubbleSize.isPatchInstalled();
         }
         if ("rounded_explore_search_bar".equals(e.key)) {
             return ExploreSearchBarFix.isPatchInstalled();
@@ -983,6 +998,8 @@ public final class FrgramSettings {
                 checked = ProfileMenuCleanup.isEnabled(context);
             } else if ("feed_seekbar_fix".equals(e.key)) {
                 checked = FeedSeekbarFix.isEnabled(context);
+            } else if ("activity_bubble_size".equals(e.key)) {
+                checked = ActivityBubbleSize.isEnabled(context);
             } else {
                 checked = HushGramRowFix.isStoryMinimalReply(context);
             }
@@ -1010,6 +1027,8 @@ public final class FrgramSettings {
                     ProfileMenuCleanup.setEnabled(context, isChecked);
                 } else if ("feed_seekbar_fix".equals(e.key)) {
                     FeedSeekbarFix.setEnabled(context, isChecked);
+                } else if ("activity_bubble_size".equals(e.key)) {
+                    ActivityBubbleSize.setEnabled(context, isChecked);
                 } else if ("glass_refresh_pill".equals(e.key)) {
                     HushGramRowFix.setGlassRefreshPill(context, isChecked);
                 } else if ("rounded_explore_search_bar".equals(e.key)) {
@@ -1018,6 +1037,79 @@ public final class FrgramSettings {
             });
             row.addView(sw);
             container.addView(row);
+
+            if ("activity_bubble_size".equals(e.key)) {
+                LinearLayout pickerRow = new LinearLayout(context);
+                pickerRow.setOrientation(LinearLayout.HORIZONTAL);
+                pickerRow.setGravity(Gravity.CENTER_VERTICAL);
+                pickerRow.setPaddingRelative(dp(16), 0, dp(16), dp(12));
+
+                TextView pickerLabel = new TextView(context);
+                pickerLabel.setText("Bubble size");
+                pickerLabel.setTextColor(p.summary);
+                pickerLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                pickerLabel.setTypeface(null, Typeface.BOLD);
+                pickerRow.addView(pickerLabel, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                final android.widget.Spinner spinner = new android.widget.Spinner(
+                        context, android.widget.Spinner.MODE_DROPDOWN);
+                GradientDrawable spBg = new GradientDrawable();
+                spBg.setColor(p.dark ? 0xFF1A1C24 : 0xFFEEF1F6);
+                spBg.setCornerRadius(dp(10));
+                spBg.setStroke(1, p.divider);
+                spinner.setBackground(spBg);
+                spinner.setPadding(dp(10), dp(6), dp(22), dp(6));
+                if (Build.VERSION.SDK_INT >= 16) {
+                    spinner.setPopupBackgroundDrawable(spBg.getConstantState() != null
+                            ? spBg.getConstantState().newDrawable() : new ColorDrawable(p.card));
+                }
+
+                android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(
+                        context, android.R.layout.simple_spinner_item, ActivityBubbleSize.SIZE_LABELS) {
+                    @Override
+                    public View getView(int pos, View cv, ViewGroup parent) {
+                        TextView tv = (TextView) super.getView(pos, cv, parent);
+                        tv.setTextColor(p.title);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                        tv.setTypeface(null, Typeface.BOLD);
+                        return tv;
+                    }
+
+                    @Override
+                    public View getDropDownView(int pos, View cv, ViewGroup parent) {
+                        TextView tv = (TextView) super.getDropDownView(pos, cv, parent);
+                        tv.setTextColor(p.title);
+                        tv.setBackgroundColor(p.card);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                        tv.setPadding(dp(14), dp(11), dp(14), dp(11));
+                        return tv;
+                    }
+                };
+                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                spinner.setAdapter(adapter);
+                final int initialIdx = ActivityBubbleSize.getSizeIndex(context);
+                spinner.setSelection(initialIdx, false);
+                spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                    private boolean first = true;
+                    @Override
+                    public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                        if (first) {
+                            first = false;
+                            return;
+                        }
+                        markEntryRead(e, unreadDot, row, 14);
+                        ActivityBubbleSize.setSizeIndex(context, pos);
+                    }
+                    @Override
+                    public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+                });
+
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                pickerRow.addView(spinner, slp);
+                container.addView(pickerRow);
+            }
 
             final LinearLayout detailsBox = createDetailsBox(e);
 

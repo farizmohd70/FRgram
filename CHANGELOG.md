@@ -2,6 +2,15 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.72] - 2026-12-30
+
+### New
+- **Activity bubble size** (`ActivityBubbleSizePatch` / `ActivityBubbleSize`):
+  - Added a new Feed patch to scale activity bubbles (like, repost, social context) cleanly around their bottom-left pivot so they stay aligned with `FeedSeekbarFix` and never overlap tag/mute/seekbar controls.
+  - Added an inline dropdown selector in FRgram settings with 4 exact sizes: `Large (118%)` (bigger), `Compact (85%)`, `Small (72%)`, and `Mini (58%)` (smaller).
+  - Throttled discovery scan to `180ms` while Feed is visible, cached preferences and resource IDs, and restored scale cleanly when toggled off.
+  - Added a matching mini-phone preview in `PatchPreviewView`.
+
 ## [0.1.71] - 2026-12-30
 
 ### Fixes
