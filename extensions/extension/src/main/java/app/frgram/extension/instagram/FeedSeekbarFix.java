@@ -251,9 +251,61 @@ public final class FeedSeekbarFix {
                 rootLoc, rw, rh, d, bubbles, 0);
 
         // 3. Measure the exact dark circle drawn by tag/mute button (never a padded icon child).
-        int targetSize = Math.round(28f * d);
         int[] tagVb = tagBtn != null ? circleBoundsFor(tagBtn, rootLoc, d) : null;
         int[] muteVb = muteBtn != null ? circleBoundsFor(muteBtn, rootLoc, d) : null;
+
+        // 3b. When HushGram's seekbar is visible, lower the lifted tag/mute button rows so the
+        //     gap between the button bottoms and the seekbar track equals the gap below the track.
+        if (seekBar != null && seekBar.getVisibility() == View.VISIBLE && seekBar.getHeight() > 0) {
+            int[] sb = winBounds(seekBar, rootLoc);
+            int trackH = Math.round(4f * d);
+            try {
+                android.graphics.drawable.Drawable pd = seekBar instanceof android.widget.AbsSeekBar
+                        ? ((android.widget.AbsSeekBar) seekBar).getProgressDrawable() : null;
+                if (pd != null) {
+                    android.graphics.Rect b = pd.getBounds();
+                    if (b != null && b.height() > 0 && b.height() < sb[3]) {
+                        trackH = b.height();
+                    }
+                }
+            } catch (Throwable ignored) {}
+            int trackMidY = sb[1] + sb[3] / 2;
+            int trackTop = trackMidY - trackH / 2;
+            int trackBottom = trackMidY + (trackH - trackH / 2);
+            int gapBelow = Math.max(Math.round(4f * d), rh - trackBottom);
+            int desiredRowBottom = trackTop - gapBelow;
+
+            int curRowBottom = Integer.MIN_VALUE;
+            if (tagVb != null) curRowBottom = Math.max(curRowBottom, tagVb[1] + tagVb[3]);
+            if (muteVb != null) curRowBottom = Math.max(curRowBottom, muteVb[1] + muteVb[3]);
+
+            if (curRowBottom > Integer.MIN_VALUE && desiredRowBottom > curRowBottom) {
+                float shiftDown = desiredRowBottom - curRowBottom;
+                boolean moved = false;
+                View tagRow = findLiftedAncestor(tagBtn, scanRoot);
+                View muteRow = findLiftedAncestor(muteBtn, scanRoot);
+                if (tagRow != null) {
+                    float nextTy = Math.min(0f, tagRow.getTranslationY() + shiftDown);
+                    if (Math.abs(nextTy - tagRow.getTranslationY()) > 0.5f) {
+                        tagRow.setTranslationY(nextTy);
+                        moved = true;
+                    }
+                }
+                if (muteRow != null && muteRow != tagRow) {
+                    float nextTy = Math.min(0f, muteRow.getTranslationY() + shiftDown);
+                    if (Math.abs(nextTy - muteRow.getTranslationY()) > 0.5f) {
+                        muteRow.setTranslationY(nextTy);
+                        moved = true;
+                    }
+                }
+                if (moved) {
+                    if (tagBtn != null) tagVb = circleBoundsFor(tagBtn, rootLoc, d);
+                    if (muteBtn != null) muteVb = circleBoundsFor(muteBtn, rootLoc, d);
+                }
+            }
+        }
+
+        int targetSize = Math.round(28f * d);
         if (tagVb != null && tagVb[2] > 0 && tagVb[3] > 0) {
             targetSize = Math.min(tagVb[2], tagVb[3]);
         } else if (muteVb != null && muteVb[2] > 0 && muteVb[3] > 0) {
@@ -442,6 +494,19 @@ public final class FeedSeekbarFix {
             return winBounds(best, rootLoc);
         }
         return winBounds(btn, rootLoc);
+    }
+
+    private static View findLiftedAncestor(View btn, ViewGroup root) {
+        if (btn == null) return null;
+        View cur = btn;
+        for (int up = 0; up < 6 && cur != null && cur != root; up++) {
+            if (cur.getTranslationY() < -1f) {
+                return cur;
+            }
+            ViewParent p = cur.getParent();
+            cur = p instanceof View ? (View) p : null;
+        }
+        return null;
     }
 
     private static View innerVisualView(View root) {

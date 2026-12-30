@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.49] - 2026-12-30
+
+### 🐛 Bug Fixes
+- **FeedSeekbarFix**:
+  - When HushGram's Feed seekbar is visible, pulls the lifted tag/mute button rows down (`findLiftedAncestor`) so the gap above the seekbar track matches the gap below the seekbar track symmetrically (`desiredRowBottom = trackTop - (rh - trackBottom)`), keeping the seekbar toggle and activity bubbles aligned cleanly with the row.
+
 ## [0.1.48] - 2026-12-30
 
 ### 🐛 Bug Fixes
