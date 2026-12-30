@@ -83,6 +83,7 @@ public final class StoryFlyoutMenu {
             new WeakHashMap<>();
     private static final WeakHashMap<View, Boolean> handledSheets = new WeakHashMap<>();
     private static WeakReference<Dialog> activeFlyout = new WeakReference<>(null);
+    private static WeakReference<View> activeStoryDim = new WeakReference<>(null);
     private static volatile float lastTapX = -1f;
     private static volatile float lastTapY = -1f;
     private static volatile long lastTapTimeMs;
@@ -267,6 +268,52 @@ public final class StoryFlyoutMenu {
             try { d.dismiss(); } catch (Throwable ignored) {}
         }
         activeFlyout.clear();
+        hideStoryDim(true);
+    }
+
+    private static void showStoryDim(Activity activity) {
+        try {
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            View existing = activeStoryDim.get();
+            if (existing != null && existing.isAttachedToWindow()) {
+                existing.animate().cancel();
+                existing.setAlpha(1f);
+                existing.setVisibility(View.VISIBLE);
+                return;
+            }
+            ViewGroup content = activity.findViewById(android.R.id.content);
+            if (content == null) return;
+            View dim = new View(activity);
+            dim.setBackgroundColor(0x80000000);
+            dim.setClickable(false);
+            dim.setFocusable(false);
+            dim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            content.addView(dim, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            activeStoryDim = new WeakReference<>(dim);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void hideStoryDim(boolean animate) {
+        try {
+            final View dim = activeStoryDim.get();
+            activeStoryDim.clear();
+            if (dim == null) return;
+            dim.animate().cancel();
+            if (!animate || !dim.isAttachedToWindow()) {
+                if (dim.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) dim.getParent()).removeView(dim);
+                }
+                return;
+            }
+            dim.animate().alpha(0f).setDuration(120L).withEndAction(() -> {
+                try {
+                    if (dim.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) dim.getParent()).removeView(dim);
+                    }
+                } catch (Throwable ignored) {}
+            }).start();
+        } catch (Throwable ignored) {}
     }
 
     private static int resId(Context ctx, String name) {
@@ -328,7 +375,7 @@ public final class StoryFlyoutMenu {
 
     private static void checkBottomSheet(final Activity activity) {
         long now = android.os.SystemClock.uptimeMillis();
-        if (now - lastSheetCheckMs < 120L) return;
+        if (now - lastTapTimeMs > 600L && now - lastSheetCheckMs < 120L) return;
         lastSheetCheckMs = now;
         boolean anyEnabled = (patchStory && isEnabled(activity))
                 || (patchPost && isPostEnabled(activity))
@@ -889,6 +936,7 @@ public final class StoryFlyoutMenu {
 
         flyout.setCanceledOnTouchOutside(true);
         flyout.setOnDismissListener(d -> {
+            hideStoryDim(true);
             if (!actionTriggered[0]) {
                 dismissUnderlyingSheet(activity, holder);
             }
@@ -905,6 +953,9 @@ public final class StoryFlyoutMenu {
             @Override public void onViewAttachedToWindow(View v) { frostedBg.startLive(); }
             @Override public void onViewDetachedFromWindow(View v) { frostedBg.stopLive(); }
         });
+        if (kind == KIND_STORY) {
+            showStoryDim(activity);
+        }
         // Mark sheetRoot INVISIBLE before showing the flyout so HushGram's GlassTabBar.showsASheet()
         // returns false and keeps the see-through gesture bar active with zero flash.
         if (sheetRoot != null) {

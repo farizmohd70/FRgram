@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.71] - 2026-12-30
+
+### Fixes
+- **Story flyout menu**: Added a lightweight non-focusable dim overlay (`0x80000000`) on `android.R.id.content` right before hiding `sheetRoot` when opening the Story flyout (fading out smoothly on dismiss), and bypassed the 120ms scroll throttle within 600ms of a tap so the Story never flashes bright while keeping HushGram's see-through gesture bar untouched.
+
 ## [0.1.70] - 2026-12-30
 
 ### Fixes

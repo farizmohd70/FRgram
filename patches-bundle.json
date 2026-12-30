@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T18:55:00+05:30",
-  "description": "## [0.1.70] - 2026-12-30\n\n### Fixes\n- **Flyout menus (Story / Post / Profile Following)**: Switched the flyout `Dialog` to a non-focusable overlay (`FLAG_NOT_FOCUSABLE | FLAG_WATCH_OUTSIDE_TOUCH`) without `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`, keeping focus on `InstagramMainActivity` so HushGram's see-through gesture bar stays transparent with no black bar behind it. Back key and outside taps still dismiss cleanly.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.70/patches-0.1.70.mpp",
+  "created_at": "2026-12-30T19:25:00+05:30",
+  "description": "## [0.1.71] - 2026-12-30\n\n### Fixes\n- **Story flyout menu**: Added a dedicated non-focusable dim scrim (`#80000000`) behind the Story flyout before hiding `sheetRoot` (and bypassed the 120ms scroll throttle immediately after a tap), so the Story stays smoothly dimmed with zero bright flash while keeping HushGram's see-through gesture bar intact.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.71/patches-0.1.71.mpp",
   "signature_download_url": "",
-  "version": "0.1.70"
+  "version": "0.1.71"
 }
