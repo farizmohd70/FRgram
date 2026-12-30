@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.48] - 2026-12-30
+
+### 🐛 Bug Fixes
+- **FeedSeekbarFix**:
+  - Added `circleBoundsFor(...)` to locate the exact view drawing the dark circular background of Instagram's mute/tag buttons (instead of measuring a padded inner icon).
+  - Explicitly centered `pivotX`/`pivotY` and positioned the seekbar toggle via `getLocationInWindow` delta so its vertical center sits on the exact same horizontal line as the mute/tag button.
+  - Raised max clamp from `28dp` to `40dp` (`18–40dp`) and increased bubble gap to `8dp` so repost/activity avatars stay cleanly above the button row.
+
 ## [0.1.47] - 2026-12-30
 
 ### 🐛 Bug Fixes

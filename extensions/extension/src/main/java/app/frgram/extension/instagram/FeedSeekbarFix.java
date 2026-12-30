@@ -250,68 +250,70 @@ public final class FeedSeekbarFix {
         collectBubbleUnits(scanRoot, toggle, seekBar, tagBtn, muteBtn,
                 rootLoc, rw, rh, d, bubbles, 0);
 
-        // 3. Size toggle visually via scaleX/scaleY to match tag/mute visual circle (never padded
-        //    touch-target wrapper or HushGram's larger 28dp default).
-        int targetSize = Math.round(24f * d);
-        int[] tagVb = tagBtn != null ? visualBounds(tagBtn, rootLoc) : null;
-        int[] muteVb = muteBtn != null ? visualBounds(muteBtn, rootLoc) : null;
+        // 3. Measure the exact dark circle drawn by tag/mute button (never a padded icon child).
+        int targetSize = Math.round(28f * d);
+        int[] tagVb = tagBtn != null ? circleBoundsFor(tagBtn, rootLoc, d) : null;
+        int[] muteVb = muteBtn != null ? circleBoundsFor(muteBtn, rootLoc, d) : null;
         if (tagVb != null && tagVb[2] > 0 && tagVb[3] > 0) {
             targetSize = Math.min(tagVb[2], tagVb[3]);
         } else if (muteVb != null && muteVb[2] > 0 && muteVb[3] > 0) {
             targetSize = Math.min(muteVb[2], muteVb[3]);
         }
-        targetSize = Math.max(Math.round(20f * d), Math.min(Math.round(28f * d), targetSize));
+        targetSize = Math.max(Math.round(18f * d), Math.min(Math.round(40f * d), targetSize));
 
         int baseW = toggle.getWidth();
         int baseH = toggle.getHeight();
         if (baseW > 0 && baseH > 0) {
             float scale = (float) targetSize / (float) Math.min(baseW, baseH);
-            if (Math.abs(toggle.getScaleX() - scale) > 0.01f) {
+            toggle.setPivotX(baseW * 0.5f);
+            toggle.setPivotY(baseH * 0.5f);
+            if (Math.abs(toggle.getScaleX() - scale) > 0.005f) {
                 toggle.setScaleX(scale);
             }
-            if (Math.abs(toggle.getScaleY() - scale) > 0.01f) {
+            if (Math.abs(toggle.getScaleY() - scale) > 0.005f) {
                 toggle.setScaleY(scale);
             }
         }
 
-        // 4. Position toggle:
-        //    - If tagBtn is present: directly to its right with a 6dp visual gap, vertically centered on it.
-        //    - If no tagBtn: always docked at the bottom-left corner (mirrored from muteBtn's visual
-        //      edge inset), never pushed between/beside activity bubbles.
+        // 4. Position toggle on the exact same vertical center line as tag/mute button:
+        //    - If tagBtn is present: directly to its right with a 6dp gap, same center Y.
+        //    - If no tagBtn: docked bottom-left mirrored from muteBtn's edge inset, same center Y.
         int gap = Math.round(6f * d);
         int edgePad = Math.round(14f * d);
         int targetLeft;
-        int targetTop;
+        float targetCy;
 
         if (tagVb != null) {
             targetLeft = tagVb[0] + tagVb[2] + gap;
-            int tagCy = tagVb[1] + tagVb[3] / 2;
-            targetTop = tagCy - targetSize / 2;
+            targetCy = tagVb[1] + tagVb[3] * 0.5f;
         } else if (muteVb != null) {
             targetLeft = Math.max(edgePad, rw - (muteVb[0] + muteVb[2]));
-            int muteCy = muteVb[1] + muteVb[3] / 2;
-            targetTop = muteCy - targetSize / 2;
+            targetCy = muteVb[1] + muteVb[3] * 0.5f;
         } else {
             targetLeft = edgePad;
             int barH = seekBar != null ? seekBar.getHeight() : 0;
             int targetBottom = rh - (barH > 0 ? barH + Math.round(6f * d) : edgePad);
-            targetTop = targetBottom - targetSize;
+            targetCy = targetBottom - targetSize * 0.5f;
         }
-        targetTop = Math.max(0, targetTop);
+        int targetTop = Math.max(0, Math.round(targetCy - targetSize * 0.5f));
+        targetCy = targetTop + targetSize * 0.5f;
 
-        // With default center pivot, scaling changes visual top-left by (baseW - targetSize)/2.
-        float insetX = baseW > 0 ? (baseW - targetSize) * 0.5f : 0f;
-        float insetY = baseH > 0 ? (baseH - targetSize) * 0.5f : 0f;
-        int toggleBaseLeft = toggle.getLeft() + rootOffsetX(toggle, scanRoot);
-        int toggleBaseTop = toggle.getTop() + rootOffsetY(toggle, scanRoot);
+        // Compute exact screen-space delta via getLocationInWindow so scaling/pivots/parent
+        // transforms can never push the seekbar button off the mute button's horizontal line.
+        int[] toggleLoc = new int[2];
+        toggle.getLocationInWindow(toggleLoc);
+        float curVisualLeft = toggleLoc[0] - rootLoc[0];
+        float curVisualTop = toggleLoc[1] - rootLoc[1];
+        float curVisualH = baseH > 0 ? baseH * toggle.getScaleY() : targetSize;
+        float curVisualCy = curVisualTop + curVisualH * 0.5f;
 
-        float tx = (targetLeft - insetX) - toggleBaseLeft;
-        float ty = (targetTop - insetY) - toggleBaseTop;
-        if (Math.abs(toggle.getTranslationX() - tx) > 0.5f) {
-            toggle.setTranslationX(tx);
+        float dx = targetLeft - curVisualLeft;
+        float dy = targetCy - curVisualCy;
+        if (Math.abs(dx) > 0.5f) {
+            toggle.setTranslationX(toggle.getTranslationX() + dx);
         }
-        if (Math.abs(toggle.getTranslationY() - ty) > 0.5f) {
-            toggle.setTranslationY(ty);
+        if (Math.abs(dy) > 0.5f) {
+            toggle.setTranslationY(toggle.getTranslationY() + dy);
         }
 
         // 5. Lift the entire activity bubble cluster (avatar + heart/repost icon + note) together
@@ -320,6 +322,9 @@ public final class FeedSeekbarFix {
             int rowTop = targetTop;
             if (tagVb != null) {
                 rowTop = Math.min(rowTop, tagVb[1]);
+            }
+            if (muteVb != null) {
+                rowTop = Math.min(rowTop, muteVb[1]);
             }
             int clusterBaseBottom = Integer.MIN_VALUE;
             for (View bubble : bubbles) {
@@ -330,7 +335,7 @@ public final class FeedSeekbarFix {
                 }
             }
             if (clusterBaseBottom > Integer.MIN_VALUE) {
-                int bubbleGap = Math.round(6f * d);
+                int bubbleGap = Math.round(8f * d);
                 int desiredBottom = rowTop - bubbleGap;
                 float neededTy = Math.min(0f, desiredBottom - clusterBaseBottom);
                 for (View bubble : bubbles) {
@@ -411,20 +416,32 @@ public final class FeedSeekbarFix {
         }
     }
 
-    private static int[] visualBounds(View v, int[] rootLoc) {
-        View vis = innerVisualView(v);
-        if (vis == null) vis = v;
-        int[] wb = winBounds(vis, rootLoc);
-        int pl = vis.getPaddingLeft();
-        int pt = vis.getPaddingTop();
-        int pr = vis.getPaddingRight();
-        int pb = vis.getPaddingBottom();
-        int vw = wb[2] - pl - pr;
-        int vh = wb[3] - pt - pb;
-        if (vw > 0 && vh > 0) {
-            return new int[]{wb[0] + pl, wb[1] + pt, vw, vh};
+    private static int[] circleBoundsFor(View btn, int[] rootLoc, float d) {
+        if (btn == null) return null;
+        int minPx = Math.round(16f * d);
+        int maxPx = Math.round(44f * d);
+        int sqTol = Math.round(4f * d);
+
+        // Walk up to 2 ancestors to find the exact view that draws the circular background
+        // (on Instagram, slideout_iconview_icon is often an inner icon inside a circular wrapper).
+        View best = null;
+        View cur = btn;
+        for (int up = 0; up <= 2 && cur != null; up++) {
+            int cw = cur.getWidth();
+            int ch = cur.getHeight();
+            if (cur.getVisibility() == View.VISIBLE && cw >= minPx && ch >= minPx
+                    && cw <= maxPx && ch <= maxPx && Math.abs(cw - ch) <= sqTol
+                    && cur.getBackground() != null) {
+                best = cur;
+                break;
+            }
+            ViewParent p = cur.getParent();
+            cur = p instanceof View ? (View) p : null;
         }
-        return wb;
+        if (best != null) {
+            return winBounds(best, rootLoc);
+        }
+        return winBounds(btn, rootLoc);
     }
 
     private static View innerVisualView(View root) {
