@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-21T17:55:00+05:30",
-  "description": "## [0.1.45] - 2026-12-21\n\n### 🐛 Bug Fixes\n- **Fix Home feed snap-up**: Updated `HomeFeedSnapFix.ensureBackToTop` to monitor pre-draw across `RecyclerView`'s `setPadding` layout passes (`180–500ms`), keeping Stories below the blurred header when returning to Home.\n\n### Active Patches (16)\n- **FRgram settings**\n- **Fix HushGram Reels row buttons**\n- **Fix HushGram Reels long-press buttons**\n- **Move Reels fullscreen exit button**\n- **Move Reels 2x speed hint**\n- **Minimal Story reply bar**\n- **Story flyout menu**\n- **Post flyout menu**\n- **Profile Following flyout**\n- **Clean profile menu**\n- **Save collections flyout**\n- **Glass refresh pill**\n- **Direct accounts in search**\n- **Rounded Explore search bar**\n- **Fix Story open layout glitch**\n- **Fix Home feed snap-up**",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.45/patches-0.1.45.mpp",
+  "created_at": "2026-12-30T06:45:00+05:30",
+  "description": "## [0.1.46] - 2026-12-30\n\n### Changes\n- **Updated target**: Updated all active patches to target Instagram `460.0.0.45.74`.\n- **Removed patches**: Removed `Save collections flyout`, `Fix Home feed snap-up`, and `Fix Story open layout glitch`.\n- **FeedSeekbarFix**: Verified against uploaded `FeedSeekbarFix-n8dlfk.java` (already identical in repo) and Instagram `460.0.0.45.74`.\n\n### Active Patches (13)\n- **Clean profile menu**\n- **Direct accounts in search**\n- **FRgram settings**\n- **Fix HushGram Reels long-press buttons**\n- **Fix HushGram Reels row buttons**\n- **Glass refresh pill**\n- **Minimal Story reply bar**\n- **Move Reels 2x speed hint**\n- **Move Reels fullscreen exit button**\n- **Post flyout menu**\n- **Profile Following flyout**\n- **Rounded Explore search bar**\n- **Story flyout menu**",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.46/patches-0.1.46.mpp",
   "signature_download_url": "",
-  "version": "0.1.45"
+  "version": "0.1.46"
 }

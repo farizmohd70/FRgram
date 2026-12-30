@@ -2,6 +2,13 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.46] - 2026-12-30
+
+### Changes
+- Updated all active patches to target **Instagram `460.0.0.45.74`**.
+- Removed `Save collections flyout`, `Fix Home feed snap-up`, and `Fix Story open layout glitch`.
+- Verified `FeedSeekbarFix` against uploaded `FeedSeekbarFix-n8dlfk.java` (identical to repo copy) and Instagram `460.0.0.45.74` resources.
+
 ## [0.1.45] - 2026-12-21
 
 ### 🐛 Bug Fixes
