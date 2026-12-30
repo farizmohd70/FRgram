@@ -56,7 +56,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.68  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.69  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -322,15 +322,15 @@ public final class FrgramSettings {
         Palette(Context context) {
             int night = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
             this.dark = night == Configuration.UI_MODE_NIGHT_YES;
-            this.background = dark ? 0xFF000000 : 0xFFF4F5F7;
-            this.card = dark ? 0xFF141416 : 0xFFFFFFFF;
-            this.title = dark ? 0xFFF5F5F5 : 0xFF0C1014;
-            this.summary = dark ? 0xFF9E9EA6 : 0xFF6B7280;
-            this.heading = dark ? 0xFF8E8E93 : 0xFF6E6E73;
-            this.divider = dark ? 0xFF242428 : 0xFFE5E7EB;
-            this.accent = 0xFF0095F6;
-            this.chipBg = dark ? 0xFF1F1F24 : 0xFFE5E7EB;
-            this.searchBg = dark ? 0xFF1A1A1E : 0xFFFFFFFF;
+            this.background = dark ? 0xFF050507 : 0xFFF2F4F8;
+            this.card = dark ? 0xFF121216 : 0xFFFFFFFF;
+            this.title = dark ? 0xFFF7F8FA : 0xFF0C1017;
+            this.summary = dark ? 0xFF9CA3AF : 0xFF64748B;
+            this.heading = dark ? 0xFF94A3B8 : 0xFF475569;
+            this.divider = dark ? 0xFF23252D : 0xFFE2E6EE;
+            this.accent = 0xFF3B82F6;
+            this.chipBg = dark ? 0xFF1A1C23 : 0xFFE8ECF2;
+            this.searchBg = dark ? 0xFF14161C : 0xFFFFFFFF;
         }
     }
 
@@ -457,76 +457,148 @@ public final class FrgramSettings {
         }
 
         private View buildHeader() {
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(4), dp(4), dp(4), dp(14));
+            LinearLayout card = new LinearLayout(context);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+            GradientDrawable bg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    p.dark
+                            ? new int[]{0xFF1A1F2E, 0xFF14141B, 0xFF181422}
+                            : new int[]{0xFFFFFFFF, 0xFFF4F6FB, 0xFFF7F2FA});
+            bg.setCornerRadius(dp(20));
+            bg.setStroke(Math.max(1, dp(1)), p.dark ? 0xFF282D3A : p.divider);
+            card.setBackground(bg);
+
+            LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hlp.bottomMargin = dp(12);
+            card.setLayoutParams(hlp);
 
             ImageView badge = new ImageView(context);
             badge.setImageDrawable(new BrandBadgeDrawable());
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(44), dp(44));
-            blp.setMarginEnd(dp(12));
-            row.addView(badge, blp);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(46), dp(46));
+            blp.setMarginEnd(dp(14));
+            card.addView(badge, blp);
 
             LinearLayout textCol = new LinearLayout(context);
             textCol.setOrientation(LinearLayout.VERTICAL);
 
+            LinearLayout titleRow = new LinearLayout(context);
+            titleRow.setOrientation(LinearLayout.HORIZONTAL);
+            titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
             TextView name = new TextView(context);
             name.setText("FRgram");
             name.setTextColor(p.title);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
             name.setTypeface(null, Typeface.BOLD);
-            textCol.addView(name);
+            titleRow.addView(name);
+
+            int availCount = 0;
+            for (Entry e : ENTRIES) {
+                if (isEntryAvailable(e)) availCount++;
+            }
+
+            TextView pill = new TextView(context);
+            pill.setText(availCount + " active");
+            pill.setTextColor(p.accent);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            pill.setTypeface(null, Typeface.BOLD);
+            pill.setPadding(dp(8), dp(2), dp(8), dp(2));
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setColor((p.accent & 0x00FFFFFF) | 0x22000000);
+            pillBg.setCornerRadius(dp(10));
+            pillBg.setStroke(1, (p.accent & 0x00FFFFFF) | 0x55000000);
+            pill.setBackground(pillBg);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            plp.setMarginStart(dp(8));
+            titleRow.addView(pill, plp);
+
+            textCol.addView(titleRow);
 
             TextView ver = new TextView(context);
-            ver.setText(VERSION_TEXT);
+            ver.setText(VERSION_TEXT + "  •  Tap a card to preview");
             ver.setTextColor(p.summary);
-            ver.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            ver.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            ver.setPadding(0, dp(3), 0, 0);
             textCol.addView(ver);
 
-            row.addView(textCol, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            return row;
+            card.addView(textCol, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            return card;
         }
 
         private View buildSearchBar() {
+            LinearLayout wrap = new LinearLayout(context);
+            wrap.setOrientation(LinearLayout.HORIZONTAL);
+            wrap.setGravity(Gravity.CENTER_VERTICAL);
+            wrap.setPadding(dp(14), dp(2), dp(12), dp(2));
+
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(p.searchBg);
+            bg.setCornerRadius(dp(22));
+            bg.setStroke(Math.max(1, dp(1)), p.divider);
+            wrap.setBackground(bg);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(12);
+            wrap.setLayoutParams(lp);
+
+            TextView icon = new TextView(context);
+            icon.setText("⌕");
+            icon.setTextColor(p.summary);
+            icon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            icon.setPadding(0, 0, dp(8), dp(2));
+            wrap.addView(icon);
+
             EditText search = new EditText(context);
-            search.setHint("Search settings...");
+            search.setHint("Search settings & previews...");
             search.setHintTextColor(p.summary);
             search.setTextColor(p.title);
             search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             search.setSingleLine(true);
+            search.setBackground(null);
+            search.setPadding(0, dp(10), 0, dp(10));
+            wrap.addView(search, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(p.searchBg);
-            bg.setCornerRadius(dp(12));
-            if (!p.dark) bg.setStroke(1, p.divider);
-            search.setBackground(bg);
-            search.setPadding(dp(14), dp(10), dp(14), dp(10));
-
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = dp(10);
-            search.setLayoutParams(lp);
+            TextView clearBtn = new TextView(context);
+            clearBtn.setText("×");
+            clearBtn.setTextColor(p.summary);
+            clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            clearBtn.setPadding(dp(8), dp(4), dp(4), dp(4));
+            clearBtn.setVisibility(View.GONE);
+            clearBtn.setOnClickListener(v -> search.setText(""));
+            wrap.addView(clearBtn);
 
             search.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                     query = s == null ? "" : s.toString().trim().toLowerCase(Locale.US);
+                    clearBtn.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
                     renderCards();
                 }
                 @Override public void afterTextChanged(Editable s) {}
             });
-            return search;
+            return wrap;
         }
 
         private View buildCategoryChips() {
+            android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(context);
+            hsv.setHorizontalScrollBarEnabled(false);
+            hsv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.bottomMargin = dp(12);
+            hsv.setLayoutParams(slp);
+
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = dp(12);
-            row.setLayoutParams(rlp);
+            row.setPadding(dp(2), dp(2), dp(2), dp(2));
 
             List<String> cats = new ArrayList<>();
             cats.add("All");
@@ -540,7 +612,7 @@ public final class FrgramSettings {
                 chip.setText(cat);
                 chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                 chip.setTypeface(null, Typeface.BOLD);
-                chip.setPadding(dp(14), dp(7), dp(14), dp(7));
+                chip.setPadding(dp(15), dp(7), dp(15), dp(7));
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 clp.setMarginEnd(dp(8));
@@ -556,7 +628,8 @@ public final class FrgramSettings {
                 chipViews.add(chip);
                 row.addView(chip);
             }
-            return row;
+            hsv.addView(row);
+            return hsv;
         }
 
         private int categoryAccent(String category) {
@@ -572,7 +645,12 @@ public final class FrgramSettings {
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(18));
             int accent = categoryAccent(chip.getText().toString());
-            bg.setColor(selected ? accent : p.chipBg);
+            if (selected) {
+                bg.setColor(accent);
+            } else {
+                bg.setColor(p.chipBg);
+                bg.setStroke(1, p.divider);
+            }
             chip.setBackground(bg);
             chip.setTextColor(selected ? 0xFFFFFFFF : p.title);
         }
@@ -636,8 +714,8 @@ public final class FrgramSettings {
                     card.setOrientation(LinearLayout.VERTICAL);
                     GradientDrawable cardBg = new GradientDrawable();
                     cardBg.setColor(p.card);
-                    cardBg.setCornerRadius(dp(16));
-                    if (!p.dark) cardBg.setStroke(1, p.divider);
+                    cardBg.setCornerRadius(dp(18));
+                    cardBg.setStroke(Math.max(1, dp(1)), p.divider);
                     card.setBackground(cardBg);
 
                     List<Entry> items = sub.getValue();
@@ -679,15 +757,16 @@ public final class FrgramSettings {
             LinearLayout box = new LinearLayout(context);
             box.setGravity(Gravity.CENTER);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor((color & 0x00FFFFFF) | 0x20000000);
-            bg.setCornerRadius(dp(10));
+            bg.setColor((color & 0x00FFFFFF) | 0x22000000);
+            bg.setCornerRadius(dp(12));
+            bg.setStroke(1, (color & 0x00FFFFFF) | 0x44000000);
             box.setBackground(bg);
 
             ImageView iv = new ImageView(context);
             iv.setImageDrawable(new RowIconDrawable(iconKind, color));
             box.addView(iv, new LinearLayout.LayoutParams(dp(20), dp(20)));
 
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
             lp.setMarginEnd(dp(12));
             box.setLayoutParams(lp);
             return box;
@@ -815,10 +894,11 @@ public final class FrgramSettings {
             detailsBox.setOrientation(LinearLayout.VERTICAL);
             detailsBox.setVisibility(View.GONE);
             GradientDrawable detailsBg = new GradientDrawable();
-            detailsBg.setColor(p.dark ? 0x1AFFFFFF : 0x0A000000);
-            detailsBg.setCornerRadius(dp(12));
+            detailsBg.setColor(p.dark ? 0xFF0A0B0F : 0xFFF5F7FB);
+            detailsBg.setCornerRadius(dp(16));
+            detailsBg.setStroke(1, p.divider);
             detailsBox.setBackground(detailsBg);
-            detailsBox.setPadding(dp(12), dp(10), dp(12), dp(10));
+            detailsBox.setPadding(dp(12), dp(12), dp(12), dp(12));
 
             boolean darkFrost = FrostedGlassMenus.resolveDarkFrost(context, p.dark);
             PatchPreviewView preview = new PatchPreviewView(context, e.key, darkFrost);

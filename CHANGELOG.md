@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.69] - 2026-12-30
+
+### UI & Previews
+- **Revamped FRgram settings**: Upgraded `FrgramSettings` with an OLED-deep dark / crisp light palette, gradient hero banner with active count pill, pill search bar with magnifying-glass icon and clear button, horizontally scrollable bordered category chips, `18dp` bordered cards, `38dp` bordered icon badges, and sleek framed preview containers.
+- **Redrawn preview images**: Rebuilt `PatchPreviewView` with rich vector mini-phone previews for all 13 entries (including the previously missing `rounded_explore_search_bar` preview), gradient backdrops, Dynamic Island chrome, mini nav bar icons, frosted-glass flyout sheen & rims, transition arrows, ambient ON-phone glow, and `OFF`/`ON` pill badges.
+
 ## [0.1.68] - 2026-12-30
 
 ### Fixes
