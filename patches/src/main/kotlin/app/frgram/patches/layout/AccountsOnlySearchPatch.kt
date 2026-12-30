@@ -214,11 +214,18 @@ val accountsOnlySearchPatch = bytecodePatch(
             binderMethod.addInstructions(
                 retIdx,
                 """
-                    move-object/from16 v0, p$holderParamIdx
-                    move-object/from16 v1, p$stateParamIdx
-                    invoke-static {v0, v1}, $ACCOUNTS_ONLY_CLASS->transformSuperKeywordRow(Ljava/lang/Object;Ljava/lang/Object;)V
+                    invoke-static {}, $ACCOUNTS_ONLY_CLASS->endBind()V
                 """.trimIndent()
             )
         }
+        // Save holder & state at index 0 because LX/0T0s.A02 overwrites p4 and p7 before return-void.
+        binderMethod.addInstructions(
+            0,
+            """
+                move-object/from16 v0, p$holderParamIdx
+                move-object/from16 v1, p$stateParamIdx
+                invoke-static {v0, v1}, $ACCOUNTS_ONLY_CLASS->beginBind(Ljava/lang/Object;Ljava/lang/Object;)V
+            """.trimIndent()
+        )
     }
 }

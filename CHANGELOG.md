@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.59] - 2026-12-30
+
+### Fixes
+- **Accounts only in search**: Fixed `p4` (`suuState`) and `p7` (`holder`) being overwritten inside `LX/0T0s.A02` before `return-void` by capturing them at index 0 via `beginBind` / `endBind` `ThreadLocal`s. Also allowed moving the avatar into `FrameLayout` left-icon parents.
+
 ## [0.1.58] - 2026-12-30
 
 ### Changes

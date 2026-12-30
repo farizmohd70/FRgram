@@ -133,6 +133,24 @@ public final class AccountsOnlySearch {
         } catch (Throwable ignored) {}
     }
 
+    private static final ThreadLocal<Object> pendingHolder = new ThreadLocal<>();
+    private static final ThreadLocal<Object> pendingState = new ThreadLocal<>();
+
+    @SuppressWarnings("unused")
+    public static void beginBind(Object holder, Object suuState) {
+        pendingHolder.set(holder);
+        pendingState.set(suuState);
+    }
+
+    @SuppressWarnings("unused")
+    public static void endBind() {
+        Object holder = pendingHolder.get();
+        Object suuState = pendingState.get();
+        pendingHolder.remove();
+        pendingState.remove();
+        transformSuperKeywordRow(holder, suuState);
+    }
+
     @SuppressWarnings("unused")
     public static void transformSuperKeywordRow(Object holder, Object suuState) {
         try {
@@ -168,8 +186,10 @@ public final class AccountsOnlySearch {
                     int origLeftVis = leftIcon.getVisibility();
                     int origBadgeVis = leftBadge != null ? leftBadge.getVisibility() : View.GONE;
 
-                    // Only move between LinearLayout/FrameLayout/same parent so layout rules stay intact.
-                    boolean canMove = (origParent == leftParent) || (leftParent instanceof android.widget.LinearLayout);
+                    // Move when sharing the same parent or into a LinearLayout/FrameLayout slot.
+                    boolean canMove = (origParent == leftParent)
+                            || (leftParent instanceof android.widget.LinearLayout)
+                            || (leftParent instanceof android.widget.FrameLayout);
                     if (canMove) {
                         int leftIndex = leftParent.indexOfChild(leftIcon);
                         ViewGroup.LayoutParams leftParams = leftIcon.getLayoutParams();
