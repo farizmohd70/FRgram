@@ -1,0 +1,99 @@
+{
+  "android": {
+    "previewAsset": {
+      "handle": "AQAE0hJj1VYt",
+      "key": "41c7b01",
+      "md5": "10772b47034f9416e670e5138832e9f7"
+    }
+  },
+  "description": "[IG Edits] Video effect name. With \"Sparkles Wipe In\", the creator can reveal the subject with a shimmering wipe of golden sparkles.",
+  "displayName": "Sparkles Wipe In",
+  "identifier": "af1a6510-265d-42dd-bae0-aeb00d92bba9",
+  "iglu": {
+    "behavior": {
+      "curve": "linear",
+      "durationMs": 6000,
+      "type": "fixedIntro"
+    },
+    "customization": [
+      {
+        "name": "color",
+        "defaultSelection": "#FFE89A",
+        "available": [
+          "#FFE89A",
+          "#FFFFFF",
+          "#FFD600",
+          "#FF7A00",
+          "#FE1D37",
+          "#FF0169",
+          "#D300C5",
+          "#7638FA",
+          "#37038B",
+          "#1CD164",
+          "#0095F6",
+          "#AD88FC",
+          "#FDD5FD",
+          "#FFABE1",
+          "#FFC584",
+          "#FFF8C2",
+          "#09FF00",
+          "#FFFF00",
+          "#5AFAC7",
+          "#0000FF"
+        ],
+        "displayName": "Color",
+        "displayNameDescription": "[IG Edits] Color picker label. The user selects a color used by the video effect (e.g., glow tint, outline color, sparkle color); available palette varies per effect."
+      },
+      {
+        "available": [
+          "up",
+          "down"
+        ],
+        "defaultSelection": "up",
+        "displayName": "Direction",
+        "displayNameDescription": "[IG Edits] Picker label choosing which way a video effect's wipe travels across the frame (up or down).",
+        "name": "direction"
+      },
+      {
+        "default": 6.0,
+        "displayMethod": "time",
+        "displayName": "Duration",
+        "displayNameDescription": "[IG Edits] Slider label controlling how long a video effect's animation lasts; exact units and range vary per effect (seconds or normalized).",
+        "max": 6.0,
+        "min": 0.5,
+        "name": "duration"
+      },
+      {
+        "name": "amount",
+        "default": 0.17,
+        "min": 0.0,
+        "max": 1.0,
+        "displayName": "Amount",
+        "displayNameDescription": "[IG Edits] Slider label controlling the magnitude or quantity of a video effect. Generic across many effects; exact range varies per effect."
+      },
+      {
+        "name": "size",
+        "default": 6.0,
+        "min": 4.0,
+        "max": 8.0,
+        "displayName": "Size",
+        "displayNameDescription": "[IG Edits] Slider label controlling the size or scale of an element produced by a video effect; exact units and range vary per effect."
+      }
+    ],
+    "legacyId": 4023
+  },
+  "ios": {
+    "previewAsset": {
+      "handle": "AQAFfX96jS09"
+    }
+  },
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "assets": [
+    {
+      "name": "particles_sparkles_wipe.png",
+      "assetHash": "e46c43d87a78a9f99a251bcb53626fca79a1883c4b03cc098717ccf983ef0395",
+      "hubAssetId": "1161512910078075"
+    }
+  ]
+}

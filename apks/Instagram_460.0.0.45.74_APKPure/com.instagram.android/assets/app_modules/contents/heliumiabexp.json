@@ -1,0 +1,5 @@
+{
+  "assets/heliumiabexp/libs.txt": "b146be6b4670d928c0a0c63689dc10f938d4551fcb9084d1a410925b31e21182",
+  "lib/arm64-v8a/d.libheliumexp.so": "375c3e3931bbdae3c89a633396cc7821a0a384e8ce87c9698a18c3016b8a881c",
+  "lib/arm64-v8a/libcrashpad_handler_trampolineexp.so": "60bdd7079f77106d5deadef3c9f3994dfc56f9f9ff09e9215d3ba0e1300066c3"
+}

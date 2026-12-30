@@ -1,0 +1,445 @@
+# IGLUSCRIPTCOLLISION_BYPASS: IGLUScript port of transition_blink, QE-selectable for A/B vs TransitionBlinkFilter; pixel-identical (transition_blink_igluscript_progress screenshot cases).
+[Filter TransitionBlink]
+
+[Init]
+fun init(Filter filter) {
+  makeTexture('transition);
+  filter.passes = {
+    {
+      name = 'textureSwap,
+      inputs = {'default, 'transition},
+      shaderInputNames = {'default, 'second_input},
+      uniforms = { transition_progress = 0.0 },
+      glslShader = textureSwapGlsl,
+    },
+    {
+      name = 'box050, inputs = {'textureSwap}, scale = 0.5,
+      uniforms = { sourceSize = {1.0, 1.0} },
+      glslShader = boxBlurGlsl,
+    },
+    {
+      name = 'box025, inputs = {'box050}, scale = 0.25,
+      uniforms = { sourceSize = {1.0, 1.0} },
+      glslShader = boxBlurGlsl,
+    },
+    {
+      name = 'hBlur, inputs = {'box025}, scale = 0.25,
+      uniforms = {
+        inputSize = {1.0, 1.0}, direction = {1.0, 0.0},
+        tapCount = 0.0, tapWeightScale = 0.0, weightNorm = 1.0
+      },
+      glslShader = gaussianBlurBilinearGlsl,
+    },
+    {
+      name = 'vBlur, inputs = {'hBlur}, scale = 0.25,
+      uniforms = {
+        inputSize = {1.0, 1.0}, direction = {0.0, 1.0},
+        tapCount = 0.0, tapWeightScale = 0.0, weightNorm = 1.0
+      },
+      glslShader = gaussianBlurBilinearGlsl,
+    },
+    {
+      name = 'composite,
+      inputs = {'default, 'textureSwap, 'vBlur},
+      shaderInputNames = {'default, 'swapTex, 'tex1},
+      uniforms = { refSize = {1.0, 1.0}, transition_progress = 0.0, blinkProgress = 0.0, eyeShape = 0.3 },
+      glslShader = compositeGlsl,
+    }
+  };
+}
+
+# The C++ filter computes a few uniforms in double precision; these float pairs (hi, lo) carry
+# enough precision to round to the same float.
+fun twoSum(f32 a, f32 b) vec2 {
+  f32 s = a + b;
+  f32 v = s - a;
+  vec2 r = {s, (a - (s - v)) + (b - v)};
+  return r;
+}
+
+fun quickTwoSum(f32 a, f32 b) vec2 {
+  f32 s = a + b;
+  vec2 r = {s, b - (s - a)};
+  return r;
+}
+
+fun twoProd(f32 a, f32 b) vec2 {
+  f32 p = a * b;
+  f32 sa = 4097.0 * a;
+  f32 ah = sa - (sa - a);
+  f32 al = a - ah;
+  f32 sb = 4097.0 * b;
+  f32 bh = sb - (sb - b);
+  f32 bl = b - bh;
+  vec2 r = {p, ((ah * bh - p) + ah * bl + al * bh) + al * bl};
+  return r;
+}
+
+fun ddMul(vec2 a, vec2 b) vec2 {
+  vec2 p = twoProd(a.x, b.x);
+  return quickTwoSum(p.x, p.y + (a.x * b.y + a.y * b.x));
+}
+
+fun ddAdd(vec2 a, vec2 b) vec2 {
+  vec2 s = twoSum(a.x, b.x);
+  vec2 t = twoSum(a.y, b.y);
+  vec2 u = quickTwoSum(s.x, s.y + t.x);
+  return quickTwoSum(u.x, t.y + u.y);
+}
+
+fun ddDiv(vec2 a, vec2 b) vec2 {
+  f32 q1 = a.x / b.x;
+  vec2 p = twoProd(q1, b.x);
+  vec2 negP = {-p.x, -(p.y + q1 * b.y)};
+  vec2 r = ddAdd(a, negP);
+  return quickTwoSum(q1, r.x / b.x);
+}
+
+# 2^(j / 16) for j = 0 .. 15 as a float pair.
+fun exp2Sixteenths(f32 j) vec2 {
+  vec2 v = {1.0, 0.0};
+  if (j < 8.0) {
+    if (j < 4.0) {
+      if (j < 2.0) {
+        if (j >= 1.0) {
+          v = {1.0442737340927124, 0.000000048334701574503924};
+        }
+      } else {
+        if (j < 3.0) {
+          v = {1.0905077457427979, -0.000000013077539939843064};
+        } else {
+          v = {1.1387885808944702, 0.00000005386222312608879};
+        }
+      }
+    } else {
+      if (j < 6.0) {
+        if (j < 5.0) {
+          v = {1.1892070770263672, 0.00000003797635272917432};
+        } else {
+          v = {1.2418577671051025, 0.00000004496838101886169};
+        }
+      } else {
+        if (j < 7.0) {
+          v = {1.2968395948410034, -0.00000004018999533172973};
+        } else {
+          v = {1.3542555570602417, -0.000000010123349269974824};
+        }
+      }
+    }
+  } else {
+    if (j < 12.0) {
+      if (j < 10.0) {
+        if (j < 9.0) {
+          v = {1.4142135381698608, 0.000000024203234971764687};
+        } else {
+          v = {1.4768261909484863, -0.00000004500898853621038};
+        }
+      } else {
+        if (j < 11.0) {
+          v = {1.5422108173370361, 0.000000008070904833346049};
+        } else {
+          v = {1.610490322113037, 0.000000009836217174097328};
+        }
+      }
+    } else {
+      if (j < 14.0) {
+        if (j < 13.0) {
+          v = {1.6817928552627563, -0.000000024755326677450284};
+        } else {
+          v = {1.7562521696090698, -0.000000009235770370707996};
+        }
+      } else {
+        if (j < 15.0) {
+          v = {1.8340080976486206, -0.000000011239277952768134};
+        } else {
+          v = {1.9152065515518188, 0.000000009845328108326612};
+        }
+      }
+    }
+  }
+  return v;
+}
+
+# 2^x: 2^floor(x) * 2^(j / 16) * exp(r * ln 2) with 0 <= r < 1 / 16, the exp as a Taylor series
+# whose float-pair steps (multiply, divide by k, add) are written out.
+fun ddExp2(vec2 x) vec2 {
+  f32 n = floor(x.x);
+  vec2 xLo = {x.y, 0.0};
+  vec2 r = ddAdd(twoSum(x.x, -n), xLo);
+  if (r.x < 0.0) {
+    n = n - 1.0;
+    vec2 unit = {1.0, 0.0};
+    r = ddAdd(r, unit);
+  }
+  f32 j = min(floor(r.x * 16.0), 15.0);
+  vec2 negSixteenths = {-j * 0.0625, 0.0};
+  r = ddAdd(r, negSixteenths);
+  vec2 ln2 = {0.693147182464599609375, -0.0000000019046542121259336};
+  vec2 s = ddMul(r, ln2);
+  vec2 one = {1.0, 0.0};
+  vec2 sum = ddAdd(one, s);
+  f32 sHi = s.x;
+  f32 sLo = s.y;
+  f32 sSplit = 4097.0 * sHi;
+  f32 sHiHi = sSplit - (sSplit - sHi);
+  f32 sHiLo = sHi - sHiHi;
+  f32 termHi = sHi;
+  f32 termLo = sLo;
+  f32 sumHi = sum.x;
+  f32 sumLo = sum.y;
+  for (f32 k = 2.0; k <= 9.0; k = k + 1.0) {
+    f32 prod = termHi * sHi;
+    f32 termSplit = 4097.0 * termHi;
+    f32 termHiHi = termSplit - (termSplit - termHi);
+    f32 termHiLo = termHi - termHiHi;
+    f32 prodErr = ((termHiHi * sHiHi - prod) + termHiHi * sHiLo + termHiLo * sHiHi) + termHiLo * sHiLo;
+    f32 mulTail = prodErr + (termHi * sLo + termLo * sHi);
+    f32 mulHi = prod + mulTail;
+    f32 mulLo = mulTail - (mulHi - prod);
+    f32 quot = mulHi / k;
+    f32 back = quot * k;
+    f32 quotSplit = 4097.0 * quot;
+    f32 quotHi = quotSplit - (quotSplit - quot);
+    f32 quotLo = quot - quotHi;
+    f32 kSplit = 4097.0 * k;
+    f32 kHi = kSplit - (kSplit - k);
+    f32 kLo = k - kHi;
+    f32 backErr = ((quotHi * kHi - back) + quotHi * kLo + quotLo * kHi) + quotLo * kLo;
+    f32 rem = ((mulHi - back) - backErr) + mulLo;
+    f32 divTail = rem / k;
+    termHi = quot + divTail;
+    termLo = divTail - (termHi - quot);
+    f32 hiSum = sumHi + termHi;
+    f32 hiV = hiSum - sumHi;
+    f32 hiErr = (sumHi - (hiSum - hiV)) + (termHi - hiV);
+    f32 loSum = sumLo + termLo;
+    f32 loV = loSum - sumLo;
+    f32 loErr = (sumLo - (loSum - loV)) + (termLo - loV);
+    f32 midTail = hiErr + loSum;
+    f32 midHi = hiSum + midTail;
+    f32 midLo = midTail - (midHi - hiSum);
+    f32 outTail = loErr + midLo;
+    sumHi = midHi + outTail;
+    sumLo = outTail - (sumHi - midHi);
+  }
+  vec2 series = {sumHi, sumLo};
+  sum = ddMul(series, exp2Sixteenths(j));
+  f32 scale = 1.0;
+  for (f32 m = n; m < 0.0; m = m + 1.0) {
+    scale = scale * 0.5;
+  }
+  for (f32 up = n; up > 0.0; up = up - 1.0) {
+    scale = scale * 2.0;
+  }
+  vec2 result = {sum.x * scale, sum.y * scale};
+  return result;
+}
+
+fun fma(f32 a, f32 b, f32 c) f32 {
+  vec2 p = twoProd(a, b);
+  vec2 s = twoSum(p.x, c);
+  return s.x + (s.y + p.y);
+}
+
+fun easeInCubic(f32 t) f32 {
+  return t * t * t;
+}
+
+# The bilinear Gaussian's taps 1 .. tapCount weigh exp2(tapWeightScale * i * i), normalized with the
+# center tap by weightNorm, all from a kernel size in pixels, for both blur passes.
+fun setGaussianKernel(f32 blurKernelSize) {
+  f32 kSize = blurKernelSize * 0.25;
+  f32 tapCount = 0.0;
+  if (kSize >= 2.0) {
+    tapCount = floor(kSize) - 1.0;
+  }
+  f32 tapWeightScale = 0.0;
+  f32 weightNorm = 1.0;
+  if (tapCount > 0.0) {
+    # -pi * 2.25 * log2(e) / kSize^2
+    vec2 c = {-10.197810173034668, -0.0000001461096559296493};
+    vec2 kSizeSquared = twoProd(kSize, kSize);
+    vec2 scale = ddDiv(c, kSizeSquared);
+    tapWeightScale = scale.x;
+    vec2 scaleD = {tapWeightScale, 0.0};
+    vec2 q = ddExp2(scaleD);
+    vec2 q2 = ddMul(q, q);
+    vec2 weight = q;
+    vec2 ratio = ddMul(q, q2);
+    vec2 weightSum = {0.0, 0.0};
+    f32 sinceExact = 0.0;
+    for (f32 i = 1.0; i <= tapCount; i = i + 1.0) {
+      weightSum = ddAdd(weightSum, weight);
+      sinceExact = sinceExact + 1.0;
+      if (sinceExact == 16.0) {
+        sinceExact = 0.0;
+        weight = ddExp2(twoProd(tapWeightScale, (i + 1.0) * (i + 1.0)));
+        ratio = ddExp2(twoProd(tapWeightScale, 2.0 * (i + 1.0) + 1.0));
+      } else {
+        weight = ddMul(weight, ratio);
+        ratio = ddMul(ratio, q2);
+      }
+    }
+    vec2 one = {1.0, 0.0};
+    vec2 twiceSum = {2.0 * weightSum.x, 2.0 * weightSum.y};
+    vec2 norm = ddDiv(one, ddAdd(one, twiceSum));
+    weightNorm = norm.x;
+  }
+  setShaderUniform('hBlur, 'tapCount, tapCount);
+  setShaderUniform('hBlur, 'tapWeightScale, tapWeightScale);
+  setShaderUniform('hBlur, 'weightNorm, weightNorm);
+  setShaderUniform('vBlur, 'tapCount, tapCount);
+  setShaderUniform('vBlur, 'tapWeightScale, tapWeightScale);
+  setShaderUniform('vBlur, 'weightNorm, weightNorm);
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  f32 t = max(getParameterFloat('progress), getParameterFloat('transition_progress));
+  vec2 size = getTextureSize('default);
+  vec2 halfSize = {floor(size.x * 0.5), floor(size.y * 0.5)};
+  vec2 quarterSize = {floor(size.x * 0.25), floor(size.y * 0.25)};
+  vec2 fullSize = {floor(size.x), floor(size.y)};
+  setShaderUniform('box050, 'sourceSize, fullSize);
+  setShaderUniform('box025, 'sourceSize, halfSize);
+  setShaderUniform('hBlur, 'inputSize, quarterSize);
+  setShaderUniform('vBlur, 'inputSize, quarterSize);
+  setShaderUniform('composite, 'refSize, fullSize);
+  setShaderUniform('textureSwap, 'transition_progress, t);
+  setShaderUniform('composite, 'transition_progress, t);
+
+  # The eye closes over the first half and opens over the second, with the multiply-adds fused
+  # as the C++ build does.
+  f32 end = 0.95;
+  f32 blinkProgress = 0.0;
+  if (t > 0.5) {
+    blinkProgress = easeInCubic(fma(0.0 - end, (t - 0.5) / (1.0 - 0.5), end));
+  } else {
+    blinkProgress = easeInCubic(fma(end - 0.0, (t - 0.0) / (0.5 - 0.0), 0.0));
+  }
+  setShaderUniform('composite, 'blinkProgress, blinkProgress);
+
+  f32 blurKernelSize = 0.1 * min(quarterSize.x, quarterSize.y);
+  f32 progressMid = 1.0 - abs(t - 0.5) * 2.0;
+  # TransitionBlinkFilter calls smoothstep(x = 0, edgeMin = 0.333, edgeMax = progressMid).
+  f32 alphaT = min(max((0.0 - 0.333) / (progressMid - 0.333), 0.0), 1.0);
+  f32 blurAlpha = alphaT * alphaT * (3.0 - 2.0 * alphaT);
+  setGaussianKernel(blurAlpha * blurKernelSize);
+}
+
+string textureSwapGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D second_input;
+uniform float transition_progress;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 color = mix(sampleInput(uv), texture2D(second_input, uv), step(.5, transition_progress));
+  gl_FragColor = toOutputFormat(color);
+}
+";
+
+string boxBlurGlsl = "
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform vec2 sourceSize;
+
+vec4 boxFilter(vec2 uv, vec2 duv) {
+  vec4 color;
+  color = sampleInput(uv + vec2(-duv.x, -duv.y));
+  color += sampleInput(uv + vec2(duv.x, -duv.y));
+  color += sampleInput(uv + vec2(-duv.x, duv.y));
+  color += sampleInput(uv + vec2(duv.x, duv.y));
+  return 0.25 * color;
+}
+
+void main() {
+  if (sourceSize.x == 0.0 || sourceSize.y == 0.0) {
+    gl_FragColor = toOutputFormat(sampleInput(sourceTextureCoordinate));
+    return;
+  }
+  gl_FragColor = toOutputFormat(boxFilter(sourceTextureCoordinate, 1.0 / sourceSize));
+}
+";
+
+string gaussianBlurBilinearGlsl = "precision highp float;
+
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform vec2 inputSize;
+uniform vec2 direction;
+uniform float tapCount;
+uniform float tapWeightScale;
+uniform float weightNorm;
+
+vec4 bilinearGaussianBlur(vec2 uv, vec2 direction, vec2 inputSize) {
+  vec2 duv = direction / inputSize;
+  duv.y = -duv.y; // flip y to match GL/Metal shaders
+
+  // Bilinear filtering - offset to sample between each pixel
+  // for each sample, we get the mean of two pixels
+  // only works if direction is horizontal or vertical
+  uv += duv * 0.5;
+
+  vec4 color = sampleInput(uv);
+  int taps = int(tapCount);
+  if (taps > 0) {
+    // step size is 2 because of bilinear filtering
+    vec2 duv2 = duv * 2.0;
+    const int maxTaps = 64;
+    for (int i = 1; i <= maxTaps; ++i) {
+      if (i > taps) {
+        break;
+      }
+      float fi = float(i);
+      float weight = exp2(tapWeightScale * fi * fi);
+      vec2 duvI = duv2 * fi;
+      // sample in both directions
+      color += (sampleInput(uv - duvI) + sampleInput(uv + duvI)) * weight;
+    }
+  }
+
+  // Normalize the color by the total weight
+  return color * weightNorm;
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 color = bilinearGaussianBlur(uv, direction, inputSize);
+  gl_FragColor = toOutputFormat(color);
+}
+";
+
+string compositeGlsl = "precision highp float;
+
+varying vec2 textureCoordinate;
+varying vec2 sourceTextureCoordinate;
+
+BaseUniformsOpenGL;
+uniform vec2 refSize;
+uniform float transition_progress;
+uniform sampler2D swapTex;
+uniform sampler2D tex1; // blur texture
+uniform float blinkProgress;
+uniform float eyeShape;
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+
+  float progressMid = abs(transition_progress - .5) * 2.;
+  float alpha = 1. - smoothstep(0., .3, progressMid);
+  vec4 baseColor = mix(texture2D(swapTex, uv), texture2D(tex1, uv), alpha);
+
+  vec2 aspect = vec2(refSize.x / refSize.y, 1.);
+  vec2 scaledUV = (uv - .5) * aspect * vec2(eyeShape, 1.);
+  float eyeMask = 1.1 - length(scaledUV) / length(aspect * .5);
+  float eyeMaskAnim = smoothstep(blinkProgress, blinkProgress + .15, eyeMask);
+
+  float darkening = smoothstep(0., .1, progressMid);
+  vec4 black = vec4(0., 0., 0., 1.);
+  vec4 color = mix(black, baseColor, eyeMaskAnim * darkening);
+
+  gl_FragColor = toOutputFormat(color);
+}
+";

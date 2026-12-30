@@ -1,0 +1,671 @@
+{
+  "built_in": [],
+  "downloadable": [
+    {
+      "disabled": false,
+      "hash": "8149adab4a7e9a2686446ba6a42e29d2e500acf2fea011d0d4478b4e2b5ddd3b",
+      "name": "arclassBenchmarks",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "41912af973c5d99e38ffd0bdf8c6f230b1e4eb0937360482f70c3b7a394fb360",
+      "name": "arservicesforbodytracking",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "a6776696e22f71835c94aa2592e7cf131d1fe545ba1644fa10949a08363aaee0",
+      "name": "arservicesforexpressionfitting",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "28280a2f8c415fb461eebdb4cec4311eb3ef5a84ee60a864abf509b00884971e",
+      "name": "arservicesforfacewave",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "16776bf656468f1158b4c116ff964ac74540fe46b077cc04694b63e70b8e2e1a",
+      "name": "arservicesforgenericml",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "6b9f63e439c5d6adb03010d0b1242c2644b505f291bb83b69a90b68ed48c1ae5",
+      "name": "arservicesforhairsegmentation",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "0b46bbd81af7121401dd4f96989da583689813a70736ea5895a9963eaba76463",
+      "name": "arservicesforhandtracking",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "891327cd5ae8689c5c1ba86b5dc4f493c254a0a1f88ab36844be5e71c7ae6c6d",
+      "name": "arservicesforpersonsegmentation",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "38044395e6a57e99aa463a949c444a1e76f76c83a5000649d01961d490c94362",
+      "name": "arservicesforruntimerigmapping",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "9831d054967d2e263ecfaca02f3ef9e748f150402abf0ee94cd89cd51389ff93",
+      "name": "arservicesforunifiedtargettracking",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "24560e889d9a0b065c1d2e69a0f4e8bb1d811c38427d31dc6f1d188d19358456",
+      "name": "arservicesforwolf",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "6ea92752002405a2f88c55f39fe941c375a917ee46780600fa359d48f4a33706",
+      "name": "bugreporterdebug",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "558f1c61484e20b0674772f7aed07d2c2de3e7a7a7bf939e516c389e271312c5",
+      "name": "creditcardscanner",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "548cac5209823d108165d80f63e85d8da6663a9bed820dd5f05d5b936a2ff667",
+      "name": "dancification",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "cd457f5e813aee87b4409956832affb53167d33cf0a963b0f448156f7540a939",
+      "name": "devoptions",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "4a3d4f8bd4a0352977b58a38aef2c133613182ae6beff915b5bb690f0725e209",
+      "name": "dogfoodingassistant",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "cbbcacbeb315316c7f18debc58dc68c92445a088d6df310165d41fe605f24875",
+      "name": "executorch",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "ea231846d2925c360a59fac75b718e72f5eefbce0953ca2f8c084bfb10f1ebb9",
+      "name": "frontiergooglepay",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "34a4fe39d80ff222eea427fffb1b2cf52c560233ffc4d32dcc87b534ff8027d3",
+      "name": "heliumcore",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "1602849f4ba4b6bdfea1731730a04b5f38f99b7ddf1bdd972c79ab17d377c35f",
+      "name": "heliumiab",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "d280d6b66e15df825ac68067d5a87ec88f14668e026fcf1b3e277ec07091333c",
+      "name": "heliumiabexp",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "ad6ed98548e2d7fbc08ee2287a75478340a038015c19c24fbb6d070a27f71234",
+      "name": "horizon",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "58f4a87225788da0a65d1dc28a246702fda4ae302bb822d890923676d07e24cd",
+      "name": "i18n_af_ZA",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "af8f91254cd016e65830e724913f4244bc2e3bd4b43eb3713a1d8a58a113a93e",
+      "name": "i18n_ar_AR",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "6a7e4833ad4bc195eef8ef8fa9ca3c38e6208fd19f29bfa12a0ba82ec2d3b0b9",
+      "name": "i18n_as_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "4cda531a67e6bd9545a953580e56d6b931428f4b573fef5013810aadf45db692",
+      "name": "i18n_as_IN_xAI",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "b4cdbbf17b9dcf299d620043c89a1788ee5bf0ed568bf59d389d36028ffc0e5e",
+      "name": "i18n_bg_BG",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "d95e0a041cb85fe61503b46e277d12599ce54bf0630ff13f45e448ae94f201ee",
+      "name": "i18n_bn_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "eff24e9c41f529c16ab3b91017c77ef8421583173d4a489cb303c56d5f3548a2",
+      "name": "i18n_cs_CZ",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "ccf1bd583d10a1e13fc574d331ab925dbea50c62514ffed13a46ed3fb13125f5",
+      "name": "i18n_da_DK",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "f7636adb72cd9bb52199ff1233178ab908b168b31a182f9f40c5c74e1d048344",
+      "name": "i18n_de_DE",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "c11cc055e7c702ae53c05ef53c95f209a5b6c55d3fefc8a92f47e69a34f617e0",
+      "name": "i18n_el_GR",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "8409cd407a8774d44fa421cae885abdb37b28d8f7324712388cb5471963bb3c1",
+      "name": "i18n_en_GB",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "8596b20e041627649eeaa6a350992cf4388a95c16c9592e19c3a22a3d783d5ee",
+      "name": "i18n_es_ES",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "22ebcb099e0065cf1f618a39cca7cb2faeedd2eda85ffda8a22fba18390f0284",
+      "name": "i18n_es_LA",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "ce86083a49e396948206a5d89753163dbdf0fd9032b9ea5c8149efa1c724b02c",
+      "name": "i18n_fa_IR",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "aba38bda47dd77de5aaa53b020add20b4aeb74c5d810c549012bfddd960db155",
+      "name": "i18n_fb_HA",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "c848a727a336d459775746f09f73f759af5b23b92bc3af07f9cc6af1f362253a",
+      "name": "i18n_fi_FI",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "74c63fca6c8919c2c50ad9742894e17f4f160eaf3e35e798fda8f44042000c29",
+      "name": "i18n_fr_CA",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "55965748625c59142158d3fcbdc5075a04f7ae90a5282d1c5ecb93669fda4a02",
+      "name": "i18n_fr_FR",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "020d1eaaf2752ecc417c5f084eb97714f24fc497d5feae66fdcf2beaca820c19",
+      "name": "i18n_gu_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "06c196c555d8c816c14a512c4ee98812c0bf9eb2645b9857f45118203d831649",
+      "name": "i18n_he_IL",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "aaecc53b3717b77ea37d6b662df20bc40bba3ad31a24489c07aea7eab82b409c",
+      "name": "i18n_hi_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "e5e1b5d6a92fb02e2b3d78f3a8184332b2a49926a9bde182da34926fcf9eea74",
+      "name": "i18n_hr_HR",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "78f37880ddc5c96b1181ada4bad77dbfdbcaaed56cc0e74f4cecd1aec6c4b78d",
+      "name": "i18n_hu_HU",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "90443412a9ea184b101bfbf92fe3ba2794955dbab495834fed5d0a24d7867832",
+      "name": "i18n_id_ID",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "947e9c17bfa60d0c8e0c592a432eb53e5f14d4a3b6730272173124ee2c2901a9",
+      "name": "i18n_it_IT",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "6d84e2c7839863366c3028cb030001d45cf863d51183957163077f47076d4c62",
+      "name": "i18n_ja_JP",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "63748990e80862aa1daa12402471227e72173f0e43ff0350350fa792923c9a34",
+      "name": "i18n_kn_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "f8285072c125292c9a32df3c27a8da46d54bc0b3af4492caf35dead5f479e5f0",
+      "name": "i18n_ko_KR",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "a52d6f8010c50317c75b0a559026ba0943f5c43e6898b9eccdd497705d5b560b",
+      "name": "i18n_ml_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "3b61da7cf084c38b0499c9518ccaac17d57352e333a4cedf7904d413306df7e3",
+      "name": "i18n_ml_IN_xAI",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "fb19a387891af107c5f3ce1cc306680e2786b9c32764048fb27785a7365ca33e",
+      "name": "i18n_mr_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "0011fd4b070387a98bf6c9225e857825a7d2bcb9970d1f6a2da9ab32bfcd6524",
+      "name": "i18n_ms_MY",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "74c9eeb7c87dd943bd3e9be3c10060020e001e0ad131fa6cb70563d4e2381f3a",
+      "name": "i18n_nb_NO",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "23e3d5a484758d9eb2ca57de4fc4cdbcfb05055b8c85011110febe9363da48d6",
+      "name": "i18n_ne_NP",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "56dd43ec4c17fdb73f4091f940f2513b902484f7b1804dd13fded46287a5834e",
+      "name": "i18n_ne_NP_xAI",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "3b1a731cc98efad2a6b9f1b0ab2bd74d807ff75ff0eacdd69fd2aac6382f02df",
+      "name": "i18n_nl_NL",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "9a007ff194e83ac3de8fe3ac87436dbd046b99620a8a61ba0896b5d615ea6ef7",
+      "name": "i18n_or_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "496d2f1531ec387f55b08ca48d03485258d656eb552bccaa036077eecc77b62d",
+      "name": "i18n_or_IN_xAI",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "f85f2c8e1285c3035c377ca887dfc8f65a97a770d6af78a61bedc638704bbb90",
+      "name": "i18n_pa_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "ad1fe5eb98d62bc417d44ca35eaae0eb6b9e5be72b32c3a40f4110b52430075c",
+      "name": "i18n_pa_IN_xAI",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "dbbc860f45e5b7e1331f10987ca4bb455f0da727dce88cef04503d580fa30bbd",
+      "name": "i18n_pl_PL",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "eaaf1f33f43571fa92dba4640fcc405f4b90794ad9fffb97609f980fe42086f7",
+      "name": "i18n_pt_BR",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "69b963e325521e5fafd184dcd71f9782e29b8754697290208cf02269ce289529",
+      "name": "i18n_pt_PT",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "6842037ec435706739379c8ab70dd7ab366eedcff04acfbe746a83b85b76f506",
+      "name": "i18n_ro_RO",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "5d65c087390c6e09dcc71729c67eaceacdcb3190bcea52cc2d86dac674a3a0e2",
+      "name": "i18n_ru_RU",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "63e41a5678161aee4a1c9986300b17ffd952f994fba815d15e00afb5f2834b02",
+      "name": "i18n_sk_SK",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "5d4b74bf728236bb965e62cdc896ef3dc0b2358f555b46a9d6706a30da10051b",
+      "name": "i18n_sr_RS",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "b3be6ed68a25250dfca92dd0e06e19350438946390bfde999f7d9d9971b99b02",
+      "name": "i18n_sv_SE",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "6581d05d02dfdeb29a451728553af5bb4cdfa5441351fffcffdc42afd1eea98b",
+      "name": "i18n_ta_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "0f6f3a17e5ecb8b0e7b84ef19df8253ef4e1ecff290a20db4ee2429fe826ff39",
+      "name": "i18n_te_IN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "21113c6909aabe206f03897e252af81070c8f0b2814fc523dd36759c63440d84",
+      "name": "i18n_th_TH",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "ad9a4204381838344cd6b1f59af713e7acffd4c07ec2d89eba3d6198b392bbe6",
+      "name": "i18n_tl_PH",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "2da550f220b394069e2a2e4ff5875dd7f4b9927cf3f1bebf678ba401ebe1aa78",
+      "name": "i18n_tr_TR",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "46ef7f5e59ea7d0126b85646e680494bd9cd053c52da14313126e0e5fe88b59e",
+      "name": "i18n_uk_UA",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "9369dde347522dff5235194c68dc8f667e208099ad78aff69e21abdaed6aec1f",
+      "name": "i18n_ur_PK",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "215fe341f0e23eb4821cdf0bc4ed383ae09615e33e26ba3b16f9671846ab0aa5",
+      "name": "i18n_ur_PK_xAI",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "847b6e5c15e36f26a91834003bc4dc1157407354028d057d7135a403425baec9",
+      "name": "i18n_vi_VN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "805f968fab36f827bd985f19be50926afc848d330af490b4abb3097563ed4ded",
+      "name": "i18n_zh_CN",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "9e32912812cf1f2ca59a98602b5d76149b6d0d9e1ed0e7b6103b0af87b1a90ba",
+      "name": "i18n_zh_HK",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "3851cf5494311dac50134314c2d7b149a0c3e0534999efc44b8a8adfd3fc9e33",
+      "name": "i18n_zh_TW",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "36124bfcca7c23b12938e97a13ff2bf272eda202d1bc4d412abe1402e962f3be",
+      "name": "jumpcut",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "7683ca6aefee2095a7a61a12611b1a7e55c96f98ed34c0001ea09b4ff747d882",
+      "name": "maps_native",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "b6550fe7c31edd65b8d7ff6d0bfdb32867c678ddece20201f1e6bab2e6b4088d",
+      "name": "native_ab_test_libwebp_rust",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "294380d6661cd0c6e3b020fb0739d064d1731f4df21aeafe3492779987f34ae8",
+      "name": "navhelper",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "5d8e7d3e4dab1522fde6f709b6470d866c6ce3a5d117e7e62f2bd9deb8f003e1",
+      "name": "npu_qnn_host",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "6adb6798a033bdd213dcf3e5b03c8c24d7d7fed37eb85711532da0e5b251999f",
+      "name": "npu_sr_qnn",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "9dcba7e30e6266f993907ebc5493cd10e846b7ba3d5dca143d98f31da3be42e1",
+      "name": "npu_sr_qnn_v68",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "5c97d58da38f972769a6ddc4db6eb46a4a032cdbf91427a9de28c78a73a2c239",
+      "name": "npu_sr_qnn_v69",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "9ec752eedeb6b34afdc06f682bc7ed793927e8a3f3ea1af9c720a85276fef432",
+      "name": "npu_sr_qnn_v73",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "ca999f40589d0d5bb3d686a72c8f8009c395475a128ef6cebbb8d885b220bf70",
+      "name": "npu_sr_qnn_v75",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "12090ff0558157047f4b0ff8809cebddf2a707fc27173b76689bfbf22baf6d58",
+      "name": "npu_sr_qnn_v79",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "41a227eec7bb2e71218669d8971f897ca9da8e49aad919b77796393fe89fd53f",
+      "name": "npu_sr_qnn_v81",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "bd3f1dde6bb845ed7c1c7e66a06afdf387acd9f55c45df1d2dfb4238585dd197",
+      "name": "proxyservice",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "71c1a2ab8bf75f8d3f70cf49de07eaca6edcbf245f844706bb9e41ad61eb4d9d",
+      "name": "pytorch",
+      "requires_native": false
+    },
+    {
+      "disabled": true,
+      "hash": "",
+      "name": "s_1061492085",
+      "requires_native": false
+    },
+    {
+      "disabled": true,
+      "hash": "",
+      "name": "s_1324189732",
+      "requires_native": false
+    },
+    {
+      "disabled": true,
+      "hash": "",
+      "name": "s_1852746228",
+      "requires_native": false
+    },
+    {
+      "disabled": true,
+      "hash": "",
+      "name": "s_396201961",
+      "requires_native": false
+    },
+    {
+      "disabled": true,
+      "hash": "",
+      "name": "s_525604551",
+      "requires_native": false
+    },
+    {
+      "disabled": true,
+      "hash": "",
+      "name": "s_710768825",
+      "requires_native": false
+    },
+    {
+      "disabled": true,
+      "hash": "",
+      "name": "s_arservicesforwolf_maps_native",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "eb30572a8d314bb1079b835b9b836deb2b017268a9e8dddc2679f75f5c91bbb1",
+      "name": "s_devoptions_dogfoodingassistant",
+      "requires_native": false
+    },
+    {
+      "disabled": true,
+      "hash": "",
+      "name": "s_horizon_supmediastreamcontroller",
+      "requires_native": false
+    },
+    {
+      "disabled": false,
+      "hash": "005bc13c45df7071c244c77f3dc46b29b74f8f3cec322e675c2f37ea8f46712a",
+      "name": "s_jumpcut_voicetranslationseligibilitychecker",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "a4d406f6e5be0f50fa8d7cbbbfdabdc58db3df7db1fbf80b2f82a0afb3059d0c",
+      "name": "slam",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "28cc87f6f60c25d986ab92ab61025bffc729f5afc6c9705cfdb7c04b22266acd",
+      "name": "smartcrop",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "0cf569e6dc8d52f9afbd9b0e8aa3747fd28c0e5160a2be0c40d56cb56923aa71",
+      "name": "spm",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "29397dcec8bf265685af9694feff7fc67b8cf8462cab41a19c45d7e91c8c4d94",
+      "name": "supmediastreamcontroller",
+      "requires_native": true
+    },
+    {
+      "disabled": false,
+      "hash": "da89d79bbf5d08b34f3dd49f662a84c3aa5e6b583c206b978217960fb92e5125",
+      "name": "voicetranslationseligibilitychecker",
+      "requires_native": true
+    }
+  ]
+}

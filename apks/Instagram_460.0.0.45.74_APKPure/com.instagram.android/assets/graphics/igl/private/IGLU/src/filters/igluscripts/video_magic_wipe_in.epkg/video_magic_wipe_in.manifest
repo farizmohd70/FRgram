@@ -1,0 +1,98 @@
+{
+  "android": {
+    "previewAsset": {
+      "handle": "AQAFhiJ9u4_h",
+      "key": "fb3f0646",
+      "md5": "75c7d56f0173ea22b83e6b85e151e7c2"
+    }
+  },
+  "description": "[IG Edits] Video effect name. With \"Magic Wipe In\", the creator can reveal the subject with a magical wipe of glowing stardust.",
+  "displayName": "Magic Wipe In",
+  "identifier": "f78fafa1-6d79-4b9d-bd99-1cfc82445183",
+  "iglu": {
+    "behavior": {
+      "curve": "linear",
+      "durationMs": 4327,
+      "type": "fixedIntro"
+    },
+    "customization": [
+      {
+        "name": "color",
+        "defaultSelection": "#FFFFFF",
+        "available": [
+          "#FFFFFF",
+          "#FFD600",
+          "#FF7A00",
+          "#FE1D37",
+          "#FF0169",
+          "#D300C5",
+          "#7638FA",
+          "#37038B",
+          "#1CD164",
+          "#0095F6",
+          "#AD88FC",
+          "#FDD5FD",
+          "#FFABE1",
+          "#FFC584",
+          "#FFF8C2",
+          "#09FF00",
+          "#FFFF00",
+          "#5AFAC7",
+          "#0000FF"
+        ],
+        "displayName": "Color",
+        "displayNameDescription": "[IG Edits] Color picker label. The user selects a color used by the video effect (e.g., glow tint, outline color, sparkle color); available palette varies per effect."
+      },
+      {
+        "available": [
+          "up",
+          "down"
+        ],
+        "defaultSelection": "up",
+        "displayName": "Direction",
+        "displayNameDescription": "[IG Edits] Picker label choosing which way a video effect's wipe travels across the frame (up or down).",
+        "name": "direction"
+      },
+      {
+        "default": 4.327,
+        "displayMethod": "time",
+        "displayName": "Duration",
+        "displayNameDescription": "[IG Edits] Slider label controlling how long a video effect's animation lasts; exact units and range vary per effect (seconds or normalized).",
+        "max": 6.0,
+        "min": 0.5,
+        "name": "duration"
+      },
+      {
+        "name": "amount",
+        "default": 0.54,
+        "min": 0.0,
+        "max": 1.0,
+        "displayName": "Amount",
+        "displayNameDescription": "[IG Edits] Slider label controlling the magnitude or quantity of a video effect. Generic across many effects; exact range varies per effect."
+      },
+      {
+        "name": "size",
+        "default": 2.575,
+        "min": 0.575,
+        "max": 4.575,
+        "displayName": "Size",
+        "displayNameDescription": "[IG Edits] Slider label controlling the size or scale of an element produced by a video effect; exact units and range vary per effect."
+      }
+    ],
+    "legacyId": 4021
+  },
+  "ios": {
+    "previewAsset": {
+      "handle": "AQAIXFD9-zzR"
+    }
+  },
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "assets": [
+    {
+      "name": "particles_magic_wipe.png",
+      "assetHash": "00d64d2344c0393a95943bad0a138d76f82a050a5ec82cec999ce63e635b9c66",
+      "hubAssetId": "1189251657005921"
+    }
+  ]
+}

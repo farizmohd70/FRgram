@@ -1,0 +1,143 @@
+142
+log
+GLESv2
+android
+z
+dl
+jnigraphics
+EGL
+GLESv3
+m
+c
+OpenSLES
+nativewindow
+stdc++
+c++_shared 9 4 ; 0 5 6 1 : 15 1 27 1 91 1
+SvtAv1Enc 9 8 ; 0 2
+bsdiff 9
+third-party_libxml2__libxml2Android 9 ; 0 1
+androidx.graphics.path 9 8 4
+arcore_sdk_c 9 8 4 2 0
+basel_vulkan_probe_launcher 9 4 0
+datastore_shared_counter 9 8 4
+dextricks-early 9
+graphics-core 9 8 6 4 2 1 0
+image_processing_util_jni 9 8 5 4 2 0
+superpack-jni 9 4 2 0
+surface_util_jni 9 8 4 2
+breakpad_cpp_helper 12 9 4
+breakpad 13 0
+mozjpegturbo 13 8 ; 0 1
+xplat_videoinfra_cropnet_cropnetAndroid 13 8
+fb_mboost-lite 13 0
+fbandroid_java_com_instagram_surfside_image_jni_hardware_buffer_image_loader_native 13 0
+fbandroid_native_svtav1-jni_svtav1-jni 13 0
+hardwarebuffer_converter 13 0
+fbunwindstack 13 0
+surfside_egl_sync 13 6 0
+third-party_libcppbor_main_libcppborAndroid 13
+commonpatchjni 15 0
+arcore_sdk_jni 18
+earlystartup 27 3 ; 0 3 4 1 : 14 1 76 1
+dextricks-jit 27
+fb_mboost 27
+guardedbufferwriter-jni 27
+superattic 27
+surfside_hardware_buffer_image_loader 31
+svtav1surface 32
+unwindstack_binary 34
+startup 39 8 5 2 1 ; 0 15 : 422 1 437 17 463 2 1632 3 1644 1 1656 1
+devtools-crashnownative 39
+file_fadvise_preheat_jni 39
+graphqllivequeriessdklazy 39
+memorypurge 39
+npu_capability 39
+sonic-native 39
+scrollmerged 47 34 28 7 6 ; 0 41 : 934 4 951 18 1483 1 1562 1 , 40 890
+distribgw-tigon-jni 47
+fbandroid_java_com_facebook_mediametadata_media_metadata 47
+hatch 47 ; 0 3 5 1 : 20 1 133 2
+xplat_authenticity_media_provenance_native_media_watermarkAndroid 47
+third-party_fbsource_credentio_credentio_opensslAndroid 47
+tigonfilebodyproviderjni 47
+xplat_media_rdemux_rdemuxAndroid 47
+MDCoreDGWServiceHandleImplMCFBridgejni 54
+xplat_messaging_client_delivery_kit_mdcore_dgw_state_subscription_MDCoreDGWStateSubscription_pure_rustAndroid 54
+tigonmoq 54 ; 0 4 : 43 1 272 1
+mediamerged 54 ; 0 4 : 608 2 1194 1 1439 1 1522 1
+rtc 54 10 ; 0 23 : 541 42 1145 1
+ardcache-unavailable 54
+arfx_ems_retained_files 54
+arfx_required_asset_plan 54
+awclientdecoder_jni 54 ; 0 2
+fbandroid_java_com_instagram_basel_vulkanprobe_jni_runner 54
+bloks_gpu_query 54
+coremerged 54 ; 0 6 : 17 2 34 1 96 2
+cropnet_jni 54 29
+ctautomixcontentresolver-native 54
+xplat_instagram_provenance_displayable_nameAndroid 54
+encodingMCFBridgejni 54
+igpaletteextractor 54
+magimerged 54 ; 0 2 : 288 1 314 1
+mailboxencryptedbackupsjni 54
+xplat_messenger_encrypted_backups_MCAMailboxEncryptedBackupsOnMainDb_FOR_INTERNAL_USE_ONLYAndroid 54
+mdcore-dgw-service-factory-jni 54
+msysMCFBridgejni 54
+oacr_utils_jni 54
+onecamera-frametimestamps 54
+onecamera-lib-libanim 54
+onecamera-panelfixed 54 11
+onsetlatency-native 54
+static-webp 54
+third-party_fbsource_credentio_credentio_structsAndroid 54
+third-party_riegeli_9f2744d_riegeliAndroid 54
+webpdecoder-native 54
+fbandroid_java_com_facebook_mediametadata_media_metadata_rs 56
+smartcapture_watermark 58
+xplat_media_rdemux_rdemux_capiAndroid 61
+MDCoreDGWStateSubscriptionMCFBridgejni 63
+arfx_ems_client_core 65
+iglu-filter-debug 65
+iglu-langpack-loader 65 ; 0 4 : 168 3
+mediapipeline-iglufilter-detection 65
+mediapipeline-iglufilter-gpuimageloader 65
+mediapipeline-iglufilter-textureloader 65
+onecamera-iglufilter-graph 65
+shaderfetcher 65
+ardmerged 66 ; 0 4 6 1 : 63 1 262 1
+streamingmerged 66 64 ; 0 5 : 71 7 340 3
+arfxmerged 66 ; 0 7 : 103 4 690 2 769 2
+audiosink-native 66
+pytorchlitejnimerged 66
+basel-vulkan-probe 71
+displayable_name_jni 76
+kaleidoscope 79 ; 0 2 : 5 1 65 1
+mailboxencryptedbackupsonmaindb_for_internal_use_onlyjni 81
+xplat_c2pautils_sanitized_manifest_definitionAndroid 90 66
+third-party_fbsource_credentio_credentio_read_baseAndroid 91 66 36
+media_metadata 93
+fbandroid_java_com_facebook_rustmediaextractor_rdemux_jni_rs 95
+arfx_ard_element_delivery 105 65 ; 0 2 3 1 : 10 1 70 1
+ardcache-basic-impl-jni 105
+effectsmerged 107 105 65 ; 0 11 56 1 : 585 78 2749 5
+heramerged 107 ; 0 10 11 1 : 38 3 79 1 136 1
+torchmerged 107 105 ; 0 6 : 322 30 1375 2
+qrcodemerged 107
+third-party_fbsource_credentio_credentioAndroid 115 90 59 ; 0 3 : 30 1 117 1
+third-party_fbsource_credentio_credentio_crjson_provenanceAndroid 115 59
+rdemux 117
+ard_element_delivery_facade_hybrid 118
+arfx_required_content 118 97 ; 0 2 : 11 1 61 1
+ctmerged 120 ; 0 4 : 75 1 270 1
+papayamerged 122 ; 0 4 6 1 : 33 1 448 2
+pytorchjnimerged 122 109 ; 0 4 10 1 : 128 18 700 3
+xplat_c2pautils_credentio_provenance_writerAndroid 124 114 73
+xplat_c2pautils_system_provenance_xmpAndroid 125 73 16
+amlftmerged 129 106 ; 0 4 5 1 : 23 3 148 2
+compphotomerged 129
+voicemerged 129
+c2pa_writer_jni 132
+xplat_c2pautils_system_provenance_writerAndroid 133
+smartcapture_yuv 134
+onecamera-autoenhance-native-android 135
+system_provenance_xmp_jni 138

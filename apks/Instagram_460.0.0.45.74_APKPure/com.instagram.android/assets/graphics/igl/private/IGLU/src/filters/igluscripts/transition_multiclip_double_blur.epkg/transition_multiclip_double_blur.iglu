@@ -1,0 +1,325 @@
+[Filter TransitionMulticlipDoubleBlur]
+
+# Preserve Double Blur's two pulses and clip cut, but use the Dune kernels on a
+# fixed-size pyramid. Skipping dead rungs avoids progress-driven resizes.
+[Init]
+fun init(Filter filter) {
+  makeTexture('transition);
+  filter.parameters={
+    {duration=0.7,min=0.1,max=5.0,description="Duration"},
+    {blurAmount=1.0,min=0.0,max=1.0,description="Blur Amount"},
+  };
+  filter.passes = {
+    {name = 'source, inputs = {'default, 'transition}, shaderInputNames = {'default, 's_texture1},
+     bufferType = 'float16, uniforms = {showB = 0.0}, glslShader = sourceGlsl},
+    {name = 'down1, inputs = {'default, 'source}, shaderInputNames = {'default, 's_previous},
+     scale = 0.5, bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}}, glslShader = downGlsl},
+    {name = 'down2, inputs = {'default, 'down1}, shaderInputNames = {'default, 's_previous},
+     scale = 0.25, bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}}, glslShader = downGlsl},
+    {name = 'down3, inputs = {'default, 'down2}, shaderInputNames = {'default, 's_previous},
+     scale = 0.125, bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}}, glslShader = downGlsl},
+    {name = 'down4, inputs = {'default, 'down3}, shaderInputNames = {'default, 's_previous},
+     scale = 0.0625, bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}}, glslShader = downGlsl},
+    {name = 'down5, inputs = {'default, 'down4}, shaderInputNames = {'default, 's_previous},
+     scale = 0.03125, bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}}, glslShader = downGlsl},
+    {name = 'down6, inputs = {'default, 'down5}, shaderInputNames = {'default, 's_previous},
+     scale = 0.015625, bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}}, glslShader = downGlsl},
+    {name = 'up5, inputs = {'default, 'down6, 'down5},
+     shaderInputNames = {'default, 's_deeperDown, 's_thisDown}, scale = 0.03125,
+     bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}, coarseMix = 1.0}, glslShader = deepestUpGlsl},
+    {name = 'up4, inputs = {'default, 'down5, 'up5, 'down4},
+     shaderInputNames = {'default, 's_deeperDown, 's_deeperUp, 's_thisDown}, scale = 0.0625,
+     bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}, coarseMix = 1.0, useDeeperUp = false}, glslShader = upGlsl},
+    {name = 'up3, inputs = {'default, 'down4, 'up4, 'down3},
+     shaderInputNames = {'default, 's_deeperDown, 's_deeperUp, 's_thisDown}, scale = 0.125,
+     bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}, coarseMix = 1.0, useDeeperUp = false}, glslShader = upGlsl},
+    {name = 'up2, inputs = {'default, 'down3, 'up3, 'down2},
+     shaderInputNames = {'default, 's_deeperDown, 's_deeperUp, 's_thisDown}, scale = 0.25,
+     bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}, coarseMix = 1.0, useDeeperUp = false}, glslShader = upGlsl},
+    {name = 'up1, inputs = {'default, 'down2, 'up2, 'down1},
+     shaderInputNames = {'default, 's_deeperDown, 's_deeperUp, 's_thisDown}, scale = 0.5,
+     bufferType = 'float16, uniforms = {halfpixel = {0.0, 0.0}, coarseMix = 1.0, useDeeperUp = false}, glslShader = upGlsl},
+    {name = 'out, inputs = {'default, 'transition, 'down1, 'up1},
+     shaderInputNames = {'default, 's_texture1, 's_deeperDown, 's_deeperUp},
+     uniforms = {p = 0.0, showB = 0.0, doBlur = false, blurMix = 0.0, shallowOffset = {0.0, 0.0}, halfpixel = {0.0, 0.0}, useDeeperUp = false},
+     glslShader = outGlsl},
+  };
+}
+
+fun blurAt(f32 t) f32 {
+  f32 r = 0.0;
+  if (t >= 0.366666666667) { r=0.0+(39.0-0.0)*clamp((t-0.366666666667)/0.083333333333,0.0,1.0); }
+  if (t >= 0.45) { r=39.0+(0.0-39.0)*clamp((t-0.45)/0.116666666667,0.0,1.0); }
+  if (t >= 0.566666666667) { r=0.0; }
+  if (t >= 0.633333333333) { r=0.0+(134.0-0.0)*clamp((t-0.633333333333)/0.133333333333,0.0,1.0); }
+  if (t >= 0.766666666667) { r=134.0+(0.0-134.0)*clamp((t-0.766666666667)/0.383333333333,0.0,1.0); }
+  if (t >= 1.15) { r=0.0; }
+  return r;
+}
+fun varianceAt(f32 depth) f32 {
+  # The 1.5-pixel Dune kernel includes a bilinear variance term at exact /2.
+  f32 v = (25.0 / 9.0) * (pow(4.0, depth) - 1.0);
+  return v;
+}
+
+fun oldVariance(f32 radiusPixels) f32 {
+  # Three equal 25-tap boxes, including bilinear interpolation at each tap.
+  f32 sum = 0.0;
+  for (f32 i = 1.0; i <= 12.0; i = i + 1.0) {
+    f32 x = i * 0.08 * radiusPixels;
+    f32 phase = x - floor(x);
+    sum = sum + phase * (1.0 - phase);
+  }
+  return 0.9984 * radiusPixels * radiusPixels + 0.24 * sum;
+}
+
+fun offsetAt(vec2 size, f32 level, f32 offset) vec2 {
+  f32 divisor = pow(2.0, level);
+  vec2 delta = {offset / max(floor(size.x / divisor), 1.0), offset / max(floor(size.y / divisor), 1.0)};
+  return delta;
+}
+
+fun setupDown(string pass, f32 level, f32 depth, vec2 size, f32 offset) {
+  boolean live = depth >= level;
+  setPassEnabled(pass, live);
+  if (live) { setShaderUniform(pass, 'halfpixel, offsetAt(size, level, offset)); }
+}
+
+fun setupUp(string pass, f32 level, f32 depth, f32 lowDepth, f32 depthMix, vec2 size, f32 offset) {
+  boolean live = depth > level;
+  setPassEnabled(pass, live);
+  if (live) {
+    setShaderUniform(pass, 'halfpixel, offsetAt(size, level, offset));
+    f32 mixNow = 1.0;
+    if (level == lowDepth) { mixNow = depthMix; }
+    setShaderUniform(pass, 'coarseMix, mixNow);
+    if (level < 5.0) { setShaderUniform(pass, 'useDeeperUp, depth > level + 1.0); }
+  }
+}
+
+[PreRender]
+fun preRender(Filter filter) {
+  f32 p = clamp(max(getParameterFloat('progress), getParameterFloat('transition_progress)), 0.0, 1.0);
+  f32 t = 0.366666666667 + p * 0.783333333333;
+  f32 r = blurAt(t) * getParameterFloat('blurAmount);
+  f32 showB = 0.0;
+  if (t >= 0.766666666667) { showB = 1.0; }
+  vec2 size = getTextureSize('default);
+
+  boolean doBlur = r >= 0.001 and p > 0.0 and p < 1.0;
+  f32 v = 0.0;
+  f32 sigma = 0.0;
+  f32 blend = 0.0;
+  vec2 shallowOffset = {0.0, 0.0};
+  if (doBlur) {
+    v = oldVariance(r * size.x / 2160.0);
+    sigma = sqrt(v);
+    f32 x = clamp((sigma - 1.20) / 1.40, 0.0, 1.0);
+    blend = x * x * (3.0 - 2.0 * x);
+    if (blend < 1.0) {
+      # Invert the binomial kernel's bilinear-sampled 1D variance.
+      f32 lo = floor(sqrt(2.0 * v));
+      f32 smallStep = lo + (2.0 * v - lo * lo) / (2.0 * lo + 1.0);
+      shallowOffset = {smallStep / max(size.x, 1.0), smallStep / max(size.y, 1.0)};
+    }
+  }
+  f32 liveDepth = 0.0;
+  f32 lowDepth = 1.0;
+  f32 depthMix = 0.0;
+  f32 offset = 1.5;
+  if (blend > 0.0) {
+    f32 maxDepth = clamp(floor(log2(max(min(size.x, size.y), 1.0))), 1.0, 6.0);
+    f32 ideal = 0.5 * log2(v / (25.0 / 9.0) + 1.0);
+    lowDepth = clamp(floor(ideal), 1.0, maxDepth);
+    liveDepth = lowDepth;
+    if (ideal < 1.0 or ideal > maxDepth) {
+      f32 depthScale = pow(4.0, lowDepth) - 1.0;
+      offset = sqrt(max(v / depthScale - 5.0 / 18.0, 0.0) * 0.9);
+    } else if (lowDepth < maxDepth) {
+      f32 v0 = varianceAt(lowDepth);
+      depthMix = clamp((v - v0) / (varianceAt(lowDepth + 1.0) - v0), 0.0, 1.0);
+      if (depthMix > 0.0) { liveDepth = lowDepth + 1.0; }
+    }
+    setShaderUniform('source, 'showB, showB);
+  }
+  setPassEnabled('source, blend > 0.0);
+  setupDown('down1, 1.0, liveDepth, size, offset);
+  setupDown('down2, 2.0, liveDepth, size, offset);
+  setupDown('down3, 3.0, liveDepth, size, offset);
+  setupDown('down4, 4.0, liveDepth, size, offset);
+  setupDown('down5, 5.0, liveDepth, size, offset);
+  setupDown('down6, 6.0, liveDepth, size, offset);
+  setupUp('up5, 5.0, liveDepth, lowDepth, depthMix, size, offset);
+  setupUp('up4, 4.0, liveDepth, lowDepth, depthMix, size, offset);
+  setupUp('up3, 3.0, liveDepth, lowDepth, depthMix, size, offset);
+  setupUp('up2, 2.0, liveDepth, lowDepth, depthMix, size, offset);
+  setupUp('up1, 1.0, liveDepth, lowDepth, depthMix, size, offset);
+  setShaderUniform('out, 'halfpixel, offsetAt(size, 0.0, offset));
+  setShaderUniform('out, 'useDeeperUp, liveDepth > 1.0);
+  setShaderUniform('out, 'doBlur, doBlur);
+  setShaderUniform('out, 'shallowOffset, shallowOffset);
+  setShaderUniform('out, 'blurMix, blend);
+  setShaderUniform('out, 'p, p);
+  setShaderUniform('out, 'showB, showB);
+}
+
+string sourceGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D s_texture1;
+uniform float showB;
+vec4 current(vec2 uv) {
+  if (showB > 0.5) return texture2D(s_texture1, uv);
+  return sampleInput(uv);
+}
+void main() { gl_FragColor = current(sourceTextureCoordinate); }
+";
+
+string downGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D s_previous;
+uniform vec2 halfpixel;
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 sum = texture2D(s_previous, uv) * 4.0;
+  sum += texture2D(s_previous, uv - halfpixel);
+  sum += texture2D(s_previous, uv + halfpixel);
+  sum += texture2D(s_previous, uv + vec2(halfpixel.x, -halfpixel.y));
+  sum += texture2D(s_previous, uv - vec2(halfpixel.x, -halfpixel.y));
+  gl_FragColor = toOutputFormat(sum / 8.0);
+}
+";
+
+string deepestUpGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D s_deeperDown;
+
+uniform vec2 halfpixel;
+vec4 deeper(vec2 uv) { return texture2D(s_deeperDown, uv); }
+vec4 reconstruct(vec2 uv) {
+  vec4 sum = deeper(uv + vec2(-halfpixel.x * 2.0, 0.0));
+  sum += deeper(uv + vec2(0.0, halfpixel.y * 2.0));
+  sum += deeper(uv + vec2(halfpixel.x * 2.0, 0.0));
+  sum += deeper(uv + vec2(0.0, -halfpixel.y * 2.0));
+  sum += deeper(uv + vec2(-halfpixel.x, -halfpixel.y)) * 2.0;
+  sum += deeper(uv + vec2(-halfpixel.x, halfpixel.y)) * 2.0;
+  sum += deeper(uv + vec2(halfpixel.x, -halfpixel.y)) * 2.0;
+  sum += deeper(uv + vec2(halfpixel.x, halfpixel.y)) * 2.0;
+  return sum / 12.0;
+}
+uniform sampler2D s_thisDown;
+uniform float coarseMix;
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 c = reconstruct(uv);
+  if (coarseMix < 1.0) c = mix(texture2D(s_thisDown, uv), c, coarseMix);
+  gl_FragColor = c;
+}
+";
+
+string upGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D s_deeperDown;
+uniform sampler2D s_deeperUp;
+uniform bool useDeeperUp;
+
+uniform vec2 halfpixel;
+vec4 deeper(vec2 uv) {
+  if (useDeeperUp) return texture2D(s_deeperUp, uv);
+  return texture2D(s_deeperDown, uv);
+}
+vec4 reconstruct(vec2 uv) {
+  vec4 sum = deeper(uv + vec2(-halfpixel.x * 2.0, 0.0));
+  sum += deeper(uv + vec2(0.0, halfpixel.y * 2.0));
+  sum += deeper(uv + vec2(halfpixel.x * 2.0, 0.0));
+  sum += deeper(uv + vec2(0.0, -halfpixel.y * 2.0));
+  sum += deeper(uv + vec2(-halfpixel.x, -halfpixel.y)) * 2.0;
+  sum += deeper(uv + vec2(-halfpixel.x, halfpixel.y)) * 2.0;
+  sum += deeper(uv + vec2(halfpixel.x, -halfpixel.y)) * 2.0;
+  sum += deeper(uv + vec2(halfpixel.x, halfpixel.y)) * 2.0;
+  return sum / 12.0;
+}
+uniform sampler2D s_thisDown;
+uniform float coarseMix;
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  vec4 c = reconstruct(uv);
+  if (coarseMix < 1.0) c = mix(texture2D(s_thisDown, uv), c, coarseMix);
+  gl_FragColor = c;
+}
+";
+
+string outGlsl = "precision highp float;
+varying vec2 sourceTextureCoordinate;
+BaseUniformsOpenGL;
+uniform sampler2D s_texture1;
+uniform float showB;
+vec4 current(vec2 uv) {
+  if (showB > 0.5) return texture2D(s_texture1, uv);
+  return sampleInput(uv);
+}
+uniform sampler2D s_deeperDown;
+uniform sampler2D s_deeperUp;
+uniform bool useDeeperUp;
+
+uniform vec2 halfpixel;
+vec4 deeper(vec2 uv) {
+  if (useDeeperUp) return texture2D(s_deeperUp, uv);
+  return texture2D(s_deeperDown, uv);
+}
+vec4 reconstruct(vec2 uv) {
+  vec4 sum = deeper(uv + vec2(-halfpixel.x * 2.0, 0.0));
+  sum += deeper(uv + vec2(0.0, halfpixel.y * 2.0));
+  sum += deeper(uv + vec2(halfpixel.x * 2.0, 0.0));
+  sum += deeper(uv + vec2(0.0, -halfpixel.y * 2.0));
+  sum += deeper(uv + vec2(-halfpixel.x, -halfpixel.y)) * 2.0;
+  sum += deeper(uv + vec2(-halfpixel.x, halfpixel.y)) * 2.0;
+  sum += deeper(uv + vec2(halfpixel.x, -halfpixel.y)) * 2.0;
+  sum += deeper(uv + vec2(halfpixel.x, halfpixel.y)) * 2.0;
+  return sum / 12.0;
+}
+uniform float p;
+uniform bool doBlur;
+uniform float blurMix;
+uniform vec2 shallowOffset;
+
+vec4 shallowBlur(vec2 uv) {
+  vec2 d = shallowOffset;
+  vec4 sum = current(uv) * 4.0;
+  sum += current(uv + vec2(d.x, 0.0)) * 2.0;
+  sum += current(uv - vec2(d.x, 0.0)) * 2.0;
+  sum += current(uv + vec2(0.0, d.y)) * 2.0;
+  sum += current(uv - vec2(0.0, d.y)) * 2.0;
+  sum += current(uv + d);
+  sum += current(uv - d);
+  sum += current(uv + vec2(d.x, -d.y));
+  sum += current(uv - vec2(d.x, -d.y));
+  return sum / 16.0;
+}
+
+void main() {
+  vec2 uv = sourceTextureCoordinate;
+  if (p <= 0.0) {
+    gl_FragColor = toOutputFormat(sampleInput(uv));
+    return;
+  }
+  if (p >= 1.0) {
+    gl_FragColor = toOutputFormat(texture2D(s_texture1, uv));
+    return;
+  }
+  if (!doBlur) {
+    gl_FragColor = toOutputFormat(current(uv));
+    return;
+  }
+  if (blurMix <= 0.0) {
+    gl_FragColor = toOutputFormat(shallowBlur(uv));
+    return;
+  }
+  vec4 c = reconstruct(uv);
+  if (blurMix < 1.0) c = mix(shallowBlur(uv), c, blurMix);
+  gl_FragColor = toOutputFormat(c);
+}
+";
