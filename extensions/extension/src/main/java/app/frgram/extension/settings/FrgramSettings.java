@@ -50,7 +50,6 @@ import app.frgram.extension.instagram.HushGramRowFix;
 import app.frgram.extension.instagram.ProfileMenuCleanup;
 import app.frgram.extension.instagram.ReelsLongPressFix;
 import app.frgram.extension.instagram.ReelsOverlayPositionFix;
-import app.frgram.extension.instagram.SaveCollectionsFlyout;
 import app.frgram.extension.instagram.StoryFlyoutMenu;
 
 /**
@@ -58,7 +57,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.45  •  Instagram 459";
+    private static final String VERSION_TEXT = "v0.1.45  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -74,7 +73,6 @@ public final class FrgramSettings {
     private static final int ICON_POST_MENU = 12;
     private static final int ICON_FOLLOW_MENU = 13;
     private static final int ICON_CLEAN_MENU = 14;
-    private static final int ICON_SAVE_COLLECTIONS = 15;
 
     private static final class Entry {
         final String category;
@@ -267,28 +265,6 @@ public final class FrgramSettings {
                     ICON_CLEAN_MENU,
                     false
             ),
-            new Entry(
-                    "Menus",
-                    "Save Menu",
-                    "save_collections_flyout",
-                    "Save collections flyout",
-                    "Long-press Save for a 4x2 Menu-themed collections flyout (drag to save or release to scroll)",
-                    "Replaces the 'Save to collection' bottom sheet in Feed, Reels, and everywhere Save is available with a 4x2 grid flyout anchored near the Save button. Drag onto a collection while holding to save on release, or lift your finger to scroll and tap. Follows Menu theme without ever flashing the default sheet.",
-                    ICON_SAVE_COLLECTIONS,
-                    false,
-                    "0.1.32"
-            ),
-            new Entry(
-                    "Menus",
-                    "Save Menu",
-                    "save_pinned_collections",
-                    "Pin collections (up to 3)",
-                    "Pin up to 3 collections to the top-right of the Save flyout",
-                    "Choose up to 3 collection names to always appear first (on the right side closest to your thumb) in the 4x2 Save collections flyout.",
-                    ICON_SAVE_COLLECTIONS,
-                    true,
-                    "0.1.20"
-            ),
     };
 
     private static boolean isEntryAvailable(Entry e) {
@@ -318,9 +294,6 @@ public final class FrgramSettings {
         }
         if ("profile_menu_cleanup".equals(e.key)) {
             return ProfileMenuCleanup.isPatchInstalled();
-        }
-        if ("save_collections_flyout".equals(e.key) || "save_pinned_collections".equals(e.key)) {
-            return SaveCollectionsFlyout.isPatchInstalled();
         }
         if ("glass_refresh_pill".equals(e.key)) {
             return HushGramRowFix.isRefreshPillPatchInstalled();
@@ -694,11 +667,6 @@ public final class FrgramSettings {
                                         : ("auto".equals(cur) ? "Auto (match surface)"
                                         : ("solid".equals(cur) ? "Solid (Instagram theme)" : "Dark"));
                                 actionSummary = "Current: " + label + " — Tap to change";
-                            } else if ("save_pinned_collections".equals(e.key)) {
-                                List<String> pinned = SaveCollectionsFlyout.getPinnedCollections(context);
-                                actionSummary = pinned.isEmpty()
-                                        ? "None pinned — Tap to pin up to 3"
-                                        : "Pinned: " + String.join(", ", pinned);
                             }
                             card.addView(buildActionRowWithDetails(
                                     e,
@@ -706,8 +674,6 @@ public final class FrgramSettings {
                                     v -> {
                                         if ("frost_theme".equals(e.key)) {
                                             showFrostThemePicker();
-                                        } else if ("save_pinned_collections".equals(e.key)) {
-                                            showPinnedCollectionsPicker();
                                         }
                                     }
                             ));
@@ -952,8 +918,6 @@ public final class FrgramSettings {
                 checked = StoryFlyoutMenu.isFollowEnabled(context);
             } else if ("profile_menu_cleanup".equals(e.key)) {
                 checked = ProfileMenuCleanup.isEnabled(context);
-            } else if ("save_collections_flyout".equals(e.key)) {
-                checked = SaveCollectionsFlyout.isEnabled(context);
             } else if ("feed_seekbar_fix".equals(e.key)) {
                 checked = FeedSeekbarFix.isEnabled(context);
             } else {
@@ -981,8 +945,6 @@ public final class FrgramSettings {
                     StoryFlyoutMenu.setFollowEnabled(context, isChecked);
                 } else if ("profile_menu_cleanup".equals(e.key)) {
                     ProfileMenuCleanup.setEnabled(context, isChecked);
-                } else if ("save_collections_flyout".equals(e.key)) {
-                    SaveCollectionsFlyout.setEnabled(context, isChecked);
                 } else if ("feed_seekbar_fix".equals(e.key)) {
                     FeedSeekbarFix.setEnabled(context, isChecked);
                 } else if ("glass_refresh_pill".equals(e.key)) {
@@ -1126,203 +1088,6 @@ public final class FrgramSettings {
             cancelBtn.setPadding(dp(14), dp(8), dp(8), dp(4));
             cancelBtn.setOnClickListener(v -> dialog.dismiss());
             footer.addView(cancelBtn);
-            root.addView(footer);
-
-            dialog.setContentView(root);
-            Window w = dialog.getWindow();
-            if (w != null) {
-                w.setBackgroundDrawable(new ColorDrawable(0));
-                int screenW = context.getResources().getDisplayMetrics().widthPixels;
-                w.setLayout(Math.min(dp(380), Math.round(screenW * 0.92f)),
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-            }
-            dialog.show();
-        }
-
-        private void showPinnedCollectionsPicker() {
-            final List<String> selected = new ArrayList<>(SaveCollectionsFlyout.getPinnedCollections(context));
-            final List<String> known = new ArrayList<>(SaveCollectionsFlyout.getKnownCollections(context));
-            for (String s : selected) {
-                if (!known.contains(s)) known.add(s);
-            }
-
-            final Dialog dialog = new Dialog(context);
-            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-            LinearLayout root = new LinearLayout(context);
-            root.setOrientation(LinearLayout.VERTICAL);
-            root.setPadding(dp(18), dp(18), dp(18), dp(14));
-            GradientDrawable rootBg = new GradientDrawable();
-            rootBg.setColor(p.card);
-            rootBg.setCornerRadius(dp(20));
-            rootBg.setStroke(Math.max(1, dp(1)), p.divider);
-            root.setBackground(rootBg);
-
-            int saveAccent = categoryAccent("Menus");
-            TextView heading = new TextView(context);
-            heading.setText("Pin collections (up to 3)");
-            heading.setTextColor(p.title);
-            heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-            heading.setTypeface(Typeface.DEFAULT_BOLD);
-            root.addView(heading);
-
-            TextView subHeading = new TextView(context);
-            subHeading.setText("Pinned collections appear first on the right side of the Save flyout.");
-            subHeading.setTextColor(p.summary);
-            subHeading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            subHeading.setPadding(0, dp(3), 0, dp(12));
-            root.addView(subHeading);
-
-            LinearLayout addRow = new LinearLayout(context);
-            addRow.setOrientation(LinearLayout.HORIZONTAL);
-            addRow.setGravity(Gravity.CENTER_VERTICAL);
-            final EditText input = new EditText(context);
-            input.setHint("Type collection name...");
-            input.setHintTextColor(p.summary);
-            input.setTextColor(p.title);
-            input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-            input.setSingleLine(true);
-            GradientDrawable inBg = new GradientDrawable();
-            inBg.setColor(p.dark ? 0x18FFFFFF : 0x0A000000);
-            inBg.setCornerRadius(dp(10));
-            input.setBackground(inBg);
-            input.setPadding(dp(12), dp(8), dp(12), dp(8));
-            addRow.addView(input, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            TextView addBtn = new TextView(context);
-            addBtn.setText("Pin");
-            addBtn.setTextColor(0xFFFFFFFF);
-            addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            addBtn.setTypeface(Typeface.DEFAULT_BOLD);
-            GradientDrawable addBg = new GradientDrawable();
-            addBg.setColor(saveAccent);
-            addBg.setCornerRadius(dp(10));
-            addBtn.setBackground(addBg);
-            addBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
-            LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            abp.setMarginStart(dp(8));
-            addRow.addView(addBtn, abp);
-            root.addView(addRow);
-
-            ScrollView listScroll = new ScrollView(context);
-            listScroll.setVerticalScrollBarEnabled(false);
-            final LinearLayout listHost = new LinearLayout(context);
-            listHost.setOrientation(LinearLayout.VERTICAL);
-            listHost.setPadding(0, dp(10), 0, dp(4));
-            listScroll.addView(listHost);
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(200));
-            root.addView(listScroll, slp);
-
-            final Runnable[] refreshList = new Runnable[1];
-            refreshList[0] = () -> {
-                listHost.removeAllViews();
-                if (known.isEmpty()) {
-                    TextView empty = new TextView(context);
-                    empty.setText("Long-press Save on any post once to auto-list your collections here, or type a name above.");
-                    empty.setTextColor(p.summary);
-                    empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                    empty.setPadding(dp(4), dp(10), dp(4), dp(10));
-                    listHost.addView(empty);
-                    return;
-                }
-                for (final String name : known) {
-                    final boolean isPinned = selected.contains(name);
-                    LinearLayout itemRow = new LinearLayout(context);
-                    itemRow.setOrientation(LinearLayout.HORIZONTAL);
-                    itemRow.setGravity(Gravity.CENTER_VERTICAL);
-                    itemRow.setPadding(dp(12), dp(10), dp(12), dp(10));
-                    GradientDrawable ibg = new GradientDrawable();
-                    ibg.setCornerRadius(dp(12));
-                    if (isPinned) {
-                        ibg.setColor((saveAccent & 0x00FFFFFF) | 0x1E000000);
-                        ibg.setStroke(Math.max(2, dp(2)), saveAccent);
-                    } else {
-                        ibg.setColor(p.dark ? 0x10FFFFFF : 0x06000000);
-                        ibg.setStroke(1, p.divider);
-                    }
-                    itemRow.setBackground(ibg);
-
-                    TextView tv = new TextView(context);
-                    tv.setText(name);
-                    tv.setTextColor(isPinned ? saveAccent : p.title);
-                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-                    tv.setTypeface(isPinned ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-                    itemRow.addView(tv, new LinearLayout.LayoutParams(
-                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-                    if (isPinned) {
-                        TextView badge = new TextView(context);
-                        badge.setText("#" + (selected.indexOf(name) + 1));
-                        badge.setTextColor(saveAccent);
-                        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                        badge.setTypeface(Typeface.DEFAULT_BOLD);
-                        itemRow.addView(badge);
-                    }
-
-                    itemRow.setOnClickListener(v -> {
-                        if (selected.contains(name)) {
-                            selected.remove(name);
-                        } else if (selected.size() < SaveCollectionsFlyout.MAX_PINNED) {
-                            selected.add(name);
-                        } else {
-                            Toast.makeText(context, "Max 3 collections can be pinned", Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        refreshList[0].run();
-                    });
-
-                    LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    ilp.bottomMargin = dp(6);
-                    listHost.addView(itemRow, ilp);
-                }
-            };
-            refreshList[0].run();
-
-            addBtn.setOnClickListener(v -> {
-                String txt = input.getText().toString().trim();
-                if (txt.isEmpty()) return;
-                if (!known.contains(txt)) known.add(0, txt);
-                if (!selected.contains(txt)) {
-                    if (selected.size() >= SaveCollectionsFlyout.MAX_PINNED) {
-                        Toast.makeText(context, "Max 3 collections can be pinned", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    selected.add(txt);
-                }
-                input.setText("");
-                refreshList[0].run();
-            });
-
-            LinearLayout footer = new LinearLayout(context);
-            footer.setGravity(Gravity.END);
-            footer.setPadding(0, dp(10), 0, 0);
-            TextView clearBtn = new TextView(context);
-            clearBtn.setText("Clear");
-            clearBtn.setTextColor(p.summary);
-            clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            clearBtn.setPadding(dp(12), dp(8), dp(12), dp(4));
-            clearBtn.setOnClickListener(v -> {
-                selected.clear();
-                refreshList[0].run();
-            });
-            footer.addView(clearBtn);
-
-            TextView saveBtn = new TextView(context);
-            saveBtn.setText("Save");
-            saveBtn.setTextColor(saveAccent);
-            saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            saveBtn.setTypeface(Typeface.DEFAULT_BOLD);
-            saveBtn.setPadding(dp(14), dp(8), dp(8), dp(4));
-            saveBtn.setOnClickListener(v -> {
-                SaveCollectionsFlyout.setPinnedCollections(context, selected);
-                dialog.dismiss();
-                renderCards();
-            });
-            footer.addView(saveBtn);
             root.addView(footer);
 
             dialog.setContentView(root);
@@ -1608,16 +1373,6 @@ public final class FrgramSettings {
                 c.drawLine(ox + 4.5f * s, oy + 16.5f * s, ox + 10.5f * s, oy + 16.5f * s, paint);
                 c.drawLine(ox + 14f * s, oy + 15.5f * s, ox + 16.5f * s, oy + 18f * s, paint);
                 c.drawLine(ox + 16.5f * s, oy + 18f * s, ox + 20.5f * s, oy + 13f * s, paint);
-            } else if (kind == ICON_SAVE_COLLECTIONS) {
-                // 4x2 collection grid icon
-                for (int rIdx = 0; rIdx < 2; rIdx++) {
-                    for (int cIdx = 0; cIdx < 4; cIdx++) {
-                        float rx = ox + (3.5f + cIdx * 4.5f) * s;
-                        float ry = oy + (6.5f + rIdx * 6.5f) * s;
-                        rect.set(rx, ry, rx + 3.2f * s, ry + 4.2f * s);
-                        c.drawRoundRect(rect, 0.9f * s, 0.9f * s, paint);
-                    }
-                }
             } else {
                 rect.set(ox + 3f * s, oy + 3f * s, ox + 21f * s, oy + 21f * s);
                 c.drawRoundRect(rect, 4f * s, 4f * s, paint);

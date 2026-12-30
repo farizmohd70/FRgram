@@ -18,7 +18,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -45,7 +45,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -72,34 +72,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Fix Home feed snap-up",
-      "description": "Fixes the Home feed snapping upwards so Stories go behind the blurred top header when returning from other tabs or screens.",
-      "default": true,
-      "category": "Layout / Feed",
-      "compatiblePackages": [
-        {
-          "packageName": "com.instagram.android",
-          "name": "Instagram",
-          "description": null,
-          "apkFileType": "APK",
-          "appIconColor": "#E1306C",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -126,7 +99,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -153,34 +126,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Fix Story open layout glitch",
-      "description": "Prevents HushGram's FullScreenBars from switching insets mid-animation when opening Stories.",
-      "default": true,
-      "category": "Layout / Navigation",
-      "compatiblePackages": [
-        {
-          "packageName": "com.instagram.android",
-          "name": "Instagram",
-          "description": null,
-          "apkFileType": "APK",
-          "appIconColor": "#E1306C",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -207,7 +153,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -234,7 +180,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -261,7 +207,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -288,7 +234,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -315,7 +261,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -342,7 +288,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -369,34 +315,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Save collections flyout",
-      "description": "Replaces the Save to collection bottom sheet with a 4x2 Menu-themed flyout anchored near the Save button (Feed, Reels, and everywhere Save is available). Supports drag-to-save on long press or tap/scroll when released.",
-      "default": true,
-      "category": "Menus",
-      "compatiblePackages": [
-        {
-          "packageName": "com.instagram.android",
-          "name": "Instagram",
-          "description": null,
-          "apkFileType": "APK",
-          "appIconColor": "#E1306C",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -423,7 +342,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "459.0.0.47.68",
+              "version": "460.0.0.45.74",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,

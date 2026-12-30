@@ -143,12 +143,6 @@ final class PatchPreviewView extends View {
             case "profile_menu_cleanup":
                 drawProfileCleanupScreen(c, x, y, w, h, on);
                 break;
-            case "save_collections_flyout":
-                drawSaveCollectionsScreen(c, x, y, w, h, on);
-                break;
-            case "save_pinned_collections":
-                drawPinnedCollectionsScreen(c, x, y, w, h, on);
-                break;
             case "glass_refresh_pill":
                 drawRefreshPillScreen(c, x, y, w, h, on);
                 break;
@@ -400,77 +394,6 @@ final class PatchPreviewView extends View {
                 float ry = y + 66f * d + i * 11f * d;
                 r.set(ml + 6f * d, ry, ml + mw - 10f * d, ry + 4f * d);
                 c.drawRoundRect(r, 2f * d, 2f * d, p);
-            }
-        }
-    }
-
-    private void drawSaveCollectionsScreen(Canvas c, float x, float y, float w, float h, boolean on) {
-        drawMiniNavBar(c, x, y, w, h);
-        p.setStyle(Paint.Style.FILL);
-        // Save button anchor on right
-        p.setColor(on ? CYAN : MUTED);
-        c.drawCircle(x + w - 12f * d, y + h - 28f * d, 3f * d, p);
-
-        if (!on) {
-            drawBottomSheetSkeleton(c, x, y, w, h, 4);
-        } else {
-            // 4x2 collection grid flyout above Save button
-            float fw = w - 18f * d;
-            float fh = 38f * d;
-            float fx = x + w - 10f * d - fw;
-            float fy = y + h - 74f * d;
-            p.setColor(0xFF28323E);
-            r.set(fx, fy, fx + fw, fy + fh);
-            c.drawRoundRect(r, 7f * d, 7f * d, p);
-            st.setStyle(Paint.Style.STROKE);
-            st.setStrokeWidth(1f * d);
-            st.setColor(0x44FFFFFF);
-            c.drawRoundRect(r, 7f * d, 7f * d, st);
-
-            float tileW = (fw - 16f * d) / 4f;
-            for (int row = 0; row < 2; row++) {
-                for (int col = 0; col < 4; col++) {
-                    float tx = fx + 5f * d + col * (tileW + 2f * d);
-                    float ty = fy + 6f * d + row * 15f * d;
-                    p.setColor(row == 0 && col == 2 ? CYAN : MUTED);
-                    r.set(tx, ty, tx + tileW, ty + 11f * d);
-                    c.drawRoundRect(r, 2.5f * d, 2.5f * d, p);
-                }
-            }
-        }
-    }
-
-    private void drawPinnedCollectionsScreen(Canvas c, float x, float y, float w, float h, boolean on) {
-        drawMiniNavBar(c, x, y, w, h);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(on ? CYAN : MUTED);
-        c.drawCircle(x + w - 12f * d, y + h - 28f * d, 3f * d, p);
-
-        float fw = w - 18f * d;
-        float fh = 38f * d;
-        float fx = x + w - 10f * d - fw;
-        float fy = y + h - 74f * d;
-        p.setColor(0xFF28323E);
-        r.set(fx, fy, fx + fw, fy + fh);
-        c.drawRoundRect(r, 7f * d, 7f * d, p);
-        st.setStyle(Paint.Style.STROKE);
-        st.setStrokeWidth(1f * d);
-        st.setColor(0x44FFFFFF);
-        c.drawRoundRect(r, 7f * d, 7f * d, st);
-
-        float tileW = (fw - 16f * d) / 4f;
-        for (int row = 0; row < 2; row++) {
-            for (int col = 0; col < 4; col++) {
-                float tx = fx + 5f * d + col * (tileW + 2f * d);
-                float ty = fy + 6f * d + row * 15f * d;
-                boolean isPinned = on && row == 1 && col >= 1;
-                p.setColor(isPinned ? CYAN : MUTED);
-                r.set(tx, ty, tx + tileW, ty + 11f * d);
-                c.drawRoundRect(r, 2.5f * d, 2.5f * d, p);
-                if (isPinned) {
-                    p.setColor(0xFFF59E0B);
-                    c.drawCircle(tx + tileW - 2f * d, ty + 2f * d, 1.5f * d, p);
-                }
             }
         }
     }
