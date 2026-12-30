@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T14:50:00+05:30",
-  "description": "## [0.1.63] - 2026-12-30\n\n### 🐛 Fixes\n- **Accounts only in search**: Also hooked delegating `Fme` wrappers (`LX/0T0r.Fme`, `LX/0kdU.Fme`) used by normal search typeahead, captured `analyticsModule` (`lastAnalytics`) directly from `LX/0T0s.A02` as fallback, asserted `>=2` primary `Fme` handlers, and added `FRgramSearch` diagnostic logging.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.63/patches-0.1.63.mpp",
+  "created_at": "2026-12-30T15:18:00+05:30",
+  "description": "## [0.1.64] - 2026-12-30\n\n### 🐛 Fixes\n- **Accounts only in search**: Skipped abstract/interface `Fme` declarations (`LX/0lmx.Fme`) with `implementation == null` when hooking delegating `Fme` wrappers.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.64/patches-0.1.64.mpp",
   "signature_download_url": "",
-  "version": "0.1.63"
+  "version": "0.1.64"
 }

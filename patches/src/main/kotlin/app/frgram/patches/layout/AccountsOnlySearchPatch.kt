@@ -339,7 +339,8 @@ val accountsOnlySearchPatch = bytecodePatch(
         classDefForEach { cd ->
             if (cd.type in hookedFmeOwners) return@classDefForEach
             val m = cd.methods.firstOrNull { method ->
-                method.returnType == "V" &&
+                method.implementation != null &&
+                    method.returnType == "V" &&
                     method.parameterTypes.size == 4 &&
                     method.parameterTypes[0] == srClassType &&
                     method.parameterTypes[1] == skwField.definingClass &&
@@ -351,9 +352,10 @@ val accountsOnlySearchPatch = bytecodePatch(
         }
         for ((ownerType, ref) in wrapperTargets) {
             val ownerMut = mutableClassDefBy(ownerType)
-            val methodMut = ownerMut.methods.first { m ->
-                m.name == ref.name && m.parameterTypes == ref.parameterTypes && m.returnType == ref.returnType
-            }
+            val methodMut = ownerMut.methods.firstOrNull { m ->
+                m.implementation != null &&
+                    m.name == ref.name && m.parameterTypes == ref.parameterTypes && m.returnType == ref.returnType
+            } ?: continue
             methodMut.addInstructions(
                 0,
                 """

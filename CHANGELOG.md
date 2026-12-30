@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.64] - 2026-12-30
+
+### Fixes
+- **Accounts only in search**: Fixed patch-time `NullPointerException` in `TemporaryRegisters.prepare` by skipping abstract/interface `Fme` methods (`LX/0lmx.Fme`) where `implementation == null`.
+
 ## [0.1.63] - 2026-12-30
 
 ### Fixes
