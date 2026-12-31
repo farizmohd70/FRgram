@@ -1151,6 +1151,8 @@ public final class IosLikeAnimation {
         return new int[]{Color.HSVToColor(hi), accent, Color.HSVToColor(lo)};
     }
 
+    private static final float BASE_HEART_SCALE = 1.35f;
+
     private static void spawnIosHeart(Activity activity, TouchState state, float rawX, float rawY,
                                       int comboCount, int kind) {
         try {
@@ -1175,9 +1177,10 @@ public final class IosLikeAnimation {
             tiltSign = -tiltSign;
 
             float[] comboCurve = {1.00f, 1.38f, 1.85f, 2.45f, 3.20f, 4.15f, 5.30f, 6.75f, 8.50f, 10.60f};
-            float baseMult = comboCount < comboCurve.length
+            float rawMult = comboCount < comboCurve.length
                     ? comboCurve[comboCount]
                     : (comboCurve[comboCurve.length - 1] + (comboCount - comboCurve.length + 1) * 1.8f);
+            float baseMult = rawMult * BASE_HEART_SCALE;
             float maxDim = Math.max(content.getWidth(), content.getHeight());
             float fillMult = maxDim > 0f ? (maxDim / ov.heartSize) * 1.55f : 12.0f;
             float scaleMult = Math.min(baseMult, fillMult);
@@ -1205,8 +1208,7 @@ public final class IosLikeAnimation {
 
             int[] colors = resolveHeartColors(activity);
             ov.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            // Slightly bigger broken heart (1.35x) so both split pieces are clearly visible.
-            ov.spawn(localX, localY, 0f, 1.35f, colors, KIND_BROKEN);
+            ov.spawn(localX, localY, 0f, BASE_HEART_SCALE, colors, KIND_BROKEN);
         } catch (Throwable ignored) {}
     }
 

@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.92] - 2026-12-31
+
+### Updated
+- **iOS like animation size**: Matched the like heart base size to the split heart (`132.3dp` / `1.35x` scale) while preserving smooth progressive combo growth up to full screen.
+
 ## [0.1.91] - 2026-12-31
 
 ### Critical Bug Fixes
