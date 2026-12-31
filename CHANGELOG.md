@@ -2,6 +2,13 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.80] - 2026-12-31
+
+### New
+- **Watch again & feedback blur** (`OverlayBlurFixPatch` / `OverlayBlurFix`):
+  - **Watch again screen (feed posts)**: Enlarges the text (`15.5sp` medium) with a crisp replay icon, adds a rounded pill button background following the active FRgram menu theme (frosted dark/light or solid), forces dead-center alignment over the video frame, and applies a slight `RenderEffect` blur (`10dp`) to the underlying media (cleared immediately when replayed, hidden, or recycled).
+  - **Not interested & Don't suggest posts from this account screens**: Restores dimmed text and icons to crisp high-contrast opacity and colors, styles the **Undo** button with a subtle themed rounded pill, and adds a smooth frosted `RenderEffect` blur (`22dp`) + translucent scrim over the video behind the feedback overlay. Cleanly restores all original view properties when undone or recycled.
+
 ## [0.1.79] - 2026-12-31
 
 ### Improved

@@ -48,6 +48,7 @@ import app.frgram.extension.instagram.FeedSeekbarFix;
 import app.frgram.extension.instagram.FrostedGlassMenus;
 import app.frgram.extension.instagram.HushGramRowFix;
 import app.frgram.extension.instagram.IosLikeAnimation;
+import app.frgram.extension.instagram.OverlayBlurFix;
 import app.frgram.extension.instagram.ProfileMenuCleanup;
 import app.frgram.extension.instagram.ReelsLongPressFix;
 import app.frgram.extension.instagram.ReelsOverlayPositionFix;
@@ -58,7 +59,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.79  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.80  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -212,6 +213,17 @@ public final class FrgramSettings {
                     "0.1.77"
             ),
             new Entry(
+                    "Feed",
+                    "Overlays",
+                    "overlay_blur_fix",
+                    "Watch again & feedback blur",
+                    "Themed centered Watch again pill button + blurred Not interested & Don't suggest screens",
+                    "Restyles HushGram's 'Watch again' feed button as a larger, dead-centered rounded pill following your FRgram menu theme with a replay icon and slight blur on the post behind it. Also brightens dimmed text and icons on Instagram's 'Not interested' and 'Don't suggest posts from this account' feedback screens with a smooth frosted blur background.",
+                    ICON_REFRESH,
+                    false,
+                    "0.1.80"
+            ),
+            new Entry(
                     "Search",
                     "Search Bar",
                     "rounded_explore_search_bar",
@@ -315,6 +327,9 @@ public final class FrgramSettings {
         }
         if ("ios_like_animation".equals(e.key)) {
             return IosLikeAnimation.isPatchInstalled();
+        }
+        if ("overlay_blur_fix".equals(e.key)) {
+            return OverlayBlurFix.isPatchInstalled();
         }
         if ("rounded_explore_search_bar".equals(e.key)) {
             return ExploreSearchBarFix.isPatchInstalled();
@@ -1017,6 +1032,8 @@ public final class FrgramSettings {
                 checked = ActivityBubbleSize.isEnabled(context);
             } else if ("ios_like_animation".equals(e.key)) {
                 checked = IosLikeAnimation.isEnabled(context);
+            } else if ("overlay_blur_fix".equals(e.key)) {
+                checked = OverlayBlurFix.isEnabled(context);
             } else {
                 checked = HushGramRowFix.isStoryMinimalReply(context);
             }
@@ -1048,6 +1065,8 @@ public final class FrgramSettings {
                     ActivityBubbleSize.setEnabled(context, isChecked);
                 } else if ("ios_like_animation".equals(e.key)) {
                     IosLikeAnimation.setEnabled(context, isChecked);
+                } else if ("overlay_blur_fix".equals(e.key)) {
+                    OverlayBlurFix.setEnabled(context, isChecked);
                 } else if ("glass_refresh_pill".equals(e.key)) {
                     HushGramRowFix.setGlassRefreshPill(context, isChecked);
                 } else if ("rounded_explore_search_bar".equals(e.key)) {

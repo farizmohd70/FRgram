@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T06:48:00+05:30",
-  "description": "## [0.1.79] - 2026-12-31\n\n### Improved\n- **iOS like animation**: Added the rapid-tap growing heart combo — keep tapping a post or Reel (within `650ms` between taps) and each heart grows progressively bigger (`1.0x → 1.28x → 1.62x → 2.05x → ...` all the way up to **filling the entire screen**!) with punchier haptics, alternating tilt, and smooth fly-to-top exit.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.79/patches-0.1.79.mpp",
+  "created_at": "2026-12-31T07:10:00+05:30",
+  "description": "## [0.1.80] - 2026-12-31\n\n### New\n- **Watch again & feedback blur**:\n  - Restyles HushGram's **Watch again** overlay on feed posts into a larger, dead-centered rounded pill button with a crisp replay icon following your FRgram menu theme (frosted dark/light or solid) and adds slight blur to the post behind it.\n  - Fixes dimmed text and icons on Instagram's **Not interested** and **Don't suggest posts from this account** feedback screens, adds a themed pill to **Undo**, and applies a smooth frosted blur & translucent scrim over the video behind it.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.80/patches-0.1.80.mpp",
   "signature_download_url": "",
-  "version": "0.1.79"
+  "version": "0.1.80"
 }
