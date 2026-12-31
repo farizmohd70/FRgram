@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T06:02:00+05:30",
-  "description": "## [0.1.76] - 2026-12-31\n\n### Fixes\n- **Activity bubble size**: Fixed inconsistent bubble sizes where some bubbles stayed at default `1.0x` on Small/Mini — re-enforces the chosen scale on all visible scaled bubbles every frame so animations/rebinds can't reset them, removed the overly broad `heart` class filter (keeping `LikeActionView` / `MediaActionsView` / `like_action` / `double_tap` / `video_states` exclusions), and restricted `contentDescription` exclusions to exact short button labels.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.76/patches-0.1.76.mpp",
+  "created_at": "2026-12-31T06:10:00+05:30",
+  "description": "## [0.1.77] - 2026-12-31\n\n### New\n- **iOS like animation**: New patch bringing authentic iPhone-style Instagram like animations — double-tapping a post or Reel spawns a tilted coral-to-pink-to-magenta gradient heart at your exact tap spot with spring overshoot, soft float-up fade-out, and crisp haptic tick, while gently suppressing the stock `LikeActionView`. Tapping any Like button triggers a snappy spring bounce. Zero scroll overhead.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.77/patches-0.1.77.mpp",
   "signature_download_url": "",
-  "version": "0.1.76"
+  "version": "0.1.77"
 }

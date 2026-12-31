@@ -2,6 +2,15 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.77] - 2026-12-31
+
+### New
+- **iOS like animation** (`IosLikeAnimationPatch` / `IosLikeAnimation`):
+  - Double-tapping a post or Reel spawns a tilted coral-to-pink-to-magenta gradient vector heart (`#FF5E5B → #FF2E63 → #D62976`) at the exact tap location with spring overshoot, subtle shadow, gentle alternating tilt (`±11.5°`), silky float-up fade-out, and crisp haptic tick, while temporarily suppressing the stock `LikeActionView`.
+  - Single-tapping a Like button triggers a snappy spring bounce (`0.74x → 1.0x` with `OvershootInterpolator`) + haptic tick.
+  - Zero `OnPreDrawListener` / scroll overhead — runs strictly on user tap events via a pass-through `Window.Callback`.
+  - Added a matching mini-phone preview in `PatchPreviewView`.
+
 ## [0.1.76] - 2026-12-31
 
 ### Fixes

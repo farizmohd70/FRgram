@@ -59,6 +59,7 @@ final class PatchPreviewView extends View {
             case "reels_long_press_fix":
             case "reels_fullscreen_exit_fix":
             case "reels_speed_hint_fix":
+            case "ios_like_animation":
                 return ACCENT_PINK;
             case "story_minimal_reply":
             case "story_flyout_menu":
@@ -352,6 +353,9 @@ final class PatchPreviewView extends View {
                 break;
             case "activity_bubble_size":
                 drawActivityBubbleSizeScreen(c, x, y, w, h, on, accent);
+                break;
+            case "ios_like_animation":
+                drawIosLikeAnimationScreen(c, x, y, w, h, on, accent);
                 break;
             case "rounded_explore_search_bar":
                 drawExploreSearchBarScreen(c, x, y, w, h, on, accent);
@@ -967,5 +971,56 @@ final class PatchPreviewView extends View {
             r.set(x + w - 28f * d, by - 1.5f * d, x + w - 13f * d, by + 1.5f * d);
             c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
         }
+    }
+
+    private void drawIosLikeAnimationScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        drawMediaBackdrop(c, x, y, w, h, 0xFF2B182E, 0xFF1A1526, 0xFF0C0E14);
+        drawMiniNavBar(c, x, y, w, h, 0, accent);
+
+        // Post photo frame
+        p.setShader(new LinearGradient(x + 6f * d, y + 26f * d, x + w - 6f * d, y + h - 34f * d,
+                0xFF282038, 0xFF191D2C, Shader.TileMode.CLAMP));
+        r.set(x + 6f * d, y + 26f * d, x + w - 6f * d, y + h - 34f * d);
+        c.drawRoundRect(r, 8f * d, 8f * d, p);
+        p.setShader(null);
+
+        float cx = on ? (x + w * 0.56f) : (x + w * 0.50f);
+        float cy = on ? (y + h * 0.42f) : (y + h * 0.48f);
+        float s = (on ? 17f : 14f) * d;
+
+        if (on) {
+            // Soft pink halo + subtle upward motion trail
+            p.setColor(0x28FF2E63);
+            c.drawCircle(cx, cy, s * 1.45f, p);
+            st.setStrokeWidth(1.1f * d);
+            st.setColor(0x55FF5E5B);
+            c.drawLine(cx - 5f * d, cy + s * 1.15f, cx - 5f * d, cy + s * 1.55f, st);
+            c.drawLine(cx + 4f * d, cy + s * 1.05f, cx + 4f * d, cy + s * 1.40f, st);
+        }
+
+        int saved = c.save();
+        c.translate(cx, cy);
+        if (on) c.rotate(-12f);
+
+        iconPath.reset();
+        iconPath.moveTo(0f, s * 0.84f);
+        iconPath.cubicTo(-s * 1.16f, s * 0.16f, -s * 1.18f, -s * 0.78f, -s * 0.52f, -s * 0.82f);
+        iconPath.cubicTo(-s * 0.22f, -s * 0.84f, -s * 0.04f, -s * 0.62f, 0f, -s * 0.44f);
+        iconPath.cubicTo(s * 0.04f, -s * 0.62f, s * 0.22f, -s * 0.84f, s * 0.52f, -s * 0.82f);
+        iconPath.cubicTo(s * 1.18f, -s * 0.78f, s * 1.16f, s * 0.16f, 0f, s * 0.84f);
+        iconPath.close();
+
+        p.setStyle(Paint.Style.FILL);
+        if (on) {
+            p.setShader(new LinearGradient(-s * 0.5f, -s * 0.5f, s * 0.5f, s * 0.5f,
+                    new int[]{0xFFFF5E5B, 0xFFFF2E63, 0xFFD62976},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+        } else {
+            p.setShader(null);
+            p.setColor(0xDDFFFFFF);
+        }
+        c.drawPath(iconPath, p);
+        p.setShader(null);
+        c.restoreToCount(saved);
     }
 }
