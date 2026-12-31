@@ -396,6 +396,10 @@ public final class ActivityBubbleSize {
         if (depth > 14 || v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f) {
             return;
         }
+        // Never un-hide views that Instagram keeps invisible at scale 0 (e.g. LikeActionView).
+        if (!scaledViews.contains(v) && (v.getScaleX() <= 0.05f || v.getScaleY() <= 0.05f)) {
+            return;
+        }
         if (v instanceof TextureView || v instanceof SurfaceView) return;
         if (isExcludedControl(activity, v)) return;
 
@@ -414,7 +418,7 @@ public final class ActivityBubbleSize {
                             && Math.abs((left + vw * 0.5f) - (rw * 0.5f)) < rw * 0.16f
                             && baseBottom > rh - Math.round(42f * d);
                     if (!isCenteredDots && left >= -4 && left < rw * 0.62f
-                            && left + vw < rw * 0.85f && baseBottom > rh * 0.45f) {
+                            && left + vw < rw * 0.85f && baseBottom > rh * 0.65f) {
                         // Accept both standard Views with drawables AND Litho ComponentHosts
                         // (which mount avatar/heart/repost/note drawables directly with no background).
                         boolean isLithoHost = v.getClass().getName().contains("ComponentHost");
@@ -451,7 +455,11 @@ public final class ActivityBubbleSize {
         String cn = v.getClass().getName();
         if (TOGGLE_CLASS.equals(cn) || cn.contains("SeekBar")) return true;
         String cnLow = cn.toLowerCase(Locale.US);
-        if (cnLow.contains("pageindicator") || cnLow.contains("carouselindicator")
+        if (cnLow.contains("likeactionview")
+                || cnLow.contains("mediaactionsview")
+                || cnLow.contains("heart")
+                || cnLow.contains("pageindicator")
+                || cnLow.contains("carouselindicator")
                 || cnLow.contains("dotindicator")) {
             return true;
         }
@@ -468,6 +476,11 @@ public final class ActivityBubbleSize {
                         || name.contains("sound_button")
                         || name.contains("countdown")
                         || name.contains("timer")
+                        || name.contains("like_heart")
+                        || name.contains("like_action")
+                        || name.contains("double_tap")
+                        || name.contains("media_actions")
+                        || name.contains("video_states")
                         || name.contains("carousel_indicator")
                         || name.contains("page_indicator")
                         || name.contains("media_indicator")

@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.75] - 2026-12-31
+
+### Fixes
+- **Activity bubble size**: Fixed the stuck white heart icon (`LikeActionView`) showing in the center of posts by skipping views hidden at `scale <= 0.05`, explicitly excluding `LikeActionView` / `MediaActionsView` / `heart` / `like_action` / `double_tap` / `video_states`, and tightening the vertical match zone to `baseBottom > 0.65 * height`.
+
 ## [0.1.74] - 2026-12-30
 
 ### Fixes
