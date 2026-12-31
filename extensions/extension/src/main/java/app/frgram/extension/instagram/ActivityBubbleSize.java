@@ -4,7 +4,13 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.ColorFilter;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -17,6 +23,7 @@ import android.view.ViewTreeObserver;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -26,8 +33,8 @@ import java.util.WeakHashMap;
 
 /**
  * Scales Feed activity bubbles (like, repost, etc.) to one of 4 user-selected sizes
- * (1 larger, 3 smaller) while keeping their bottom-left anchor intact so they stay
- * cleanly aligned with FeedSeekbarFix and never overlap other controls.
+ * (1 larger, 3 smaller), applies HushGram's live accent color to bubble icons, and
+ * strictly excludes feed author names, headers, captions, and UFI controls.
  */
 public final class ActivityBubbleSize {
 
@@ -68,6 +75,9 @@ public final class ActivityBubbleSize {
     private static int cachedSheetId = -1;
     private static long lastScanMs;
 
+    private static boolean lithoResolved;
+    private static Method lithoGetDrawables;
+
     private static final int[] ROOT_LOC = new int[2];
     private static final int[] TMP_LOC = new int[2];
     private static final Rect VIS_RECT = new Rect();
@@ -75,6 +85,9 @@ public final class ActivityBubbleSize {
     private static final List<ViewGroup> postMediaBuf = new ArrayList<>(6);
     private static final List<View> bubbleBuf = new ArrayList<>(10);
     private static final Set<View> scaledViews = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final WeakHashMap<View, Integer> appliedAccents = new WeakHashMap<>();
+    private static final WeakHashMap<ImageView, ColorFilter> origImgFilters = new WeakHashMap<>();
+    private static final WeakHashMap<Drawable, ColorFilter> origDrFilters = new WeakHashMap<>();
     private static final WeakHashMap<Activity, ViewTreeObserver.OnPreDrawListener> watchers =
             new WeakHashMap<>();
 
@@ -175,6 +188,21 @@ public final class ActivityBubbleSize {
             }
         }
         scaledViews.clear();
+        for (java.util.Map.Entry<ImageView, ColorFilter> e : origImgFilters.entrySet()) {
+            ImageView iv = e.getKey();
+            if (iv != null) {
+                try { iv.setColorFilter(e.getValue()); } catch (Throwable ignored) {}
+            }
+        }
+        origImgFilters.clear();
+        for (java.util.Map.Entry<Drawable, ColorFilter> e : origDrFilters.entrySet()) {
+            Drawable dr = e.getKey();
+            if (dr != null) {
+                try { dr.setColorFilter(e.getValue()); dr.invalidateSelf(); } catch (Throwable ignored) {}
+            }
+        }
+        origDrFilters.clear();
+        appliedAccents.clear();
     }
 
     private static void attach(final Activity activity) {
@@ -394,6 +422,7 @@ public final class ActivityBubbleSize {
         bubbleBuf.clear();
         collectBubbles(activity, mediaRoot, rw, rh, mediaBottom, d, bubbleBuf, 0);
 
+        int accentColor = IosLikeAnimation.resolveHushGramAccentColor(activity);
         for (int i = 0; i < bubbleBuf.size(); i++) {
             View b = bubbleBuf.get(i);
             float targetPivotX = b.getWidth() > Math.round(110f * d) ? 0f : (b.getWidth() * 0.5f);
@@ -405,7 +434,81 @@ public final class ActivityBubbleSize {
                 b.setScaleY(scale);
             }
             scaledViews.add(b);
+            applyBubbleAccent(b, accentColor, d);
         }
+    }
+
+    private static void applyBubbleAccent(View bubble, int accentColor, float d) {
+        Integer prev = appliedAccents.get(bubble);
+        if (prev != null && prev == accentColor) return;
+        appliedAccents.put(bubble, accentColor);
+        PorterDuffColorFilter cf = new PorterDuffColorFilter(accentColor, PorterDuff.Mode.SRC_IN);
+        tintBubbleIcons(bubble, cf, Math.round(28f * d), 0);
+    }
+
+    private static void tintBubbleIcons(View v, PorterDuffColorFilter cf, int maxIconPx, int depth) {
+        if (v == null || depth > 6 || v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof ImageView) {
+            ImageView iv = (ImageView) v;
+            Drawable dr = iv.getDrawable();
+            if (isTintableBadgeDrawable(dr, iv.getWidth(), iv.getHeight(), maxIconPx)) {
+                if (!origImgFilters.containsKey(iv)) {
+                    origImgFilters.put(iv, iv.getColorFilter());
+                }
+                iv.setColorFilter(cf);
+            }
+            return;
+        }
+        if (v.getClass().getName().contains("ComponentHost")) {
+            try {
+                if (!lithoResolved) {
+                    lithoResolved = true;
+                    try { lithoGetDrawables = v.getClass().getMethod("getDrawables"); } catch (Throwable ignored) {}
+                }
+                if (lithoGetDrawables != null) {
+                    Object obj = lithoGetDrawables.invoke(v);
+                    if (obj instanceof List<?>) {
+                        List<?> list = (List<?>) obj;
+                        for (int i = 0; i < list.size(); i++) {
+                            Object item = list.get(i);
+                            if (item instanceof Drawable) {
+                                Drawable dr = (Drawable) item;
+                                Rect b = dr.getBounds();
+                                int bw = b != null ? b.width() : 0;
+                                int bh = b != null ? b.height() : 0;
+                                if (isTintableBadgeDrawable(dr, bw, bh, maxIconPx)) {
+                                    if (!origDrFilters.containsKey(dr)) {
+                                        origDrFilters.put(dr, dr.getColorFilter());
+                                    }
+                                    dr.setColorFilter(cf);
+                                    dr.invalidateSelf();
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                tintBubbleIcons(g.getChildAt(i), cf, maxIconPx, depth + 1);
+            }
+        }
+    }
+
+    private static boolean isTintableBadgeDrawable(Drawable dr, int w, int h, int maxIconPx) {
+        if (dr == null) return false;
+        // Never tint user profile avatars, photos, or rectangular background pills.
+        if (dr instanceof BitmapDrawable || dr instanceof ColorDrawable) return false;
+        String cn = dr.getClass().getName();
+        if (cn.contains("Bitmap") || cn.contains("Circular") || cn.contains("Avatar")
+                || cn.contains("Profile") || cn.contains("Fresco") || cn.contains("Gradient")
+                || cn.contains("ShapeDrawable")) {
+            return false;
+        }
+        if (w <= 0 || h <= 0) return false;
+        return w <= maxIconPx && h <= maxIconPx;
     }
 
     private static void collectBubbles(Activity activity, View v, int rw, int rh, int mediaBottom,
@@ -421,6 +524,10 @@ public final class ActivityBubbleSize {
         if (isExcludedControl(activity, v)) return;
 
         if (depth > 0) {
+            // Never scale standalone author/username/caption TextViews.
+            if (v instanceof TextView) {
+                return;
+            }
             int vw = v.getWidth();
             int vh = v.getHeight();
             int minPx = Math.round(20f * d);
@@ -482,7 +589,10 @@ public final class ActivityBubbleSize {
                 || cnLow.contains("mediaactionsview")
                 || cnLow.contains("pageindicator")
                 || cnLow.contains("carouselindicator")
-                || cnLow.contains("dotindicator")) {
+                || cnLow.contains("dotindicator")
+                || cnLow.contains("username")
+                || cnLow.contains("profileheader")
+                || cnLow.contains("followbutton")) {
             return true;
         }
 
@@ -519,14 +629,26 @@ public final class ActivityBubbleSize {
                         || name.contains("comment_count")
                         || name.contains("share_count")
                         || name.contains("repost_count")
-                        || name.contains("feedback_action")) {
+                        || name.contains("feedback_action")
+                        // Protect author names, feed headers, follow buttons, and captions from shrinking.
+                        || name.contains("profile_name")
+                        || name.contains("username")
+                        || name.contains("author")
+                        || name.contains("feed_header")
+                        || name.contains("media_header")
+                        || name.contains("row_feed_header")
+                        || name.contains("follow_button")
+                        || name.contains("caption")
+                        || name.contains("secondary_label")
+                        || name.contains("subtitle")
+                        || name.contains("timestamp")) {
                     return true;
                 }
             } catch (Throwable ignored) {}
         }
 
         CharSequence desc = v.getContentDescription();
-        if (desc != null && desc.length() <= 32) {
+        if (desc != null && desc.length() <= 64) {
             String low = desc.toString().trim().toLowerCase(Locale.US);
             if (low.equals("tag") || low.equals("tags") || low.equals("tagged")
                     || low.equals("view tags") || low.equals("people")
@@ -540,7 +662,10 @@ public final class ActivityBubbleSize {
                     || low.equals("save") || low.equals("saved")
                     || low.equals("unsave") || low.equals("remove from saved")
                     || low.equals("more") || low.equals("more options")
-                    || low.startsWith("page ") || low.contains("carousel")) {
+                    || low.startsWith("page ") || low.contains("carousel")
+                    || low.startsWith("profile picture of")
+                    || low.startsWith("follow ") || low.equals("follow")
+                    || low.equals("following") || low.equals("verified")) {
                 return true;
             }
         }

@@ -3,6 +3,12 @@ package app.frgram.extension.instagram;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -10,6 +16,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.widget.AbsSeekBar;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -20,13 +27,9 @@ import java.util.Locale;
 import java.util.WeakHashMap;
 
 /**
- * Fixes HushGram's Feed seekbar toggle button position and size:
- * - Matches the Feed tag/mute button size.
- * - Sits in the bottom-left corner when there is no tag button (even when activity bubbles are present).
- * - Sits to the right of the tag button when a tag button is present.
- * - Moves upward when the seekbar is toggled on.
- * - Lifts Feed activity/repost bubbles (including their heart/repost badge icons) above the
- *   tag + seekbar buttons so they move up together and never overlap.
+ * Fixes HushGram's Feed seekbar toggle button position and size, and styles the
+ * Tag button, Mute/Unmute button, Seekbar toggle, and Seekbar track to match the
+ * active FRgram menu theme (with HushGram accent progress tint).
  */
 public final class FeedSeekbarFix {
 
@@ -47,6 +50,7 @@ public final class FeedSeekbarFix {
     private static final List<View> muteBuf = new ArrayList<>(2);
     private static final List<View> bubbleBuf = new ArrayList<>(6);
     private static final WeakHashMap<View, Boolean> adjustedRows = new WeakHashMap<>();
+    private static final WeakHashMap<View, String> themedViews = new WeakHashMap<>();
     private static final WeakHashMap<Activity, ViewTreeObserver.OnPreDrawListener> watchers =
             new WeakHashMap<>();
 
@@ -436,6 +440,119 @@ public final class FeedSeekbarFix {
                 }
             }
         }
+
+        // 6. Theme Tag, Mute/Unmute, Seekbar toggle, and Seekbar with the FRgram menu theme.
+        applyMenuThemeToControls(activity, tagBtn, muteBtn, toggle, seekBar, d);
+    }
+
+    private static void applyMenuThemeToControls(Activity activity, View tagBtn, View muteBtn,
+                                                 View toggle, View seekBar, float d) {
+        try {
+            boolean dark = FrostedGlassMenus.resolveDarkFrost(activity, true);
+            boolean solid = FrostedGlassMenus.isSolidTheme(activity);
+            boolean amoled = FrostedGlassMenus.isAmoledTheme(activity);
+            int accent = IosLikeAnimation.resolveHushGramAccentColor(activity);
+            String themeTag = (dark ? "D" : "L") + ":" + (solid ? "S" : "F")
+                    + ":" + (amoled ? "A" : "N") + ":" + Integer.toHexString(accent);
+
+            int bgFill;
+            int strokeColor;
+            int iconColor;
+            if (solid) {
+                bgFill = FrostedGlassMenus.resolveSolidColor(activity, dark);
+                strokeColor = dark ? 0x38FFFFFF : 0x26000000;
+                iconColor = dark ? 0xFFFFFFFF : 0xFF14171A;
+            } else if (dark) {
+                bgFill = 0xB81D232B;
+                strokeColor = 0x4DFFFFFF;
+                iconColor = 0xFFFFFFFF;
+            } else {
+                bgFill = 0xCCF4F6FA;
+                strokeColor = 0x66FFFFFF;
+                iconColor = 0xFF111418;
+            }
+
+            if (tagBtn != null) {
+                styleCircleControl(findCircleBackgroundView(tagBtn, d), tagBtn, bgFill, strokeColor, iconColor, themeTag, d);
+            }
+            if (muteBtn != null) {
+                styleCircleControl(findCircleBackgroundView(muteBtn, d), muteBtn, bgFill, strokeColor, iconColor, themeTag, d);
+            }
+            if (toggle != null) {
+                styleCircleControl(toggle, toggle, bgFill, strokeColor, iconColor, themeTag, d);
+            }
+            if (seekBar instanceof AbsSeekBar) {
+                styleSeekBar((AbsSeekBar) seekBar, dark, accent, themeTag);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static View findCircleBackgroundView(View btn, float d) {
+        if (btn == null) return null;
+        int minPx = Math.round(16f * d);
+        int maxPx = Math.round(44f * d);
+        int sqTol = Math.round(4f * d);
+        View cur = btn;
+        for (int up = 0; up <= 2 && cur != null; up++) {
+            int cw = cur.getWidth();
+            int ch = cur.getHeight();
+            if (cur.getVisibility() == View.VISIBLE && cw >= minPx && ch >= minPx
+                    && cw <= maxPx && ch <= maxPx && Math.abs(cw - ch) <= sqTol
+                    && cur.getBackground() != null) {
+                return cur;
+            }
+            ViewParent p = cur.getParent();
+            cur = p instanceof View ? (View) p : null;
+        }
+        return btn;
+    }
+
+    private static void styleCircleControl(View bgTarget, View iconRoot, int bgFill,
+                                           int strokeColor, int iconColor, String themeTag, float d) {
+        if (bgTarget == null) return;
+        String prev = themedViews.get(bgTarget);
+        if (themeTag.equals(prev)) return;
+        themedViews.put(bgTarget, themeTag);
+
+        GradientDrawable pill = new GradientDrawable();
+        pill.setShape(GradientDrawable.OVAL);
+        pill.setColor(bgFill);
+        pill.setStroke(Math.max(1, Math.round(1f * d)), strokeColor);
+        bgTarget.setBackground(pill);
+
+        PorterDuffColorFilter cf = new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
+        tintIconTree(iconRoot, cf, 0);
+    }
+
+    private static void tintIconTree(View v, PorterDuffColorFilter cf, int depth) {
+        if (v == null || depth > 3) return;
+        if (v instanceof ImageView) {
+            ImageView iv = (ImageView) v;
+            Drawable dr = iv.getDrawable();
+            if (dr != null) {
+                iv.setColorFilter(cf);
+            }
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                tintIconTree(g.getChildAt(i), cf, depth + 1);
+            }
+        }
+    }
+
+    private static void styleSeekBar(AbsSeekBar sb, boolean dark, int accentColor, String themeTag) {
+        String prev = themedViews.get(sb);
+        if (themeTag.equals(prev)) return;
+        themedViews.put(sb, themeTag);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            int trackBg = dark ? 0x55FFFFFF : 0x40000000;
+            sb.setProgressTintList(ColorStateList.valueOf(accentColor));
+            sb.setProgressBackgroundTintList(ColorStateList.valueOf(trackBg));
+            sb.setThumbTintList(ColorStateList.valueOf(accentColor));
+        }
     }
 
     private static void findSpecialButtons(Activity activity, View v, View toggle, View seekBar,
@@ -481,6 +598,7 @@ public final class FeedSeekbarFix {
         if (v == toggle || v == seekBar || v == tagBtn || v == muteBtn) return;
 
         if (depth > 0) {
+            if (v instanceof TextView) return;
             int vw = v.getWidth();
             int vh = v.getHeight();
             if (vw > 0 && vh > 0 && vw <= rw * 0.70f && vh <= Math.round(120f * d)) {

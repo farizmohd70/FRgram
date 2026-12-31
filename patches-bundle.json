@@ -1,7 +1,7 @@
 {
   "created_at": "2026-12-31T22:15:00+00:00",
-  "description": "## [0.1.93] - 2026-12-31\n\n### Fixed\n- **Like & unlike button animation positioning**: Fixed button-triggered heart positioning in both Feed and Reels by scanning flattened Litho `MainFeedRecyclerView` sibling items (finding the exact media directly above the tapped Like button or overlapping Reel media) instead of falling back to screen center. Button-triggered hearts now also track their anchor post dynamically during feed scrolling. Double-tap behavior is completely unchanged.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.93/patches-0.1.93.mpp",
+  "description": "## [0.1.94] - 2026-12-31\n\n### UI, Theme & Double-Tap Improvements\n- **Activity bubbles accent colors**: Activity bubble icons now follow HushGram's live accent color (reusing `IosLikeAnimation.resolveHushGramAccentColor()`) while leaving profile avatars untouched.\n- **FRgram menu theme for Tag, Mute & Seekbar**: Styled the Tag button, Mute/Unmute button, and Seekbar toggle as native circular pills matching the active FRgram menu theme (dark/light, frosted/solid, AMOLED) and tinted the Seekbar progress/thumb with HushGram's live accent color.\n- **Fix feed author name shrinking**: Excluded standalone `TextView`s and author/username/header/follow/caption/timestamp views from `ActivityBubbleSize` scaling and `FeedSeekbarFix` lifting.\n- **Block conflicting actions during continuous double-tap**: Intercepts and cancels conflicting Instagram touch events (pause/play, mute/unmute, navigation) during active double-tap combos on Feed and Reels media, while flushing touches back seamlessly if the user starts scrolling and preserving normal single taps.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.94/patches-0.1.94.mpp",
   "signature_download_url": "",
-  "version": "0.1.93"
+  "version": "0.1.94"
 }

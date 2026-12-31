@@ -212,6 +212,9 @@ public final class IosLikeAnimation {
         long lastLikeBtnTapMs;
         long lastProcessedUpEventTime;
         int comboCount;
+        boolean consumingComboGesture;
+        boolean dispatchingSynthetic;
+        MotionEvent heldDownEvent;
         WeakReference<HeartOverlayView> overlay = new WeakReference<>(null);
     }
 
@@ -358,41 +361,130 @@ public final class IosLikeAnimation {
         } catch (Throwable ignored) {}
     }
 
-    private static void onTouch(Activity activity, TouchState state, MotionEvent ev) {
+    private static void clearHeldDown(TouchState state) {
+        if (state.heldDownEvent != null) {
+            try { state.heldDownEvent.recycle(); } catch (Throwable ignored) {}
+            state.heldDownEvent = null;
+        }
+        state.consumingComboGesture = false;
+    }
+
+    private static void flushHeldDown(TouchState state, Window.Callback orig) {
+        MotionEvent held = state.heldDownEvent;
+        state.heldDownEvent = null;
+        state.consumingComboGesture = false;
+        if (held != null && orig != null) {
+            state.dispatchingSynthetic = true;
+            try {
+                orig.dispatchTouchEvent(held);
+            } catch (Throwable ignored) {
+            } finally {
+                state.dispatchingSynthetic = false;
+                try { held.recycle(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private static void sendCancelToOrig(TouchState state, Window.Callback orig, MotionEvent source) {
+        if (orig == null || source == null) return;
+        MotionEvent cancel = MotionEvent.obtain(source);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        state.dispatchingSynthetic = true;
+        try {
+            orig.dispatchTouchEvent(cancel);
+        } catch (Throwable ignored) {
+        } finally {
+            state.dispatchingSynthetic = false;
+            try { cancel.recycle(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static boolean onTouch(Activity activity, TouchState state, MotionEvent ev, Window.Callback orig) {
+        if (state.dispatchingSynthetic) return false;
         if (!patchInstalled || !isEnabled(activity) || activity == null
                 || activity.isFinishing() || activity.isDestroyed()) {
-            return;
+            clearHeldDown(state);
+            return false;
         }
         int action = ev.getActionMasked();
         float x = ev.getRawX();
         float y = ev.getRawY();
         long now = SystemClock.uptimeMillis();
+        float d = activity.getResources().getDisplayMetrics().density;
+
+        if (action == MotionEvent.ACTION_CANCEL) {
+            if (state.consumingComboGesture) {
+                clearHeldDown(state);
+                return true;
+            }
+            return false;
+        }
 
         if (action == MotionEvent.ACTION_DOWN) {
+            clearHeldDown(state);
             state.downX = x;
             state.downY = y;
             state.downTimeMs = now;
-            return;
+
+            // During an active continuous double-tap combo on Feed/Reels media, hold ACTION_DOWN
+            // so Instagram cannot trigger pause/play, mute/unmute, or navigation on rapid taps.
+            long sinceBurst = now - state.lastBurstTapTimeMs;
+            boolean inComboWindow = state.lastBurstTapTimeMs > 0L
+                    && sinceBurst >= 0L
+                    && sinceBurst <= COMBO_WINDOW_MS;
+            if (inComboWindow && findLikeButtonAt(activity, x, y) == null && isTapOnMedia(activity, x, y)) {
+                ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
+                        ? (ViewGroup) activity.getWindow().getDecorView() : null;
+                if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
+                    int w = decor.getWidth();
+                    int h = decor.getHeight();
+                    if (y >= h * 0.08f && y <= h * 0.92f && x >= w * 0.06f && x <= w * 0.94f) {
+                        state.heldDownEvent = MotionEvent.obtain(ev);
+                        state.consumingComboGesture = true;
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
-        if (action != MotionEvent.ACTION_UP) return;
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (state.consumingComboGesture) {
+                float slop = Math.max(ViewConfiguration.get(activity).getScaledTouchSlop(), 16f * d);
+                float dx = x - state.downX;
+                float dy = y - state.downY;
+                if (dx * dx + dy * dy > slop * slop) {
+                    // User started scrolling/swiping instead of tapping: hand control back seamlessly.
+                    flushHeldDown(state, orig);
+                    return false;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        if (action != MotionEvent.ACTION_UP) return false;
+
+        boolean wasConsumingCombo = state.consumingComboGesture;
+        if (wasConsumingCombo) {
+            clearHeldDown(state);
+        }
 
         // Prevent duplicate ACTION_UP processing if Window.Callback is re-entered.
         long eventTime = ev.getEventTime();
         if (eventTime != 0L && eventTime == state.lastProcessedUpEventTime) {
-            return;
+            return wasConsumingCombo;
         }
         state.lastProcessedUpEventTime = eventTime;
 
-        float d = activity.getResources().getDisplayMetrics().density;
         float moveLimit = Math.max(ViewConfiguration.get(activity).getScaledTouchSlop(), MAX_TAP_MOVE_DP * d);
         float dxDown = x - state.downX;
         float dyDown = y - state.downY;
         if (dxDown * dxDown + dyDown * dyDown > moveLimit * moveLimit) {
-            return;
+            return wasConsumingCombo;
         }
         if (now - state.downTimeMs > 300L) {
-            return;
+            return wasConsumingCombo;
         }
 
         // Single tap on a Like button -> bounce + play exactly ONE heart (like) or broken heart (unlike).
@@ -400,11 +492,11 @@ public final class IosLikeAnimation {
         final View likeBtn = findLikeButtonAt(activity, x, y);
         if (likeBtn != null) {
             if (isCommentLikeButton(activity, likeBtn) || isInsideBlockedSurface(activity, likeBtn)) {
-                return;
+                return false;
             }
             // Deduplicate rapid/overlapping taps on the same Like button.
             if (now - state.lastLikeBtnTapMs < LIKE_BTN_COOLDOWN_MS) {
-                return;
+                return false;
             }
             state.lastLikeBtnTapMs = now;
             state.lastTapTimeMs = 0L;
@@ -444,7 +536,7 @@ public final class IosLikeAnimation {
                 };
                 mainHandler.postDelayed(pendingButtonTask, 65L);
             }
-            return;
+            return false;
         }
 
         // Double-tap or rapid continuous-tap combo detection strictly on post/Reel media.
@@ -463,15 +555,15 @@ public final class IosLikeAnimation {
             state.lastTapTimeMs = 0L;
             ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
                     ? (ViewGroup) activity.getWindow().getDecorView() : null;
-            if (decor == null) return;
+            if (decor == null) return wasConsumingCombo;
             int w = decor.getWidth();
             int h = decor.getHeight();
-            if (w <= 0 || h <= 0) return;
+            if (w <= 0 || h <= 0) return wasConsumingCombo;
 
             if (y < h * 0.08f || y > h * 0.92f || x < w * 0.06f || x > w * 0.94f) {
-                return;
+                return wasConsumingCombo;
             }
-            if (!isTapOnMedia(activity, x, y)) return;
+            if (!isTapOnMedia(activity, x, y)) return wasConsumingCombo;
 
             if (inCombo) {
                 state.comboCount = Math.min(state.comboCount + 1, 12);
@@ -488,9 +580,16 @@ public final class IosLikeAnimation {
                 pendingButtonTask = null;
             }
 
+            // Block Instagram's conflicting single-tap actions (pause/play, mute/unmute, navigation)
+            // during double-tap and continuous combo tapping.
+            if (!wasConsumingCombo) {
+                sendCancelToOrig(state, orig, ev);
+            }
+
             // Immediately suppress Instagram's & HushGram's heart animations before spawning ours.
             suppressStockAndHushHearts(activity, decor);
             spawnIosHeart(activity, state, x, y, state.comboCount, KIND_COMBO, null);
+            return true;
         } else {
             // Only reset combo state once outside the combo window.
             if (sinceBurst > COMBO_WINDOW_MS) {
@@ -500,6 +599,7 @@ public final class IosLikeAnimation {
             state.lastTapX = x;
             state.lastTapY = y;
             state.lastTapTimeMs = now;
+            return wasConsumingCombo;
         }
     }
 
@@ -1107,7 +1207,7 @@ public final class IosLikeAnimation {
      * Resolves HushGram's active accent color via Settings reflection first, then falls back
      * to reading a tinted Like/Save icon on screen, and finally a crisp cyan-teal fallback.
      */
-    private static int resolveHushGramAccentColor(Activity activity) {
+    public static int resolveHushGramAccentColor(Activity activity) {
         if (!hushAccentResolved) {
             hushAccentResolved = true;
             try {
@@ -1599,7 +1699,9 @@ public final class IosLikeAnimation {
         public boolean dispatchTouchEvent(MotionEvent event) {
             if (event != null) {
                 try {
-                    onTouch(activity, state, event);
+                    if (onTouch(activity, state, event, orig)) {
+                        return true;
+                    }
                 } catch (Throwable ignored) {}
             }
             return orig.dispatchTouchEvent(event);

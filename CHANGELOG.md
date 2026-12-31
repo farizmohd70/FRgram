@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.94] - 2026-12-31
+
+### UI, Theme & Double-Tap Improvements
+- **Activity bubbles accent colors**: Activity bubble icons now follow HushGram's live accent color (reusing `IosLikeAnimation.resolveHushGramAccentColor()`) while leaving profile avatars untouched.
+- **FRgram menu theme for Tag, Mute & Seekbar**: Styled the Tag button, Mute/Unmute button, and Seekbar toggle as native circular pills matching the active FRgram menu theme (dark/light, frosted/solid, AMOLED) and tinted the Seekbar progress/thumb with HushGram's live accent color.
+- **Fix feed author name shrinking**: Excluded standalone `TextView`s and author/username/header/follow/caption/timestamp views from `ActivityBubbleSize` scaling and `FeedSeekbarFix` lifting.
+- **Block conflicting actions during continuous double-tap**: Intercepts and cancels conflicting Instagram touch events (pause/play, mute/unmute, navigation) during active double-tap combos on Feed and Reels media, while flushing touches back seamlessly if the user starts scrolling and preserving normal single taps.
+
 ## [0.1.93] - 2026-12-31
 
 ### Fixed
