@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.79] - 2026-12-31
+
+### Improved
+- **iOS like animation**: Added the iOS rapid-tap growing heart combo — consecutive taps within `650ms` progressively scale each spawned heart up (`1.0x → 1.28x → 1.62x → 2.05x → ...` dynamically up to full-screen fill) with stronger haptics, alternating tilt, and smooth fly-to-top exit. Caps overlapping hearts at 6 and clears shadow layer at `>= 4.0x` scale to stay silky at 120Hz.
+
 ## [0.1.78] - 2026-12-31
 
 ### Improved

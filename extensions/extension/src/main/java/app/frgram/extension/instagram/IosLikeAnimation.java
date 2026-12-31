@@ -118,8 +118,9 @@ public final class IosLikeAnimation {
 
     private static final long DOUBLE_TAP_MAX_MS = 320L;
     private static final long DOUBLE_TAP_MIN_MS = 40L;
+    private static final long COMBO_WINDOW_MS = 650L;
     private static final float MAX_TAP_MOVE_DP = 18f;
-    private static final long SUPPRESS_MS = 1050L;
+    private static final long SUPPRESS_MS = 1150L;
 
     private static volatile boolean patchInstalled;
     private static volatile boolean callbacksInstalled;
@@ -146,6 +147,8 @@ public final class IosLikeAnimation {
         float lastTapX;
         float lastTapY;
         long lastTapTimeMs;
+        long lastBurstTapTimeMs;
+        int comboCount;
         WeakReference<HeartOverlayView> overlay = new WeakReference<>(null);
     }
 
@@ -330,14 +333,17 @@ public final class IosLikeAnimation {
             return;
         }
 
-        // Double-tap detection inside the media region.
+        // Double-tap or rapid-tap combo detection inside the media region.
+        long sinceBurst = now - state.lastBurstTapTimeMs;
+        boolean inCombo = state.lastBurstTapTimeMs > 0L && sinceBurst >= DOUBLE_TAP_MIN_MS && sinceBurst <= COMBO_WINDOW_MS;
         long dt = now - state.lastTapTimeMs;
         float dxPrev = x - state.lastTapX;
         float dyPrev = y - state.lastTapY;
         float dtRadius = 56f * d;
+        boolean isDoubleTap = dt >= DOUBLE_TAP_MIN_MS && dt <= DOUBLE_TAP_MAX_MS
+                && (dxPrev * dxPrev + dyPrev * dyPrev) <= dtRadius * dtRadius;
 
-        if (dt >= DOUBLE_TAP_MIN_MS && dt <= DOUBLE_TAP_MAX_MS
-                && (dxPrev * dxPrev + dyPrev * dyPrev) <= dtRadius * dtRadius) {
+        if (inCombo || isDoubleTap) {
             state.lastTapTimeMs = 0L;
             ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
                     ? (ViewGroup) activity.getWindow().getDecorView() : null;
@@ -351,10 +357,19 @@ public final class IosLikeAnimation {
             }
             if (!isTapOnMedia(activity, x, y)) return;
 
+            if (inCombo) {
+                state.comboCount = Math.min(state.comboCount + 1, 12);
+            } else {
+                state.comboCount = 0;
+            }
+            state.lastBurstTapTimeMs = now;
+
             // Immediately suppress Instagram's & HushGram's heart animations before spawning ours.
             suppressStockAndHushHearts(decor);
-            spawnIosHeart(activity, state, x, y);
+            spawnIosHeart(activity, state, x, y, state.comboCount);
         } else {
+            state.comboCount = 0;
+            state.lastBurstTapTimeMs = 0L;
             state.lastTapX = x;
             state.lastTapY = y;
             state.lastTapTimeMs = now;
@@ -674,7 +689,7 @@ public final class IosLikeAnimation {
         return new int[]{Color.HSVToColor(hi), accent, Color.HSVToColor(lo)};
     }
 
-    private static void spawnIosHeart(Activity activity, TouchState state, float rawX, float rawY) {
+    private static void spawnIosHeart(Activity activity, TouchState state, float rawX, float rawY, int comboCount) {
         try {
             ViewGroup content = activity.findViewById(android.R.id.content);
             if (!(content instanceof FrameLayout)) return;
@@ -691,15 +706,27 @@ public final class IosLikeAnimation {
             float localY = rawY - loc[1];
 
             int[] colors = resolveHeartColors(activity);
-            ov.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            ov.performHapticFeedback(comboCount >= 4
+                    ? HapticFeedbackConstants.LONG_PRESS
+                    : HapticFeedbackConstants.VIRTUAL_KEY);
             tiltSign = -tiltSign;
-            ov.spawn(localX, localY, tiltSign * 12f, colors);
+
+            float[] comboCurve = {1.00f, 1.28f, 1.62f, 2.05f, 2.58f, 3.22f, 4.00f, 4.95f, 6.10f, 7.50f};
+            float baseMult = comboCount < comboCurve.length
+                    ? comboCurve[comboCount]
+                    : (comboCurve[comboCurve.length - 1] + (comboCount - comboCurve.length + 1) * 1.4f);
+            float maxDim = Math.max(content.getWidth(), content.getHeight());
+            float fillMult = maxDim > 0f ? (maxDim / ov.heartSize) * 1.48f : 12.0f;
+            float scaleMult = Math.min(baseMult, fillMult);
+            float rotDeg = tiltSign * Math.min(16f, 12f + comboCount * 0.5f);
+
+            ov.spawn(localX, localY, rotDeg, scaleMult, colors);
         } catch (Throwable ignored) {}
     }
 
     /**
      * Lightweight transparent overlay drawing authentic iOS-style flying hearts
-     * strictly during the burst animation, with zero work when idle.
+     * (growing progressively on rapid taps until filling the screen) with zero idle work.
      */
     private static final class HeartOverlayView extends View {
 
@@ -707,13 +734,15 @@ public final class IosLikeAnimation {
             final float x;
             final float y;
             final float baseRot;
+            final float scaleMult;
             final int[] colors;
             float progress;
 
-            Heart(float x, float y, float baseRot, int[] colors) {
+            Heart(float x, float y, float baseRot, float scaleMult, int[] colors) {
                 this.x = x;
                 this.y = y;
                 this.baseRot = baseRot;
+                this.scaleMult = scaleMult;
                 this.colors = colors;
             }
         }
@@ -722,7 +751,7 @@ public final class IosLikeAnimation {
         private final float heartSize;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path heartPath = new Path();
-        private final List<Heart> active = new ArrayList<>(4);
+        private final List<Heart> active = new ArrayList<>(6);
         private final OvershootInterpolator popInterp = new OvershootInterpolator(2.3f);
         private final AccelerateDecelerateInterpolator easeInterp = new AccelerateDecelerateInterpolator();
 
@@ -749,11 +778,16 @@ public final class IosLikeAnimation {
             heartPath.close();
         }
 
-        void spawn(float x, float y, float rotationDeg, int[] colors) {
-            final Heart h = new Heart(x, y, rotationDeg, colors);
+        void spawn(float x, float y, float rotationDeg, float scaleMult, int[] colors) {
+            // Cap overlapping hearts at 6 so rapid combos stay silky at 120Hz.
+            while (active.size() >= 6) {
+                active.remove(0);
+            }
+            final Heart h = new Heart(x, y, rotationDeg, scaleMult, colors);
             active.add(h);
+            long durMs = scaleMult >= 3.0f ? 1240L : 1080L;
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
-            anim.setDuration(1080L);
+            anim.setDuration(durMs);
             anim.addUpdateListener(a -> {
                 h.progress = (float) a.getAnimatedValue();
                 invalidate();
@@ -784,14 +818,14 @@ public final class IosLikeAnimation {
                 if (t < 0.18f) {
                     // Phase 1: snappy iOS spring pop-in
                     float p = t / 0.18f;
-                    scale = Math.max(0.01f, popInterp.getInterpolation(p) * 1.04f);
+                    scale = Math.max(0.01f, popInterp.getInterpolation(p) * 1.04f) * h.scaleMult;
                     alpha = Math.min(1f, p * 2.4f);
                     dy = 0f;
                     rot = h.baseRot * (0.35f + 0.65f * p);
                 } else if (t < 0.38f) {
                     // Phase 2: brief settle/hold with gentle upward drift
                     float p = (t - 0.18f) / 0.20f;
-                    scale = 1.04f - 0.05f * easeInterp.getInterpolation(p);
+                    scale = (1.04f - 0.05f * easeInterp.getInterpolation(p)) * h.scaleMult;
                     alpha = 1f;
                     dy = -16f * d * p;
                     rot = h.baseRot * (1f - 0.25f * p);
@@ -799,10 +833,11 @@ public final class IosLikeAnimation {
                     // Phase 3: fly smoothly all the way up off the top of the screen & fade out
                     float p = (t - 0.38f) / 0.62f;
                     float accel = p * p * (1.28f - 0.28f * p);
-                    float targetFlyDist = h.y + heartSize * 1.25f;
+                    float scaledSize = heartSize * h.scaleMult;
+                    float targetFlyDist = h.y + Math.min(scaledSize * 0.9f, viewH * 0.95f) + heartSize * 0.6f;
                     dy = -16f * d - Math.max(viewH * 0.55f, targetFlyDist) * accel;
                     dx = (float) Math.sin(p * Math.PI) * 16f * d * (h.baseRot >= 0f ? 1f : -1f);
-                    scale = 0.99f - 0.28f * easeInterp.getInterpolation(p);
+                    scale = (0.99f - 0.28f * easeInterp.getInterpolation(p)) * h.scaleMult;
                     alpha = p < 0.45f ? 1f : Math.max(0f, 1f - ((p - 0.45f) / 0.55f));
                     rot = h.baseRot * (0.75f - 1.35f * p);
                 }
@@ -817,6 +852,12 @@ public final class IosLikeAnimation {
                             h.colors,
                             new float[]{0f, 0.52f, 1f},
                             Shader.TileMode.CLAMP));
+                }
+
+                if (h.scaleMult < 4.0f) {
+                    paint.setShadowLayer(14f * d, 0f, 6f * d, 0x48000000);
+                } else {
+                    paint.clearShadowLayer();
                 }
 
                 int saved = canvas.save();
