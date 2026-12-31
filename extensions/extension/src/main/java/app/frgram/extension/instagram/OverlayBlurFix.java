@@ -109,9 +109,11 @@ public final class OverlayBlurFix {
     private static long lastScanMs;
     private static int cachedSheetId = -1;
     private static int cachedPagerId = -1;
-    private static boolean lithoTextResolved;
+    private static boolean lithoMethodsResolved;
+    private static java.lang.reflect.Method lithoGetTextContentText;
     private static java.lang.reflect.Method lithoGetTextContent;
-    private static java.lang.reflect.Method lithoGetTextList;
+    private static java.lang.reflect.Method lithoGetContentDescriptions;
+    private static java.lang.reflect.Method lithoGetDrawables;
 
     private static final int[] LOC_A = new int[2];
     private static final int[] LOC_B = new int[2];
@@ -1066,6 +1068,9 @@ public final class OverlayBlurFix {
         final Set<View> padSaved = java.util.Collections.newSetFromMap(new WeakHashMap<>());
         final Set<TextView> tvSaved = java.util.Collections.newSetFromMap(new WeakHashMap<>());
         final Set<ImageView> ivSaved = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+        final Set<Drawable> drSaved = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+        final WeakHashMap<Drawable, Integer> origDrAlpha = new WeakHashMap<>();
+        final WeakHashMap<Drawable, ColorFilter> origDrFilter = new WeakHashMap<>();
 
         TombstoneState(View overlayRoot, ViewGroup itemRoot) {
             this.overlayRoot = new WeakReference<>(overlayRoot);
@@ -1115,6 +1120,13 @@ public final class OverlayBlurFix {
             }
         }
 
+        void saveDrawable(Drawable dr) {
+            if (drSaved.add(dr)) {
+                try { origDrAlpha.put(dr, dr.getAlpha()); } catch (Throwable ignored) {}
+                try { origDrFilter.put(dr, dr.getColorFilter()); } catch (Throwable ignored) {}
+            }
+        }
+
         void restore() {
             if (Build.VERSION.SDK_INT >= 31) {
                 for (WeakReference<View> ref : blurred) {
@@ -1154,6 +1166,14 @@ public final class OverlayBlurFix {
                     Integer ia = origImgAlpha.get(iv);
                     if (ia != null) iv.setImageAlpha(ia);
                     iv.setColorFilter(origColorFilter.get(iv));
+                } catch (Throwable ignored) {}
+            }
+            for (Drawable dr : drSaved) {
+                try {
+                    Integer a = origDrAlpha.get(dr);
+                    if (a != null) dr.setAlpha(a);
+                    dr.setColorFilter(origDrFilter.get(dr));
+                    dr.invalidateSelf();
                 } catch (Throwable ignored) {}
             }
         }

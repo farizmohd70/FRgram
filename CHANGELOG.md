@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.87] - 2026-12-31
+
+### Fixed
+- **Watch again & feedback blur**: Fixed **Not interested** and **Don't suggest posts from this account** detection in Instagram 460 Reels by using the real `ComponentHost` methods verified in `classes3.dex` (`getTextContentText()`, `getContentDescriptions()`, `getTextContent()`, and `getDrawables()` returning `List` directly instead of calling non-existent `getTextList()`). Mounted Litho text and icon drawables are now brightened cleanly with a frosted scrim and `22dp` background blur, and restored on Undo/recycle.
+
 ## [0.1.86] - 2026-12-31
 
 ### Updated
