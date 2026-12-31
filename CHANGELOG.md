@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.81] - 2026-12-31
+
+### Fixed
+- **iOS like animation**: Completely hides the default/HushGram center heart animation (`LikeActionView` / `like_heart`) during double-taps by attaching an on-demand `OnPreDrawListener` only during the active `1400ms` window (zero scroll overhead), enforcing `visibility=INVISIBLE`, `alpha=0`, `scale=0`, `imageAlpha=0`, and canceling running animators every frame before draw. Scans deeper Litho hierarchies (`depth <= 36`) from `android.R.id.content` and safely restores idle state so no heart ever flashes back.
+
 ## [0.1.80] - 2026-12-31
 
 ### New

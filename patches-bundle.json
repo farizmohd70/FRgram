@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T07:10:00+05:30",
-  "description": "## [0.1.80] - 2026-12-31\n\n### New\n- **Watch again & feedback blur**:\n  - Restyles HushGram's **Watch again** overlay on feed posts into a larger, dead-centered rounded pill button with a crisp replay icon following your FRgram menu theme (frosted dark/light or solid) and adds slight blur to the post behind it.\n  - Fixes dimmed text and icons on Instagram's **Not interested** and **Don't suggest posts from this account** feedback screens, adds a themed pill to **Undo**, and applies a smooth frosted blur & translucent scrim over the video behind it.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.80/patches-0.1.80.mpp",
+  "created_at": "2026-12-31T07:18:00+05:30",
+  "description": "## [0.1.81] - 2026-12-31\n\n### Fixed\n- **iOS like animation**: Completely suppresses the default/HushGram center heart animation (`LikeActionView` / `like_heart`) frame-by-frame via an on-demand `OnPreDrawListener` (`visibility=INVISIBLE`, `alpha=0`, `scale=0`, `imageAlpha=0`, canceling running animations) during the active double-tap window, with deeper Litho hierarchy scanning (`depth <= 36`) and safe idle-state restoration. Zero idle/scroll overhead.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.81/patches-0.1.81.mpp",
   "signature_download_url": "",
-  "version": "0.1.80"
+  "version": "0.1.81"
 }

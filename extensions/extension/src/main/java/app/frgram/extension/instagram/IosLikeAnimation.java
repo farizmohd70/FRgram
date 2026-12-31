@@ -120,7 +120,7 @@ public final class IosLikeAnimation {
     private static final long DOUBLE_TAP_MIN_MS = 40L;
     private static final long COMBO_WINDOW_MS = 650L;
     private static final float MAX_TAP_MOVE_DP = 18f;
-    private static final long SUPPRESS_MS = 1150L;
+    private static final long SUPPRESS_MS = 1400L;
 
     private static volatile boolean patchInstalled;
     private static volatile boolean callbacksInstalled;
@@ -133,8 +133,63 @@ public final class IosLikeAnimation {
 
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final WeakHashMap<Activity, TouchState> states = new WeakHashMap<>();
-    private static final Set<View> suppressedHearts = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final WeakHashMap<View, SuppressedHeartState> suppressedHearts = new WeakHashMap<>();
+    private static final List<WeakReference<View>> activeSuppressedList = new ArrayList<>(4);
+    private static final List<View> suppressScanBuf = new ArrayList<>(4);
+    private static WeakReference<Activity> suppressActivityRef = new WeakReference<>(null);
+    private static android.view.ViewTreeObserver.OnPreDrawListener suppressPreDrawListener;
+    private static long suppressUntilMs;
     private static Runnable restoreSuppressTask;
+
+    private static final class SuppressedHeartState {
+        final int origVisibility;
+        final float origAlpha;
+        final float origScaleX;
+        final float origScaleY;
+        final int origImageAlpha;
+        final boolean isImageView;
+
+        SuppressedHeartState(View v) {
+            this.origVisibility = v.getVisibility();
+            this.origAlpha = v.getAlpha();
+            this.origScaleX = v.getScaleX();
+            this.origScaleY = v.getScaleY();
+            if (v instanceof ImageView) {
+                this.isImageView = true;
+                this.origImageAlpha = ((ImageView) v).getImageAlpha();
+            } else {
+                this.isImageView = false;
+                this.origImageAlpha = 255;
+            }
+        }
+
+        void restore(View v) {
+            if (v == null) return;
+            try {
+                boolean wasIdle = origVisibility != View.VISIBLE
+                        || origAlpha <= 0.05f
+                        || origScaleX <= 0.05f
+                        || origScaleY <= 0.05f;
+                v.setVisibility(origVisibility);
+                if (wasIdle) {
+                    v.setAlpha(origAlpha);
+                    v.setScaleX(origScaleX);
+                    v.setScaleY(origScaleY);
+                    if (isImageView && v instanceof ImageView) {
+                        ((ImageView) v).setImageAlpha(origImageAlpha);
+                    }
+                } else {
+                    // Caught mid-animation: leave at hidden idle state so it never flashes back.
+                    v.setAlpha(0f);
+                    v.setScaleX(0f);
+                    v.setScaleY(0f);
+                    if (isImageView && v instanceof ImageView) {
+                        ((ImageView) v).setImageAlpha(255);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
 
     private static boolean hushAccentResolved;
     private static Field hushAccentField;
@@ -365,7 +420,7 @@ public final class IosLikeAnimation {
             state.lastBurstTapTimeMs = now;
 
             // Immediately suppress Instagram's & HushGram's heart animations before spawning ours.
-            suppressStockAndHushHearts(decor);
+            suppressStockAndHushHearts(activity, decor);
             spawnIosHeart(activity, state, x, y, state.comboCount);
         } else {
             state.comboCount = 0;
@@ -500,47 +555,141 @@ public final class IosLikeAnimation {
         return false;
     }
 
-    private static void suppressStockAndHushHearts(final ViewGroup decor) {
-        applySuppressPass(decor);
-        // Re-check quickly in case Instagram or HushGram attaches/shows its heart view a frame later.
-        mainHandler.postDelayed(() -> applySuppressPass(decor), 20L);
-        mainHandler.postDelayed(() -> applySuppressPass(decor), 65L);
-        mainHandler.postDelayed(() -> applySuppressPass(decor), 140L);
+    private static void suppressStockAndHushHearts(final Activity activity, final ViewGroup decor) {
+        long now = SystemClock.uptimeMillis();
+        suppressUntilMs = now + SUPPRESS_MS;
+        suppressActivityRef = new WeakReference<>(activity);
+
+        applySuppressPass(decor, true);
+        attachSuppressPreDraw(decor);
+
+        // Also re-scan briefly in case Instagram/HushGram attaches the heart view a frame later.
+        mainHandler.postDelayed(() -> applySuppressPass(decor, true), 16L);
+        mainHandler.postDelayed(() -> applySuppressPass(decor, true), 50L);
+        mainHandler.postDelayed(() -> applySuppressPass(decor, true), 110L);
 
         if (restoreSuppressTask != null) {
             mainHandler.removeCallbacks(restoreSuppressTask);
         }
         restoreSuppressTask = IosLikeAnimation::restoreSuppressedHearts;
-        mainHandler.postDelayed(restoreSuppressTask, SUPPRESS_MS);
+        mainHandler.postDelayed(restoreSuppressTask, SUPPRESS_MS + 40L);
     }
 
-    private static void applySuppressPass(ViewGroup decor) {
-        if (decor == null || !isEnabled(decor.getContext())) return;
-        List<View> found = new ArrayList<>(4);
-        findAnimatedHearts(decor, found, 0);
-        for (int i = 0; i < found.size(); i++) {
-            View h = found.get(i);
-            h.setAlpha(0f);
-            suppressedHearts.add(h);
+    private static void attachSuppressPreDraw(final ViewGroup decor) {
+        if (decor == null || suppressPreDrawListener != null) return;
+        try {
+            suppressPreDrawListener = () -> {
+                long now = SystemClock.uptimeMillis();
+                if (now >= suppressUntilMs || !isEnabled(decor.getContext())) {
+                    detachSuppressPreDraw();
+                    restoreSuppressedHearts();
+                    return true;
+                }
+                // Enforce hiding every frame before draw so Instagram's animator never flashes a frame.
+                for (int i = activeSuppressedList.size() - 1; i >= 0; i--) {
+                    View h = activeSuppressedList.get(i).get();
+                    if (h == null || !h.isAttachedToWindow()) {
+                        activeSuppressedList.remove(i);
+                        continue;
+                    }
+                    hideHeartView(h);
+                }
+                // If we haven't caught a heart yet (e.g. GestureDetector fired late), keep scanning lightly.
+                if (activeSuppressedList.isEmpty()) {
+                    applySuppressPass(decor, true);
+                }
+                return true;
+            };
+            decor.getViewTreeObserver().addOnPreDrawListener(suppressPreDrawListener);
+        } catch (Throwable ignored) {
+            suppressPreDrawListener = null;
         }
+    }
+
+    private static void detachSuppressPreDraw() {
+        android.view.ViewTreeObserver.OnPreDrawListener l = suppressPreDrawListener;
+        suppressPreDrawListener = null;
+        if (l == null) return;
+        try {
+            Activity a = suppressActivityRef.get();
+            if (a != null && a.getWindow() != null) {
+                View decor = a.getWindow().getDecorView();
+                if (decor.getViewTreeObserver().isAlive()) {
+                    decor.getViewTreeObserver().removeOnPreDrawListener(l);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void applySuppressPass(ViewGroup decor, boolean scan) {
+        if (decor == null || !isEnabled(decor.getContext())) return;
+        if (scan) {
+            View scanRoot = decor.findViewById(android.R.id.content);
+            if (scanRoot == null) scanRoot = decor;
+            suppressScanBuf.clear();
+            findAnimatedHearts(scanRoot, suppressScanBuf, 0);
+            for (int i = 0; i < suppressScanBuf.size(); i++) {
+                View h = suppressScanBuf.get(i);
+                if (!suppressedHearts.containsKey(h)) {
+                    suppressedHearts.put(h, new SuppressedHeartState(h));
+                    activeSuppressedList.add(new WeakReference<>(h));
+                }
+                hideHeartView(h);
+            }
+            suppressScanBuf.clear();
+        }
+    }
+
+    private static void hideHeartView(View h) {
+        try {
+            h.clearAnimation();
+            h.animate().cancel();
+            if (h.getVisibility() != View.INVISIBLE) h.setVisibility(View.INVISIBLE);
+            if (h.getAlpha() != 0f) h.setAlpha(0f);
+            if (h.getScaleX() != 0f) h.setScaleX(0f);
+            if (h.getScaleY() != 0f) h.setScaleY(0f);
+            if (h instanceof ImageView) {
+                ((ImageView) h).setImageAlpha(0);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void restoreSuppressedHearts() {
-        for (View h : suppressedHearts) {
-            if (h != null) {
-                h.setAlpha(1f);
+        detachSuppressPreDraw();
+        for (java.util.Map.Entry<View, SuppressedHeartState> entry : suppressedHearts.entrySet()) {
+            View h = entry.getKey();
+            SuppressedHeartState st = entry.getValue();
+            if (h != null && st != null) {
+                st.restore(h);
             }
         }
         suppressedHearts.clear();
+        activeSuppressedList.clear();
     }
 
     private static void findAnimatedHearts(View v, List<View> out, int depth) {
-        if (depth > 26 || v == null || v instanceof HeartOverlayView) return;
+        if (depth > 36 || v == null || v instanceof HeartOverlayView) return;
         String cn = v.getClass().getName();
-        if (LIKE_ACTION_CLASS.equals(cn)
-                || (cn.startsWith("app.hushgram.") && cn.toLowerCase(Locale.US).contains("like")
-                && cn.toLowerCase(Locale.US).contains("anim"))
-                || (cn.startsWith("app.hushgram.") && cn.toLowerCase(Locale.US).contains("heart"))) {
+        String cnLow = cn.toLowerCase(Locale.US);
+        boolean match = LIKE_ACTION_CLASS.equals(cn)
+                || cn.contains("LikeActionView")
+                || cnLow.contains("likeheart")
+                || (cn.startsWith("app.hushgram.") && (cnLow.contains("heart")
+                    || (cnLow.contains("like") && (cnLow.contains("anim") || cnLow.contains("tap")))));
+        if (!match) {
+            int id = v.getId();
+            if (id != View.NO_ID && id > 0) {
+                try {
+                    String name = v.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                    if (name.equals("like_heart")
+                            || name.equals("like_animation_view")
+                            || name.equals("clips_like_animation")) {
+                        match = true;
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        if (match) {
             out.add(v);
             return;
         }
