@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.91] - 2026-12-31
+
+### Critical Bug Fixes
+- **Watch again replay**: Fixed the inverted `WatchAgain.inFeed` bytecode hook (now returns `true`, not `false`) and patched `wanted()` plus all overloads of `replayHere()` and `inFeed()` so tapping **Watch again** replays the post directly inside the feed instead of opening Reels.
+- **Watch again flash**: Reduced overlay scan interval to `80ms` and canceled the initial unstyled/off-center `onPreDraw` frame while styling/layout settles so the pill appears cleanly without flashing.
+- **Reels unlike animation**: Upgraded `isLikeButtonInLikedState()` to inspect Litho `ComponentHost` descriptions/drawables, `ImageView` tint/color filters, `Drawable.getState()`, and small parent wrappers so unliking a Reel reliably triggers the split-heart falling animation instead of the normal like animation.
+- **Removed bleeding animation**: Removed all bleeding droplets from the broken-heart unlike animation, keeping the clean split halves falling smoothly to the bottom of the screen.
+
 ## [0.1.90] - 2026-12-31
 
 ### Fixed & Improved

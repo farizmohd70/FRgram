@@ -413,7 +413,7 @@ public final class IosLikeAnimation {
 
             bounceLikeButton(likeBtn);
 
-            final boolean wasLiked = isLikeButtonInLikedState(likeBtn, 0);
+            final boolean wasLiked = isLikeButtonInLikedState(activity, likeBtn);
             final ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
                     ? (ViewGroup) activity.getWindow().getDecorView() : null;
             if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
@@ -427,7 +427,7 @@ public final class IosLikeAnimation {
                 pendingButtonTask = () -> {
                     pendingButtonTask = null;
                     if (activity.isFinishing() || activity.isDestroyed()) return;
-                    boolean nowLiked = isLikeButtonInLikedState(likeBtn, 0);
+                    boolean nowLiked = isLikeButtonInLikedState(activity, likeBtn);
                     boolean isUnlike = (wasLiked != nowLiked) ? !nowLiked : wasLiked;
                     if (isUnlike) {
                         spawnBrokenHeart(activity, state, center[0], center[1]);
@@ -435,7 +435,7 @@ public final class IosLikeAnimation {
                         spawnIosHeart(activity, state, center[0], center[1], 0, KIND_LIKE_BTN);
                     }
                 };
-                mainHandler.postDelayed(pendingButtonTask, 55L);
+                mainHandler.postDelayed(pendingButtonTask, 65L);
             }
             return;
         }
@@ -530,24 +530,131 @@ public final class IosLikeAnimation {
         return false;
     }
 
-    private static boolean isLikeButtonInLikedState(View v, int depth) {
-        if (v == null || depth > 3) return false;
-        if (v.isSelected() || v.isActivated()) return true;
-        CharSequence desc = v.getContentDescription();
-        if (desc != null && desc.length() > 0) {
-            String low = desc.toString().trim().toLowerCase(Locale.US);
-            if (low.contains("unlike") || low.contains("remove like")
-                    || low.equals("liked") || low.startsWith("liked ")
-                    || low.startsWith("liked.") || low.startsWith("liked,")) {
-                return true;
-            }
+    private static boolean lithoLikeMethodsResolved;
+    private static Method lithoGetContentDescriptions;
+    private static Method lithoGetDrawables;
+
+    private static boolean isLikeButtonInLikedState(Activity activity, View v) {
+        if (v == null) return false;
+        if (isLikeSubtreeLiked(v, 0)) return true;
+
+        // On Reels and Litho UFI rows, selected/contentDescription may live on a small parent wrapper.
+        float d = activity != null ? activity.getResources().getDisplayMetrics().density : 2.5f;
+        int maxParent = Math.round(92f * d);
+        android.view.ViewParent p = v.getParent();
+        for (int up = 0; up < 2 && p instanceof ViewGroup; up++, p = p.getParent()) {
+            ViewGroup g = (ViewGroup) p;
+            if (g.getWidth() > maxParent || g.getHeight() > maxParent) break;
+            if (g.isSelected() || g.isActivated()) return true;
+            if (isLikedDescription(g.getContentDescription())) return true;
+            if (isLithoComponentLiked(g)) return true;
         }
+        return false;
+    }
+
+    private static boolean isLikeSubtreeLiked(View v, int depth) {
+        if (v == null || depth > 5) return false;
+        if (v.isSelected() || v.isActivated()) return true;
+        if (isLikedDescription(v.getContentDescription())) return true;
+        if (v instanceof ImageView && isImageViewLiked((ImageView) v)) return true;
+        if (isLithoComponentLiked(v)) return true;
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                if (isLikeButtonInLikedState(g.getChildAt(i), depth + 1)) return true;
+                if (isLikeSubtreeLiked(g.getChildAt(i), depth + 1)) return true;
             }
         }
+        return false;
+    }
+
+    private static boolean isLikedDescription(CharSequence desc) {
+        if (desc == null || desc.length() == 0) return false;
+        String low = desc.toString().trim().toLowerCase(Locale.US);
+        return low.contains("unlike")
+                || low.contains("remove like")
+                || low.equals("liked")
+                || low.startsWith("liked ")
+                || low.startsWith("liked.")
+                || low.startsWith("liked,")
+                || low.contains("double tap to unlike");
+    }
+
+    private static boolean isImageViewLiked(ImageView iv) {
+        try {
+            ColorStateList tint = iv.getImageTintList();
+            if (tint != null) {
+                int c = tint.getColorForState(iv.getDrawableState(), tint.getDefaultColor());
+                if (isChromatic(c)) return true;
+            }
+            if (isColorFilterChromatic(iv.getColorFilter())) return true;
+            android.graphics.drawable.Drawable dr = iv.getDrawable();
+            if (dr != null && isDrawableLiked(dr)) return true;
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static boolean isDrawableLiked(android.graphics.drawable.Drawable dr) {
+        if (dr == null) return false;
+        int[] st = dr.getState();
+        if (st != null) {
+            for (int s : st) {
+                if (s == android.R.attr.state_selected || s == android.R.attr.state_activated) {
+                    return true;
+                }
+            }
+        }
+        return isColorFilterChromatic(dr.getColorFilter());
+    }
+
+    private static boolean isColorFilterChromatic(android.graphics.ColorFilter cf) {
+        if (cf == null) return false;
+        try {
+            if (Build.VERSION.SDK_INT >= 29 && cf instanceof android.graphics.BlendModeColorFilter) {
+                return isChromatic(((android.graphics.BlendModeColorFilter) cf).getColor());
+            }
+            if (cf instanceof android.graphics.PorterDuffColorFilter) {
+                Method m = cf.getClass().getMethod("getColor");
+                Object res = m.invoke(cf);
+                if (res instanceof Integer) return isChromatic((Integer) res);
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static boolean isLithoComponentLiked(View v) {
+        if (!v.getClass().getName().contains("ComponentHost")) return false;
+        try {
+            if (!lithoLikeMethodsResolved) {
+                lithoLikeMethodsResolved = true;
+                try { lithoGetContentDescriptions = v.getClass().getMethod("getContentDescriptions"); } catch (Throwable ignored) {}
+                try { lithoGetDrawables = v.getClass().getMethod("getDrawables"); } catch (Throwable ignored) {}
+            }
+            if (lithoGetContentDescriptions != null) {
+                Object obj = lithoGetContentDescriptions.invoke(v);
+                if (obj instanceof List<?>) {
+                    List<?> list = (List<?>) obj;
+                    for (int i = 0; i < list.size(); i++) {
+                        Object item = list.get(i);
+                        if (item instanceof CharSequence && isLikedDescription((CharSequence) item)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            if (lithoGetDrawables != null) {
+                Object obj = lithoGetDrawables.invoke(v);
+                if (obj instanceof List<?>) {
+                    List<?> drawables = (List<?>) obj;
+                    for (int i = 0; i < drawables.size(); i++) {
+                        Object item = drawables.get(i);
+                        if (item instanceof android.graphics.drawable.Drawable
+                                && isDrawableLiked((android.graphics.drawable.Drawable) item)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
         return false;
     }
 
@@ -1098,7 +1205,7 @@ public final class IosLikeAnimation {
 
             int[] colors = resolveHeartColors(activity);
             ov.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            // Slightly bigger broken heart (1.35x) so both split pieces & bleeding are clearly visible.
+            // Slightly bigger broken heart (1.35x) so both split pieces are clearly visible.
             ov.spawn(localX, localY, 0f, 1.35f, colors, KIND_BROKEN);
         } catch (Throwable ignored) {}
     }
@@ -1107,38 +1214,10 @@ public final class IosLikeAnimation {
      * Full-screen transparent overlay (attached directly to android.R.id.content so nothing
      * clips it) drawing:
      * - Smooth iOS-style flying hearts that grow progressively on continuous taps
-     * - Coordinated split broken-heart animations with bleeding/dissolving droplets
-     *   falling all the way down to the bottom of the screen on unlike.
+     * - Coordinated split broken-heart animations falling all the way down to the bottom
+     *   of the screen on unlike.
      */
     private static final class HeartOverlayView extends View {
-
-        private static final int BLOOD_DROP_COUNT = 12;
-
-        private static final class BloodDrop {
-            final float startDelay;
-            final float originOffsetX;
-            final float originOffsetY;
-            final float vx;
-            final float gravityMult;
-            final float radiusDp;
-            final boolean isLeftSide;
-            final int color;
-
-            BloodDrop(int idx, float d) {
-                // Deterministic pseudo-random spread along the jagged crack seam.
-                this.startDelay = 0.14f + (idx % 6) * 0.048f + (idx >= 6 ? 0.024f : 0f);
-                this.isLeftSide = (idx % 2 == 0);
-                float side = isLeftSide ? -1f : 1f;
-                float seed = ((idx * 37) % 11) / 10f; // 0.0 .. 1.0
-                this.originOffsetX = side * (2f + seed * 8f) * d;
-                this.originOffsetY = (-14f + ((idx * 19) % 34)) * d;
-                this.vx = side * (10f + seed * 34f) * d;
-                this.gravityMult = 0.72f + seed * 0.62f;
-                this.radiusDp = 2.6f + (1f - Math.abs(seed - 0.5f) * 1.4f) * 3.4f;
-                int[] palette = {0xFFE11D48, 0xFFBE123C, 0xFFDC2626, 0xFF9F1239};
-                this.color = palette[idx % palette.length];
-            }
-        }
 
         private static final class Heart {
             final float x;
@@ -1147,36 +1226,24 @@ public final class IosLikeAnimation {
             final float scaleMult;
             final int[] colors;
             final int kind;
-            final BloodDrop[] drops;
             float progress;
 
-            Heart(float x, float y, float baseRot, float scaleMult, int[] colors, int kind, float d) {
+            Heart(float x, float y, float baseRot, float scaleMult, int[] colors, int kind) {
                 this.x = x;
                 this.y = y;
                 this.baseRot = baseRot;
                 this.scaleMult = scaleMult;
                 this.colors = colors;
                 this.kind = kind;
-                if (kind == KIND_BROKEN) {
-                    this.drops = new BloodDrop[BLOOD_DROP_COUNT];
-                    for (int i = 0; i < BLOOD_DROP_COUNT; i++) {
-                        this.drops[i] = new BloodDrop(i, d);
-                    }
-                } else {
-                    this.drops = null;
-                }
             }
         }
 
         private final float d;
         private final float heartSize;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint bloodPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path heartPath = new Path();
         private final Path leftHalfPath = new Path();
         private final Path rightHalfPath = new Path();
-        private final android.graphics.RectF dropRect = new android.graphics.RectF();
         private final List<Heart> active = new ArrayList<>(6);
         private final OvershootInterpolator popInterp = new OvershootInterpolator(2.3f);
         private final AccelerateDecelerateInterpolator easeInterp = new AccelerateDecelerateInterpolator();
@@ -1190,9 +1257,6 @@ public final class IosLikeAnimation {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             paint.setStyle(Paint.Style.FILL);
             paint.setShadowLayer(14f * d, 0f, 6f * d, 0x48000000);
-            bloodPaint.setStyle(Paint.Style.FILL);
-            highlightPaint.setStyle(Paint.Style.FILL);
-            highlightPaint.setColor(0x55FFFFFF);
             buildHeartPaths(heartSize);
         }
 
@@ -1244,7 +1308,7 @@ public final class IosLikeAnimation {
                     active.remove(0);
                 }
             }
-            final Heart h = new Heart(x, y, rotationDeg, scaleMult, colors, kind, d);
+            final Heart h = new Heart(x, y, rotationDeg, scaleMult, colors, kind);
             active.add(h);
             long durMs = (kind == KIND_BROKEN) ? 1480L : (scaleMult >= 3.0f ? 1240L : 1080L);
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
@@ -1373,7 +1437,7 @@ public final class IosLikeAnimation {
                 rotL = -6f * p;
                 rotR = 6.5f * p;
             } else {
-                // Phase 3: both halves separate, rotate independently, bleed, fall ALL the way
+                // Phase 3: both halves separate, rotate independently, fall ALL the way
                 // down to the bottom of the screen under gravity, and fade out smoothly at the end.
                 float p = (t - 0.24f) / 0.76f;
                 float ease = easeInterp.getInterpolation(p);
@@ -1387,38 +1451,6 @@ public final class IosLikeAnimation {
                 rotL = -6f - 52f * ease;
                 rotR = 6.5f + 62f * ease;
                 alpha = p < 0.62f ? 1f : Math.max(0f, 1f - ((p - 0.62f) / 0.38f));
-            }
-
-            // Draw integrated bleeding & dissolving liquid droplets trailing from the crack seam
-            // and both falling halves (originating naturally once the crack opens at t >= 0.14).
-            if (t >= 0.14f && h.drops != null) {
-                for (int i = 0; i < h.drops.length; i++) {
-                    BloodDrop bd = h.drops[i];
-                    if (t < bd.startDelay) continue;
-                    float dp = (t - bd.startDelay) / (1f - bd.startDelay);
-                    if (dp >= 1f) continue;
-
-                    float halfX = bd.isLeftSide ? (h.x - sepL) : (h.x + sepR);
-                    float halfY = bd.isLeftSide ? (h.y + dropL) : (h.y + dropR);
-                    float dropFall = fallDist * 0.58f * bd.gravityMult * (dp * dp);
-                    float px = halfX + bd.originOffsetX + bd.vx * dp;
-                    float py = halfY + bd.originOffsetY + dropFall;
-                    float r = bd.radiusDp * d * (1f - 0.42f * dp);
-                    float dAlpha = dp < 0.12f ? (dp / 0.12f)
-                            : (dp < 0.55f ? 0.92f : Math.max(0f, 0.92f * (1f - ((dp - 0.55f) / 0.45f))));
-                    dAlpha *= alpha;
-                    if (dAlpha <= 0.02f || r <= 0.4f) continue;
-
-                    float stretch = 1f + dp * 1.45f; // natural teardrop elongation while falling
-                    dropRect.set(px - r, py - r * stretch, px + r, py + r * stretch);
-                    bloodPaint.setColor(bd.color);
-                    bloodPaint.setAlpha(Math.round(dAlpha * 255f));
-                    canvas.drawOval(dropRect, bloodPaint);
-
-                    // Subtle glossy highlight inside each falling droplet
-                    highlightPaint.setAlpha(Math.round(dAlpha * 95f));
-                    canvas.drawCircle(px - r * 0.28f, py - r * stretch * 0.3f, r * 0.28f, highlightPaint);
-                }
             }
 
             paint.setAlpha(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f));

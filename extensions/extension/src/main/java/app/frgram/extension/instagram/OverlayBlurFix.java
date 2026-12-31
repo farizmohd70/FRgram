@@ -62,7 +62,7 @@ public final class OverlayBlurFix {
     private static final String PREFS_FILE = "frgram_row_fix";
     private static final String KEY_ENABLED = "overlay_blur_fix";
 
-    private static final long SCAN_INTERVAL_MS = 180L;
+    private static final long SCAN_INTERVAL_MS = 80L;
     private static final int MAX_DEPTH = 36;
     private static final float WATCH_BLUR_DP = 5f;
     private static final float TOMBSTONE_BLUR_DP = 22f;
@@ -194,7 +194,9 @@ public final class OverlayBlurFix {
             ViewTreeObserver.OnPreDrawListener listener = () -> {
                 if (!activity.isFinishing() && !activity.isDestroyed()) {
                     if (isEnabled(activity)) {
-                        tick(activity);
+                        if (tick(activity)) {
+                            return false;
+                        }
                     } else if (!activeWatch.isEmpty() || !activeTombstones.isEmpty()) {
                         restoreAll();
                     }
@@ -226,7 +228,8 @@ public final class OverlayBlurFix {
         }
     }
 
-    private static void tick(Activity activity) {
+    private static boolean tick(Activity activity) {
+        boolean cancelDraw = false;
         try {
             // Re-enforce & clean up currently tracked overlays every frame (0 allocations).
             String themeTag = currentThemeTag(activity);
@@ -237,8 +240,8 @@ public final class OverlayBlurFix {
                     if (st != null) st.restore();
                     if (v != null) watchStates.remove(v);
                     activeWatch.remove(i);
-                } else {
-                    applyWatchStyle(activity, (TextView) v, st, themeTag);
+                } else if (applyWatchStyle(activity, (TextView) v, st, themeTag)) {
+                    cancelDraw = true;
                 }
             }
 
@@ -256,15 +259,18 @@ public final class OverlayBlurFix {
             }
 
             long now = SystemClock.uptimeMillis();
-            if (now - lastScanMs < SCAN_INTERVAL_MS) return;
+            if (now - lastScanMs < SCAN_INTERVAL_MS) return cancelDraw;
             lastScanMs = now;
 
             ensureIds(activity);
             View content = activity.findViewById(android.R.id.content);
-            if (content == null) return;
+            if (content == null) return cancelDraw;
 
-            scanTree(activity, content, themeTag, 0, false);
+            if (scanTree(activity, content, themeTag, 0, false)) {
+                cancelDraw = true;
+            }
         } catch (Throwable ignored) {}
+        return cancelDraw;
     }
 
     private static void restoreAll() {
@@ -284,10 +290,10 @@ public final class OverlayBlurFix {
         } catch (Throwable ignored) {}
     }
 
-    private static void scanTree(Activity activity, View v, String themeTag, int depth, boolean insideReels) {
-        if (v == null || depth > MAX_DEPTH || v.getVisibility() != View.VISIBLE) return;
+    private static boolean scanTree(Activity activity, View v, String themeTag, int depth, boolean insideReels) {
+        if (v == null || depth > MAX_DEPTH || v.getVisibility() != View.VISIBLE) return false;
         int id = v.getId();
-        if (id != View.NO_ID && id == cachedSheetId) return;
+        if (id != View.NO_ID && id == cachedSheetId) return false;
         if (id != View.NO_ID && id == cachedPagerId) {
             insideReels = true;
         }
@@ -298,40 +304,43 @@ public final class OverlayBlurFix {
             if (cs != null) {
                 int len = cs.length();
                 if (!insideReels && len >= 9 && len <= 16 && isWatchAgainText(tv)) {
-                    handleWatchAgain(activity, tv, themeTag);
-                    return;
+                    return handleWatchAgain(activity, tv, themeTag);
                 }
                 if (len >= 16 && len <= 160 && matchesTombstonePhrase(cs)) {
                     handleTombstone(activity, tv, themeTag);
-                    return;
+                    return false;
                 }
             }
-            return;
+            return false;
         }
 
         // Check contentDescription on non-TextView Litho/RenderCore feedback rows
         CharSequence cd = v.getContentDescription();
         if (cd != null && cd.length() >= 14 && cd.length() <= 320 && matchesTombstonePhrase(cd)) {
             handleTombstone(activity, v, themeTag);
-            return;
+            return false;
         }
 
         // Check Litho/RenderCore ComponentHost text items (used in Instagram 460 Reels)
         if (matchesLithoText(v)) {
             handleTombstone(activity, v, themeTag);
-            return;
+            return false;
         }
 
+        boolean cancelDraw = false;
         if (v instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) v;
             int count = vg.getChildCount();
             for (int i = 0; i < count; i++) {
                 View c = vg.getChildAt(i);
                 if (c != null && c.getVisibility() == View.VISIBLE) {
-                    scanTree(activity, c, themeTag, depth + 1, insideReels);
+                    if (scanTree(activity, c, themeTag, depth + 1, insideReels)) {
+                        cancelDraw = true;
+                    }
                 }
             }
         }
+        return cancelDraw;
     }
 
     private static void ensureLithoMethods(Class<?> cls) {
@@ -446,10 +455,10 @@ public final class OverlayBlurFix {
     // 1) "Watch again" feed post overlay
     // =========================================================================
 
-    private static void handleWatchAgain(Activity activity, TextView tv, String themeTag) {
-        if (!isEffectivelyVisible(tv)) return;
+    private static boolean handleWatchAgain(Activity activity, TextView tv, String themeTag) {
+        if (!isEffectivelyVisible(tv)) return false;
         ViewGroup mediaRoot = findWatchMediaRoot(activity, tv);
-        if (mediaRoot == null) return;
+        if (mediaRoot == null) return false;
 
         WatchState st = watchStates.get(tv);
         if (st == null) {
@@ -459,7 +468,7 @@ public final class OverlayBlurFix {
         } else {
             st.mediaRoot = new WeakReference<>(mediaRoot);
         }
-        applyWatchStyle(activity, tv, st, themeTag);
+        return applyWatchStyle(activity, tv, st, themeTag);
     }
 
     private static ViewGroup findWatchMediaRoot(Activity activity, View tv) {
@@ -510,13 +519,15 @@ public final class OverlayBlurFix {
                 || cn.contains("SimpleZoomableViewContainer");
     }
 
-    private static void applyWatchStyle(Activity activity, TextView tv, WatchState st, String themeTag) {
+    private static boolean applyWatchStyle(Activity activity, TextView tv, WatchState st, String themeTag) {
         float d = activity.getResources().getDisplayMetrics().density;
         boolean dark = FrostedGlassMenus.resolveDarkFrost(activity, true);
         boolean solid = FrostedGlassMenus.isSolidTheme(activity);
+        boolean layoutChanged = false;
 
         if (!themeTag.equals(st.appliedThemeTag)) {
             st.appliedThemeTag = themeTag;
+            layoutChanged = true;
 
             int bgFill;
             int strokeColor;
@@ -585,6 +596,8 @@ public final class OverlayBlurFix {
             icon.setBounds(0, 0, iconSize, iconSize);
             tv.setCompoundDrawablesRelative(icon, null, null, null);
             tv.setCompoundDrawablePadding(Math.round(8f * d));
+        } else if (tv.getAlpha() < 0.99f) {
+            tv.setAlpha(1f);
         }
 
         // Prevent top/bottom clipping from fixed-height LayoutParams or clipped parents
@@ -613,6 +626,7 @@ public final class OverlayBlurFix {
             if (lpChanged) {
                 tv.setLayoutParams(anyLp);
                 tv.requestLayout();
+                layoutChanged = true;
             }
         }
 
@@ -636,6 +650,7 @@ public final class OverlayBlurFix {
                     st.saveHeightState(g);
                     glp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                     g.setLayoutParams(glp);
+                    layoutChanged = true;
                 }
             }
             if (g == mediaRoot) break;
@@ -654,9 +669,11 @@ public final class OverlayBlurFix {
             float nextTy = tv.getTranslationY() + (targetCy - curCy);
             if (Math.abs(nextTx - tv.getTranslationX()) > 0.75f) {
                 tv.setTranslationX(nextTx);
+                layoutChanged = true;
             }
             if (Math.abs(nextTy - tv.getTranslationY()) > 0.75f) {
                 tv.setTranslationY(nextTy);
+                layoutChanged = true;
             }
         }
 
@@ -675,6 +692,12 @@ public final class OverlayBlurFix {
                 } catch (Throwable ignored) {}
             }
         }
+
+        if (layoutChanged && st.settleFrames < 2) {
+            st.settleFrames++;
+            return true;
+        }
+        return false;
     }
 
     private static void collectBlurTargets(View node, View protectView, List<View> out, int depth) {
@@ -969,6 +992,7 @@ public final class OverlayBlurFix {
         final WeakHashMap<ViewGroup, boolean[]> clipStates = new WeakHashMap<>();
         final WeakHashMap<ViewGroup, Integer> heightStates = new WeakHashMap<>();
         String appliedThemeTag;
+        int settleFrames;
 
         final Drawable origBg;
         final ColorStateList origColors;
