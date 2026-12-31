@@ -63,7 +63,7 @@ public final class OverlayBlurFix {
     private static final String KEY_ENABLED = "overlay_blur_fix";
 
     private static final long SCAN_INTERVAL_MS = 180L;
-    private static final int MAX_DEPTH = 30;
+    private static final int MAX_DEPTH = 36;
     private static final float WATCH_BLUR_DP = 10f;
     private static final float TOMBSTONE_BLUR_DP = 22f;
 
@@ -109,6 +109,9 @@ public final class OverlayBlurFix {
     private static long lastScanMs;
     private static int cachedSheetId = -1;
     private static int cachedPagerId = -1;
+    private static boolean lithoTextResolved;
+    private static java.lang.reflect.Method lithoGetTextContent;
+    private static java.lang.reflect.Method lithoGetTextList;
 
     private static final int[] LOC_A = new int[2];
     private static final int[] LOC_B = new int[2];
@@ -304,14 +307,17 @@ public final class OverlayBlurFix {
             return;
         }
 
-        // Check contentDescription on non-TextView Litho/RenderCore feedback rows as fallback
+        // Check contentDescription on non-TextView Litho/RenderCore feedback rows
         CharSequence cd = v.getContentDescription();
-        if (cd != null) {
-            int cdLen = cd.length();
-            if (cdLen >= 18 && cdLen <= 160 && matchesTombstonePhrase(cd)) {
-                handleTombstone(activity, v, themeTag);
-                return;
-            }
+        if (cd != null && cd.length() >= 14 && cd.length() <= 320 && matchesTombstonePhrase(cd)) {
+            handleTombstone(activity, v, themeTag);
+            return;
+        }
+
+        // Check Litho/RenderCore ComponentHost text items (used in Instagram 460 Reels)
+        if (matchesLithoText(v)) {
+            handleTombstone(activity, v, themeTag);
+            return;
         }
 
         if (v instanceof ViewGroup) {
@@ -324,6 +330,42 @@ public final class OverlayBlurFix {
                 }
             }
         }
+    }
+
+    private static boolean matchesLithoText(View v) {
+        String cn = v.getClass().getName();
+        if (!cn.contains("ComponentHost")) return false;
+        try {
+            if (!lithoTextResolved) {
+                lithoTextResolved = true;
+                try {
+                    lithoGetTextContent = v.getClass().getMethod("getTextContent");
+                } catch (Throwable ignored) {}
+            }
+            if (lithoGetTextContent != null) {
+                Object tc = lithoGetTextContent.invoke(v);
+                if (tc != null) {
+                    if (lithoGetTextList == null) {
+                        try {
+                            lithoGetTextList = tc.getClass().getMethod("getTextList");
+                        } catch (Throwable ignored) {}
+                    }
+                    if (lithoGetTextList != null) {
+                        Object listObj = lithoGetTextList.invoke(tc);
+                        if (listObj instanceof List<?>) {
+                            List<?> list = (List<?>) listObj;
+                            for (int i = 0; i < list.size(); i++) {
+                                Object item = list.get(i);
+                                if (item instanceof CharSequence && matchesTombstonePhrase((CharSequence) item)) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private static boolean isWatchAgainText(View v) {
@@ -353,11 +395,12 @@ public final class OverlayBlurFix {
     }
 
     private static boolean containsTombstoneText(View v, int depth) {
-        if (v == null || depth > 14 || v.getVisibility() != View.VISIBLE) return false;
+        if (v == null || depth > 16 || v.getVisibility() != View.VISIBLE) return false;
         if (v instanceof TextView) {
             if (matchesTombstonePhrase(((TextView) v).getText())) return true;
-        } else if (matchesTombstonePhrase(v.getContentDescription())) {
-            return true;
+        } else {
+            if (matchesTombstonePhrase(v.getContentDescription())) return true;
+            if (matchesLithoText(v)) return true;
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
@@ -430,7 +473,7 @@ public final class OverlayBlurFix {
     }
 
     private static boolean hasMediaDescendant(View v, View exclude, int depth) {
-        if (v == null || v == exclude || depth > 8) return false;
+        if (v == null || v == exclude || depth > 16) return false;
         if (isMediaView(v)) return true;
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
@@ -503,10 +546,13 @@ public final class OverlayBlurFix {
             tv.setAllCaps(false);
             tv.setSingleLine(true);
             tv.setGravity(Gravity.CENTER);
+            tv.setMinimumWidth(0);
+            tv.setMinimumHeight(0);
             tv.setAlpha(1f);
             tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 tv.setElevation(6f * d);
+                tv.setClipToOutline(false);
             }
 
             int padH = Math.round(22f * d);
@@ -520,36 +566,61 @@ public final class OverlayBlurFix {
             tv.setCompoundDrawablePadding(Math.round(8f * d));
         }
 
-        // Dead-center inside the parent FrameLayout / media frame
-        ViewParent parent = tv.getParent();
-        if (parent instanceof FrameLayout) {
-            ViewGroup.LayoutParams lp = tv.getLayoutParams();
-            if (lp instanceof FrameLayout.LayoutParams) {
-                FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) lp;
-                boolean changed = false;
-                if (flp.width != ViewGroup.LayoutParams.WRAP_CONTENT) {
-                    flp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
-                    changed = true;
-                }
-                if (flp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
-                    flp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                    changed = true;
-                }
+        // Prevent top/bottom clipping from fixed-height LayoutParams or clipped parents
+        ViewGroup.LayoutParams anyLp = tv.getLayoutParams();
+        if (anyLp != null) {
+            boolean lpChanged = false;
+            if (anyLp.width != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                anyLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                lpChanged = true;
+            }
+            if (anyLp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                anyLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                lpChanged = true;
+            }
+            if (anyLp instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) anyLp;
                 if (flp.gravity != Gravity.CENTER) {
                     flp.gravity = Gravity.CENTER;
-                    changed = true;
+                    lpChanged = true;
                 }
                 if (flp.leftMargin != 0 || flp.topMargin != 0 || flp.rightMargin != 0 || flp.bottomMargin != 0) {
                     flp.setMargins(0, 0, 0, 0);
-                    changed = true;
+                    lpChanged = true;
                 }
-                if (changed) {
-                    tv.setLayoutParams(flp);
-                }
+            }
+            if (lpChanged) {
+                tv.setLayoutParams(anyLp);
+                tv.requestLayout();
             }
         }
 
         ViewGroup mediaRoot = st.mediaRoot.get();
+        // Unclip every parent container between tv and mediaRoot so the full pill is never cut off
+        ViewParent upClip = tv.getParent();
+        for (int i = 0; i < 6 && upClip instanceof ViewGroup; i++) {
+            ViewGroup g = (ViewGroup) upClip;
+            String cn = g.getClass().getName();
+            if (cn.contains("RecyclerView") || cn.contains("ListView")
+                    || cn.contains("ScrollView") || cn.contains("ViewPager")
+                    || g.getId() == android.R.id.content) {
+                break;
+            }
+            st.saveClipState(g);
+            if (g.getClipChildren()) g.setClipChildren(false);
+            if (g.getClipToPadding()) g.setClipToPadding(false);
+            if (g != mediaRoot) {
+                ViewGroup.LayoutParams glp = g.getLayoutParams();
+                if (glp != null && glp.height > 0 && tv.getHeight() > 0 && glp.height < tv.getHeight() + Math.round(4f * d)) {
+                    st.saveHeightState(g);
+                    glp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    g.setLayoutParams(glp);
+                }
+            }
+            if (g == mediaRoot) break;
+            upClip = g.getParent();
+        }
+
         if (mediaRoot != null && mediaRoot.getWidth() > 0 && mediaRoot.getHeight() > 0
                 && tv.getWidth() > 0 && tv.getHeight() > 0) {
             tv.getLocationInWindow(LOC_A);
@@ -586,7 +657,7 @@ public final class OverlayBlurFix {
     }
 
     private static void collectBlurTargets(View node, View protectView, List<View> out, int depth) {
-        if (node == null || depth > 10 || node.getVisibility() != View.VISIBLE) return;
+        if (node == null || depth > 16 || node.getVisibility() != View.VISIBLE) return;
         if (node == protectView || isAncestorOf(node, protectView)) {
             if (node instanceof ViewGroup) {
                 ViewGroup g = (ViewGroup) node;
@@ -845,6 +916,8 @@ public final class OverlayBlurFix {
         final WeakReference<TextView> textView;
         WeakReference<ViewGroup> mediaRoot;
         final List<WeakReference<View>> blurred = new ArrayList<>(4);
+        final WeakHashMap<ViewGroup, boolean[]> clipStates = new WeakHashMap<>();
+        final WeakHashMap<ViewGroup, Integer> heightStates = new WeakHashMap<>();
         String appliedThemeTag;
 
         final Drawable origBg;
@@ -858,6 +931,8 @@ public final class OverlayBlurFix {
         final int origCompoundPad;
         final int origGravity;
         final boolean origIncludeFontPad;
+        final int origMinW, origMinH;
+        final boolean origClipToOutline;
 
         WatchState(TextView tv, ViewGroup mediaRoot) {
             this.textView = new WeakReference<>(tv);
@@ -877,6 +952,24 @@ public final class OverlayBlurFix {
             this.origCompoundPad = tv.getCompoundDrawablePadding();
             this.origGravity = tv.getGravity();
             this.origIncludeFontPad = tv.getIncludeFontPadding();
+            this.origMinW = tv.getMinimumWidth();
+            this.origMinH = tv.getMinimumHeight();
+            this.origClipToOutline = Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && tv.getClipToOutline();
+        }
+
+        void saveClipState(ViewGroup g) {
+            if (!clipStates.containsKey(g)) {
+                clipStates.put(g, new boolean[]{g.getClipChildren(), g.getClipToPadding()});
+            }
+        }
+
+        void saveHeightState(ViewGroup g) {
+            if (!heightStates.containsKey(g)) {
+                ViewGroup.LayoutParams lp = g.getLayoutParams();
+                if (lp != null) {
+                    heightStates.put(g, lp.height);
+                }
+            }
         }
 
         boolean containsBlurred(View v) {
@@ -901,6 +994,33 @@ public final class OverlayBlurFix {
             }
             blurred.clear();
 
+            for (java.util.Map.Entry<ViewGroup, boolean[]> e : clipStates.entrySet()) {
+                ViewGroup g = e.getKey();
+                boolean[] val = e.getValue();
+                if (g != null && val != null && val.length == 2) {
+                    try {
+                        g.setClipChildren(val[0]);
+                        g.setClipToPadding(val[1]);
+                    } catch (Throwable ignored) {}
+                }
+            }
+            clipStates.clear();
+
+            for (java.util.Map.Entry<ViewGroup, Integer> e : heightStates.entrySet()) {
+                ViewGroup g = e.getKey();
+                Integer h = e.getValue();
+                if (g != null && h != null) {
+                    try {
+                        ViewGroup.LayoutParams lp = g.getLayoutParams();
+                        if (lp != null) {
+                            lp.height = h;
+                            g.setLayoutParams(lp);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+            heightStates.clear();
+
             TextView tv = textView.get();
             if (tv != null) {
                 try {
@@ -911,7 +1031,10 @@ public final class OverlayBlurFix {
                     tv.setPadding(origPadL, origPadT, origPadR, origPadB);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                         tv.setElevation(origElevation);
+                        tv.setClipToOutline(origClipToOutline);
                     }
+                    tv.setMinimumWidth(origMinW);
+                    tv.setMinimumHeight(origMinH);
                     tv.setTranslationX(origTx);
                     tv.setTranslationY(origTy);
                     if (origCompounds != null && origCompounds.length == 4) {

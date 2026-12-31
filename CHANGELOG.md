@@ -2,6 +2,13 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.82] - 2026-12-31
+
+### Fixed
+- **Watch again & feedback blur**:
+  - Fixed the **Watch again** pill button top half being clipped by setting `WRAP_CONTENT` on all `LayoutParams` types, resetting `minWidth`/`minHeight`, disabling `clipToOutline`, and unclipping ancestor `ViewGroup`s up to `mediaRoot` (restoring exact original clip/height states on replay or recycle).
+  - Fixed **Not interested** and **Don't suggest posts from this account** feedback screens not triggering in Reels by adding Litho `ComponentHost` text detection (`getTextContent()` → `getTextList()`), expanding `contentDescription` checks, increasing traversal depth (`MAX_DEPTH = 36`, media/blur depth `16`), and strengthening the frosted scrim (`0xBD0C1015` dark / `0xD9F4F6FA` light).
+
 ## [0.1.81] - 2026-12-31
 
 ### Fixed

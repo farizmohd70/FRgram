@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T07:18:00+05:30",
-  "description": "## [0.1.81] - 2026-12-31\n\n### Fixed\n- **iOS like animation**: Completely suppresses the default/HushGram center heart animation (`LikeActionView` / `like_heart`) frame-by-frame via an on-demand `OnPreDrawListener` (`visibility=INVISIBLE`, `alpha=0`, `scale=0`, `imageAlpha=0`, canceling running animations) during the active double-tap window, with deeper Litho hierarchy scanning (`depth <= 36`) and safe idle-state restoration. Zero idle/scroll overhead.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.81/patches-0.1.81.mpp",
+  "created_at": "2026-12-31T07:35:00+05:30",
+  "description": "## [0.1.82] - 2026-12-31\n\n### Fixed\n- **Watch again & feedback blur**:\n  - Fixed **Watch again** pill button being clipped in half on top by unclipping ancestor containers up to `mediaRoot`, enforcing `WRAP_CONTENT` on any `LayoutParams` type, clearing `minWidth`/`minHeight` and `clipToOutline`, and restoring original clip/height state on replay.\n  - Added Litho `ComponentHost` text content detection (`getTextContent()` → `getTextList()`) and deeper media/overlay traversal (`depth <= 16` / `MAX_DEPTH = 36`) so **Not interested** and **Don't suggest posts from this account** feedback screens in Reels & Feed reliably get bright readable text/icons, a richer frosted scrim, and smooth `22dp` background blur.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.82/patches-0.1.82.mpp",
   "signature_download_url": "",
-  "version": "0.1.81"
+  "version": "0.1.82"
 }
