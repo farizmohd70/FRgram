@@ -417,7 +417,8 @@ public final class IosLikeAnimation {
             final ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
                     ? (ViewGroup) activity.getWindow().getDecorView() : null;
             if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
-                final float[] center = findMediaCenterForLikeButton(activity, likeBtn, decor);
+                final View anchorMedia = findMediaViewForLikeButton(activity, likeBtn);
+                final float[] fallbackCenter = computeMediaCenter(anchorMedia, likeBtn, decor);
                 suppressStockAndHushHearts(activity, decor);
 
                 // Cancel any previously queued button animation so only ONE heart ever fires.
@@ -427,12 +428,18 @@ public final class IosLikeAnimation {
                 pendingButtonTask = () -> {
                     pendingButtonTask = null;
                     if (activity.isFinishing() || activity.isDestroyed()) return;
+                    View liveAnchor = (anchorMedia != null && anchorMedia.isAttachedToWindow()
+                            && anchorMedia.getWidth() > 0 && anchorMedia.getHeight() > 0)
+                            ? anchorMedia : findMediaViewForLikeButton(activity, likeBtn);
+                    float[] center = (liveAnchor != null && liveAnchor.isAttachedToWindow()
+                            && liveAnchor.getWidth() > 0 && liveAnchor.getHeight() > 0)
+                            ? computeMediaCenter(liveAnchor, likeBtn, decor) : fallbackCenter;
                     boolean nowLiked = isLikeButtonInLikedState(activity, likeBtn);
                     boolean isUnlike = (wasLiked != nowLiked) ? !nowLiked : wasLiked;
                     if (isUnlike) {
-                        spawnBrokenHeart(activity, state, center[0], center[1]);
+                        spawnBrokenHeart(activity, state, center[0], center[1], liveAnchor);
                     } else {
-                        spawnIosHeart(activity, state, center[0], center[1], 0, KIND_LIKE_BTN);
+                        spawnIosHeart(activity, state, center[0], center[1], 0, KIND_LIKE_BTN, liveAnchor);
                     }
                 };
                 mainHandler.postDelayed(pendingButtonTask, 65L);
@@ -483,7 +490,7 @@ public final class IosLikeAnimation {
 
             // Immediately suppress Instagram's & HushGram's heart animations before spawning ours.
             suppressStockAndHushHearts(activity, decor);
-            spawnIosHeart(activity, state, x, y, state.comboCount, KIND_COMBO);
+            spawnIosHeart(activity, state, x, y, state.comboCount, KIND_COMBO, null);
         } else {
             // Only reset combo state once outside the combo window.
             if (sinceBurst > COMBO_WINDOW_MS) {
@@ -669,32 +676,106 @@ public final class IosLikeAnimation {
         return false;
     }
 
-    private static float[] findMediaCenterForLikeButton(Activity activity, View likeBtn, ViewGroup decor) {
-        float fallbackX = decor.getWidth() * 0.5f;
-        float fallbackY = decor.getHeight() * 0.45f;
+    private static View findMediaViewForLikeButton(Activity activity, View likeBtn) {
+        if (activity == null || likeBtn == null) return null;
         try {
             float d = activity.getResources().getDisplayMetrics().density;
-            int minW = Math.round(180f * d);
-            int minH = Math.round(150f * d);
+            int minW = Math.round(160f * d);
+            int minH = Math.round(120f * d);
             View cur = likeBtn;
             android.view.ViewParent p = likeBtn.getParent();
-            for (int up = 0; up < 12 && p instanceof ViewGroup; up++, p = p.getParent()) {
+            ViewGroup scrollContainer = null;
+            View rowChild = null;
+            for (int up = 0; up < 16 && p instanceof ViewGroup; up++, p = p.getParent()) {
                 ViewGroup g = (ViewGroup) p;
                 String cn = g.getClass().getName();
                 if (cn.contains("RecyclerView") || cn.contains("ListView")
                         || cn.contains("ScrollView") || cn.contains("ViewPager")) {
+                    scrollContainer = g;
+                    rowChild = cur;
                     break;
                 }
                 View media = findMediaViewInside(activity, g, cur, minW, minH, 0);
                 if (media != null) {
-                    int[] loc = new int[2];
-                    media.getLocationOnScreen(loc);
-                    return new float[]{loc[0] + media.getWidth() * 0.5f, loc[1] + media.getHeight() * 0.5f};
+                    return media;
                 }
                 cur = g;
             }
+
+            // In Instagram 460's flattened Litho feed, the media LithoView and the UFI action
+            // bar LithoView (containing row_feed_button_like) are separate sibling children of
+            // MainFeedRecyclerView. Find the exact overlapping Reel media OR nearest media
+            // directly above the tapped Like button.
+            if (scrollContainer != null) {
+                View siblingMedia = findMediaViewInScrollContainer(
+                        activity, scrollContainer, rowChild, likeBtn, minW, minH, d);
+                if (siblingMedia != null) {
+                    return siblingMedia;
+                }
+            }
         } catch (Throwable ignored) {}
-        return new float[]{fallbackX, fallbackY};
+        return null;
+    }
+
+    private static View findMediaViewInScrollContainer(Activity activity, ViewGroup container,
+                                                       View rowChild, View likeBtn,
+                                                       int minW, int minH, float d) {
+        int[] btnLoc = new int[2];
+        likeBtn.getLocationOnScreen(btnLoc);
+        int btnTop = btnLoc[1];
+        int btnCy = btnLoc[1] + likeBtn.getHeight() / 2;
+        int slop = Math.round(28f * d);
+
+        int[] mediaLoc = new int[2];
+        View bestOverlap = null;
+        int bestOverlapDist = Integer.MAX_VALUE;
+        View bestAbove = null;
+        int bestAboveBottom = Integer.MIN_VALUE;
+
+        int count = container.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = container.getChildAt(i);
+            if (child == null || child == rowChild || child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            View media = findMediaViewInside(activity, child, rowChild, minW, minH, 0);
+            if (media == null) continue;
+            media.getLocationOnScreen(mediaLoc);
+            int top = mediaLoc[1];
+            int bottom = top + media.getHeight();
+            int midY = top + media.getHeight() / 2;
+
+            // Case 1: Reel / overlay layout where the Like button overlaps the media vertically.
+            if (top <= btnCy && bottom >= btnCy) {
+                int dist = Math.abs(midY - btnCy);
+                if (dist < bestOverlapDist) {
+                    bestOverlapDist = dist;
+                    bestOverlap = media;
+                }
+            }
+            // Case 2: Feed layout where the media sits directly above its UFI Like button row.
+            if (bottom <= btnTop + slop && bottom > bestAboveBottom) {
+                bestAboveBottom = bottom;
+                bestAbove = media;
+            }
+        }
+        return bestAbove != null ? bestAbove : bestOverlap;
+    }
+
+    private static float[] computeMediaCenter(View media, View likeBtn, ViewGroup decor) {
+        if (media != null && media.getWidth() > 0 && media.getHeight() > 0) {
+            int[] loc = new int[2];
+            media.getLocationOnScreen(loc);
+            return new float[]{loc[0] + media.getWidth() * 0.5f, loc[1] + media.getHeight() * 0.5f};
+        }
+        if (likeBtn != null && decor != null) {
+            int[] btnLoc = new int[2];
+            likeBtn.getLocationOnScreen(btnLoc);
+            float d = decor.getResources().getDisplayMetrics().density;
+            float y = Math.max(decor.getHeight() * 0.12f, btnLoc[1] - 180f * d);
+            return new float[]{decor.getWidth() * 0.5f, y};
+        }
+        return new float[]{decor.getWidth() * 0.5f, decor.getHeight() * 0.45f};
     }
 
     private static View findMediaViewInside(Activity activity, View v, View exclude,
@@ -713,7 +794,15 @@ public final class IosLikeAnimation {
                     }
                 } catch (Throwable ignored) {}
             }
-            if (v.getClass().getName().contains("MediaFrameLayout")) return v;
+            if (v instanceof android.view.TextureView || v instanceof android.view.SurfaceView) {
+                return v;
+            }
+            String cn = v.getClass().getName();
+            if (cn.contains("MediaFrameLayout")
+                    || cn.contains("SimpleZoomableViewContainer")
+                    || cn.contains("IgProgressImageView")) {
+                return v;
+            }
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
@@ -1154,7 +1243,7 @@ public final class IosLikeAnimation {
     private static final float BASE_HEART_SCALE = 1.35f;
 
     private static void spawnIosHeart(Activity activity, TouchState state, float rawX, float rawY,
-                                      int comboCount, int kind) {
+                                      int comboCount, int kind, View anchorView) {
         try {
             ViewGroup content = activity.findViewById(android.R.id.content);
             if (!(content instanceof FrameLayout)) return;
@@ -1186,11 +1275,12 @@ public final class IosLikeAnimation {
             float scaleMult = Math.min(baseMult, fillMult);
             float rotDeg = tiltSign * Math.min(16f, 12f + comboCount * 0.5f);
 
-            ov.spawn(localX, localY, rotDeg, scaleMult, colors, kind);
+            ov.spawn(localX, localY, rotDeg, scaleMult, colors, kind, anchorView);
         } catch (Throwable ignored) {}
     }
 
-    private static void spawnBrokenHeart(Activity activity, TouchState state, float rawX, float rawY) {
+    private static void spawnBrokenHeart(Activity activity, TouchState state, float rawX, float rawY,
+                                         View anchorView) {
         try {
             ViewGroup content = activity.findViewById(android.R.id.content);
             if (!(content instanceof FrameLayout)) return;
@@ -1208,7 +1298,7 @@ public final class IosLikeAnimation {
 
             int[] colors = resolveHeartColors(activity);
             ov.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            ov.spawn(localX, localY, 0f, BASE_HEART_SCALE, colors, KIND_BROKEN);
+            ov.spawn(localX, localY, 0f, BASE_HEART_SCALE, colors, KIND_BROKEN, anchorView);
         } catch (Throwable ignored) {}
     }
 
@@ -1222,21 +1312,23 @@ public final class IosLikeAnimation {
     private static final class HeartOverlayView extends View {
 
         private static final class Heart {
-            final float x;
-            final float y;
+            float x;
+            float y;
             final float baseRot;
             final float scaleMult;
             final int[] colors;
             final int kind;
+            final WeakReference<View> anchorRef;
             float progress;
 
-            Heart(float x, float y, float baseRot, float scaleMult, int[] colors, int kind) {
+            Heart(float x, float y, float baseRot, float scaleMult, int[] colors, int kind, View anchor) {
                 this.x = x;
                 this.y = y;
                 this.baseRot = baseRot;
                 this.scaleMult = scaleMult;
                 this.colors = colors;
                 this.kind = kind;
+                this.anchorRef = anchor != null ? new WeakReference<>(anchor) : null;
             }
         }
 
@@ -1247,6 +1339,8 @@ public final class IosLikeAnimation {
         private final Path leftHalfPath = new Path();
         private final Path rightHalfPath = new Path();
         private final List<Heart> active = new ArrayList<>(6);
+        private final int[] tmpOvLoc = new int[2];
+        private final int[] tmpAnchorLoc = new int[2];
         private final OvershootInterpolator popInterp = new OvershootInterpolator(2.3f);
         private final AccelerateDecelerateInterpolator easeInterp = new AccelerateDecelerateInterpolator();
 
@@ -1295,7 +1389,7 @@ public final class IosLikeAnimation {
             rightHalfPath.close();
         }
 
-        void spawn(float x, float y, float rotationDeg, float scaleMult, int[] colors, int kind) {
+        void spawn(float x, float y, float rotationDeg, float scaleMult, int[] colors, int kind, View anchor) {
             if (kind == KIND_LIKE_BTN || kind == KIND_BROKEN) {
                 // Single interaction on a Like button -> strictly ONE heart at a time.
                 for (int i = active.size() - 1; i >= 0; i--) {
@@ -1310,7 +1404,7 @@ public final class IosLikeAnimation {
                     active.remove(0);
                 }
             }
-            final Heart h = new Heart(x, y, rotationDeg, scaleMult, colors, kind);
+            final Heart h = new Heart(x, y, rotationDeg, scaleMult, colors, kind, anchor);
             active.add(h);
             long durMs = (kind == KIND_BROKEN) ? 1480L : (scaleMult >= 3.0f ? 1240L : 1080L);
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
@@ -1333,8 +1427,23 @@ public final class IosLikeAnimation {
         protected void onDraw(Canvas canvas) {
             if (active.isEmpty()) return;
             float viewH = Math.max(getHeight(), 640f * d);
+            boolean haveOvLoc = false;
             for (int i = 0; i < active.size(); i++) {
                 Heart h = active.get(i);
+                // Keep button-triggered hearts locked to the exact center of their post during scrolling.
+                if (h.anchorRef != null) {
+                    View anchor = h.anchorRef.get();
+                    if (anchor != null && anchor.isAttachedToWindow()
+                            && anchor.getWidth() > 0 && anchor.getHeight() > 0) {
+                        if (!haveOvLoc) {
+                            getLocationOnScreen(tmpOvLoc);
+                            haveOvLoc = true;
+                        }
+                        anchor.getLocationOnScreen(tmpAnchorLoc);
+                        h.x = tmpAnchorLoc[0] + anchor.getWidth() * 0.5f - tmpOvLoc[0];
+                        h.y = tmpAnchorLoc[1] + anchor.getHeight() * 0.5f - tmpOvLoc[1];
+                    }
+                }
                 float t = h.progress;
 
                 if (h.colors[0] == h.colors[2]) {

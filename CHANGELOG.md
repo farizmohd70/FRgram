@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.93] - 2026-12-31
+
+### Fixed
+- **Like & unlike button animation positioning**: Fixed button-triggered heart positioning in both Feed and Reels by scanning flattened Litho `MainFeedRecyclerView` sibling items (finding the exact media directly above the tapped Like button or overlapping Reel media) instead of falling back to screen center. Button-triggered hearts now also track their anchor post dynamically during feed scrolling. Double-tap behavior is completely unchanged.
+
 ## [0.1.92] - 2026-12-31
 
 ### Updated

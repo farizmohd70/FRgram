@@ -1,7 +1,7 @@
 {
   "created_at": "2026-12-31T22:15:00+00:00",
-  "description": "## [0.1.92] - 2026-12-31\n\n### Updated\n- **iOS like animation size**: Matched the like heart base size to the split heart (`132.3dp` / `1.35x` scale) while preserving smooth progressive combo growth up to full screen.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.92/patches-0.1.92.mpp",
+  "description": "## [0.1.93] - 2026-12-31\n\n### Fixed\n- **Like & unlike button animation positioning**: Fixed button-triggered heart positioning in both Feed and Reels by scanning flattened Litho `MainFeedRecyclerView` sibling items (finding the exact media directly above the tapped Like button or overlapping Reel media) instead of falling back to screen center. Button-triggered hearts now also track their anchor post dynamically during feed scrolling. Double-tap behavior is completely unchanged.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.93/patches-0.1.93.mpp",
   "signature_download_url": "",
-  "version": "0.1.92"
+  "version": "0.1.93"
 }
