@@ -568,6 +568,8 @@ public final class OverlayBlurFix {
             tv.setMinimumWidth(0);
             tv.setMinimumHeight(0);
             tv.setAlpha(1f);
+            tv.setClickable(true);
+            tv.setFocusable(true);
             tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 tv.setElevation(6f * d);

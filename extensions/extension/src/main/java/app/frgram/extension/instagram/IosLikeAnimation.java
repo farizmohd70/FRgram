@@ -116,11 +116,16 @@ public final class IosLikeAnimation {
             {0xFFFEF08A, 0xFFF59E0B, 0xFFF97316}
     };
 
-    private static final long DOUBLE_TAP_MAX_MS = 320L;
-    private static final long DOUBLE_TAP_MIN_MS = 40L;
-    private static final long COMBO_WINDOW_MS = 650L;
-    private static final float MAX_TAP_MOVE_DP = 18f;
+    private static final long DOUBLE_TAP_MAX_MS = 380L;
+    private static final long DOUBLE_TAP_MIN_MS = 20L;
+    private static final long COMBO_WINDOW_MS = 950L;
+    private static final long LIKE_BTN_COOLDOWN_MS = 140L;
+    private static final float MAX_TAP_MOVE_DP = 36f;
     private static final long SUPPRESS_MS = 1400L;
+
+    private static final int KIND_LIKE_BTN = 1;
+    private static final int KIND_COMBO = 2;
+    private static final int KIND_BROKEN = 3;
 
     private static volatile boolean patchInstalled;
     private static volatile boolean callbacksInstalled;
@@ -140,6 +145,7 @@ public final class IosLikeAnimation {
     private static android.view.ViewTreeObserver.OnPreDrawListener suppressPreDrawListener;
     private static long suppressUntilMs;
     private static Runnable restoreSuppressTask;
+    private static Runnable pendingButtonTask;
 
     private static final class SuppressedHeartState {
         final int origVisibility;
@@ -203,6 +209,8 @@ public final class IosLikeAnimation {
         float lastTapY;
         long lastTapTimeMs;
         long lastBurstTapTimeMs;
+        long lastLikeBtnTapMs;
+        long lastProcessedUpEventTime;
         int comboCount;
         WeakReference<HeartOverlayView> overlay = new WeakReference<>(null);
     }
@@ -369,6 +377,13 @@ public final class IosLikeAnimation {
 
         if (action != MotionEvent.ACTION_UP) return;
 
+        // Prevent duplicate ACTION_UP processing if Window.Callback is re-entered.
+        long eventTime = ev.getEventTime();
+        if (eventTime != 0L && eventTime == state.lastProcessedUpEventTime) {
+            return;
+        }
+        state.lastProcessedUpEventTime = eventTime;
+
         float d = activity.getResources().getDisplayMetrics().density;
         float moveLimit = Math.max(ViewConfiguration.get(activity).getScaledTouchSlop(), MAX_TAP_MOVE_DP * d);
         float dxDown = x - state.downX;
@@ -376,51 +391,64 @@ public final class IosLikeAnimation {
         if (dxDown * dxDown + dyDown * dyDown > moveLimit * moveLimit) {
             return;
         }
-        if (now - state.downTimeMs > 260L) {
+        if (now - state.downTimeMs > 300L) {
             return;
         }
 
-        // Single tap on a Like button -> crisp iOS spring bounce + play heart (like) or broken heart (unlike).
+        // Single tap on a Like button -> bounce + play exactly ONE heart (like) or broken heart (unlike).
+        // Strictly posts & Reels only (never comments, stories, DMs, sheets, etc.).
         final View likeBtn = findLikeButtonAt(activity, x, y);
         if (likeBtn != null) {
-            bounceLikeButton(likeBtn);
-            if (!isCommentLikeButton(activity, likeBtn)) {
-                final boolean wasLiked = isLikeButtonInLikedState(likeBtn, 0);
-                final ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
-                        ? (ViewGroup) activity.getWindow().getDecorView() : null;
-                if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
-                    final float[] center = findMediaCenterForLikeButton(activity, likeBtn, decor);
-                    suppressStockAndHushHearts(activity, decor);
-                    // Wait 1 short tick (55ms) so Instagram finishes toggling the button's real state,
-                    // then play broken heart if it transitioned to unliked, or normal heart if liked.
-                    mainHandler.postDelayed(() -> {
-                        if (activity.isFinishing() || activity.isDestroyed()) return;
-                        boolean nowLiked = isLikeButtonInLikedState(likeBtn, 0);
-                        boolean isUnlike;
-                        if (wasLiked != nowLiked) {
-                            isUnlike = !nowLiked;
-                        } else {
-                            isUnlike = wasLiked;
-                        }
-                        if (isUnlike) {
-                            spawnBrokenHeart(activity, state, center[0], center[1]);
-                        } else {
-                            spawnIosHeart(activity, state, center[0], center[1], 0);
-                        }
-                    }, 55L);
-                }
+            if (isCommentLikeButton(activity, likeBtn) || isInsideBlockedSurface(activity, likeBtn)) {
+                return;
             }
+            // Deduplicate rapid/overlapping taps on the same Like button.
+            if (now - state.lastLikeBtnTapMs < LIKE_BTN_COOLDOWN_MS) {
+                return;
+            }
+            state.lastLikeBtnTapMs = now;
             state.lastTapTimeMs = 0L;
+            state.comboCount = 0;
+            state.lastBurstTapTimeMs = 0L;
+
+            bounceLikeButton(likeBtn);
+
+            final boolean wasLiked = isLikeButtonInLikedState(likeBtn, 0);
+            final ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
+                    ? (ViewGroup) activity.getWindow().getDecorView() : null;
+            if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
+                final float[] center = findMediaCenterForLikeButton(activity, likeBtn, decor);
+                suppressStockAndHushHearts(activity, decor);
+
+                // Cancel any previously queued button animation so only ONE heart ever fires.
+                if (pendingButtonTask != null) {
+                    mainHandler.removeCallbacks(pendingButtonTask);
+                }
+                pendingButtonTask = () -> {
+                    pendingButtonTask = null;
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    boolean nowLiked = isLikeButtonInLikedState(likeBtn, 0);
+                    boolean isUnlike = (wasLiked != nowLiked) ? !nowLiked : wasLiked;
+                    if (isUnlike) {
+                        spawnBrokenHeart(activity, state, center[0], center[1]);
+                    } else {
+                        spawnIosHeart(activity, state, center[0], center[1], 0, KIND_LIKE_BTN);
+                    }
+                };
+                mainHandler.postDelayed(pendingButtonTask, 55L);
+            }
             return;
         }
 
-        // Double-tap or rapid-tap combo detection inside the media region.
+        // Double-tap or rapid continuous-tap combo detection strictly on post/Reel media.
         long sinceBurst = now - state.lastBurstTapTimeMs;
-        boolean inCombo = state.lastBurstTapTimeMs > 0L && sinceBurst >= DOUBLE_TAP_MIN_MS && sinceBurst <= COMBO_WINDOW_MS;
+        boolean inCombo = state.lastBurstTapTimeMs > 0L
+                && sinceBurst >= DOUBLE_TAP_MIN_MS
+                && sinceBurst <= COMBO_WINDOW_MS;
         long dt = now - state.lastTapTimeMs;
         float dxPrev = x - state.lastTapX;
         float dyPrev = y - state.lastTapY;
-        float dtRadius = 56f * d;
+        float dtRadius = 80f * d;
         boolean isDoubleTap = dt >= DOUBLE_TAP_MIN_MS && dt <= DOUBLE_TAP_MAX_MS
                 && (dxPrev * dxPrev + dyPrev * dyPrev) <= dtRadius * dtRadius;
 
@@ -433,7 +461,7 @@ public final class IosLikeAnimation {
             int h = decor.getHeight();
             if (w <= 0 || h <= 0) return;
 
-            if (y < h * 0.14f || y > h * 0.86f || x < w * 0.16f || x > w * 0.84f) {
+            if (y < h * 0.08f || y > h * 0.92f || x < w * 0.06f || x > w * 0.94f) {
                 return;
             }
             if (!isTapOnMedia(activity, x, y)) return;
@@ -444,21 +472,66 @@ public final class IosLikeAnimation {
                 state.comboCount = 0;
             }
             state.lastBurstTapTimeMs = now;
+            state.lastTapX = x;
+            state.lastTapY = y;
+
+            // Cancel any queued button animation so double-tap & button never collide.
+            if (pendingButtonTask != null) {
+                mainHandler.removeCallbacks(pendingButtonTask);
+                pendingButtonTask = null;
+            }
 
             // Immediately suppress Instagram's & HushGram's heart animations before spawning ours.
             suppressStockAndHushHearts(activity, decor);
-            spawnIosHeart(activity, state, x, y, state.comboCount);
+            spawnIosHeart(activity, state, x, y, state.comboCount, KIND_COMBO);
         } else {
-            state.comboCount = 0;
-            state.lastBurstTapTimeMs = 0L;
+            // Only reset combo state once outside the combo window.
+            if (sinceBurst > COMBO_WINDOW_MS) {
+                state.comboCount = 0;
+                state.lastBurstTapTimeMs = 0L;
+            }
             state.lastTapX = x;
             state.lastTapY = y;
             state.lastTapTimeMs = now;
         }
     }
 
+    private static boolean isInsideBlockedSurface(Activity activity, View v) {
+        if (v == null) return true;
+        View cur = v;
+        for (int up = 0; up < 32 && cur != null; up++) {
+            int id = cur.getId();
+            if (id == android.R.id.content) break;
+            if (id != View.NO_ID && id > 0) {
+                try {
+                    String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                    if (name.contains("bottom_sheet")
+                            || name.contains("comment")
+                            || name.contains("reel_viewer")
+                            || name.contains("story")
+                            || name.contains("direct_")
+                            || name.contains("inbox")
+                            || name.contains("thread")
+                            || name.contains("composer")
+                            || name.contains("dialog")) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            String cn = cur.getClass().getName();
+            if (cn.contains("ReelViewer") || cn.contains("Story")
+                    || cn.contains("Comment") || cn.contains("Direct")
+                    || cn.contains("BottomSheet") || cn.contains("Dialog")) {
+                return true;
+            }
+            android.view.ViewParent p = cur.getParent();
+            cur = (p instanceof View) ? (View) p : null;
+        }
+        return false;
+    }
+
     private static boolean isLikeButtonInLikedState(View v, int depth) {
-        if (v == null || depth > 2) return false;
+        if (v == null || depth > 3) return false;
         if (v.isSelected() || v.isActivated()) return true;
         CharSequence desc = v.getContentDescription();
         if (desc != null && desc.length() > 0) {
@@ -483,7 +556,7 @@ public final class IosLikeAnimation {
         if (id != View.NO_ID && id > 0) {
             try {
                 String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
-                return name.equals("row_comment_like_button");
+                return name.contains("comment") && name.contains("like");
             } catch (Throwable ignored) {}
         }
         return false;
@@ -498,7 +571,7 @@ public final class IosLikeAnimation {
             int minH = Math.round(150f * d);
             View cur = likeBtn;
             android.view.ViewParent p = likeBtn.getParent();
-            for (int up = 0; up < 8 && p instanceof ViewGroup; up++, p = p.getParent()) {
+            for (int up = 0; up < 12 && p instanceof ViewGroup; up++, p = p.getParent()) {
                 ViewGroup g = (ViewGroup) p;
                 String cn = g.getClass().getName();
                 if (cn.contains("RecyclerView") || cn.contains("ListView")
@@ -519,7 +592,7 @@ public final class IosLikeAnimation {
 
     private static View findMediaViewInside(Activity activity, View v, View exclude,
                                             int minW, int minH, int depth) {
-        if (v == null || v == exclude || depth > 8 || v.getVisibility() != View.VISIBLE) return null;
+        if (v == null || v == exclude || depth > 14 || v.getVisibility() != View.VISIBLE) return null;
         if (v.getWidth() >= minW && v.getHeight() >= minH) {
             int id = v.getId();
             if (id != View.NO_ID && id > 0) {
@@ -565,26 +638,27 @@ public final class IosLikeAnimation {
             View content = activity.findViewById(android.R.id.content);
             if (!(content instanceof ViewGroup)) return null;
             int[] loc = new int[2];
-            return findLikeBtnRecursive(activity, content, rawX, rawY, loc, 0);
+            float slop = 6f * activity.getResources().getDisplayMetrics().density;
+            return findLikeBtnRecursive(activity, content, rawX, rawY, loc, slop, 0);
         } catch (Throwable ignored) {
             return null;
         }
     }
 
     private static View findLikeBtnRecursive(Activity activity, View v, float rawX, float rawY,
-                                             int[] loc, int depth) {
-        if (depth > 22 || v == null || v.getVisibility() != View.VISIBLE) return null;
+                                             int[] loc, float slop, int depth) {
+        if (depth > 36 || v == null || v.getVisibility() != View.VISIBLE) return null;
         if (v.getWidth() <= 0 || v.getHeight() <= 0) return null;
         v.getLocationOnScreen(loc);
-        if (rawX < loc[0] || rawX > loc[0] + v.getWidth()
-                || rawY < loc[1] || rawY > loc[1] + v.getHeight()) {
+        if (rawX < loc[0] - slop || rawX > loc[0] + v.getWidth() + slop
+                || rawY < loc[1] - slop || rawY > loc[1] + v.getHeight() + slop) {
             return null;
         }
         if (isLikeButtonView(activity, v)) return v;
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = g.getChildCount() - 1; i >= 0; i--) {
-                View hit = findLikeBtnRecursive(activity, g.getChildAt(i), rawX, rawY, loc, depth + 1);
+                View hit = findLikeBtnRecursive(activity, g.getChildAt(i), rawX, rawY, loc, slop, depth + 1);
                 if (hit != null) return hit;
             }
         }
@@ -593,7 +667,7 @@ public final class IosLikeAnimation {
 
     private static boolean isLikeButtonView(Activity activity, View v) {
         float d = activity.getResources().getDisplayMetrics().density;
-        int maxSize = Math.round(58f * d);
+        int maxSize = Math.round(72f * d);
         if (v.getWidth() > maxSize || v.getHeight() > maxSize) return false;
         if (v.getWidth() < Math.round(16f * d) || v.getHeight() < Math.round(16f * d)) return false;
 
@@ -601,20 +675,36 @@ public final class IosLikeAnimation {
         if (id != View.NO_ID && id > 0) {
             try {
                 String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                if (name.contains("comment") || name.contains("story")
+                        || name.contains("count") || name.contains("number") || name.contains("label")) {
+                    return false;
+                }
                 if (name.equals("row_feed_button_like")
                         || name.equals("like_button")
                         || name.equals("clips_like_button")
-                        || name.equals("row_comment_like_button")) {
+                        || name.equals("clips_ufi_like_button")
+                        || name.contains("like_button")) {
                     return true;
                 }
             } catch (Throwable ignored) {}
         }
         CharSequence desc = v.getContentDescription();
-        if (desc != null && desc.length() <= 12) {
+        if (desc != null && desc.length() > 0 && desc.length() <= 40) {
             String low = desc.toString().trim().toLowerCase(Locale.US);
-            if ((low.equals("like") || low.equals("unlike"))
-                    && (v instanceof ImageView || v.isClickable())) {
-                return true;
+            if (low.contains("comment") || low.contains("story")
+                    || low.contains("like count") || low.contains("like number")
+                    || low.startsWith("liked by") || low.equals("likes")) {
+                return false;
+            }
+            if (low.equals("like") || low.equals("unlike") || low.equals("liked")
+                    || low.equals("like button") || low.contains("remove like")
+                    || low.startsWith("like,") || low.startsWith("like ")
+                    || low.startsWith("liked,") || low.startsWith("liked ")
+                    || low.startsWith("unlike,") || low.startsWith("unlike ")) {
+                boolean isLitho = v.getClass().getName().contains("ComponentHost");
+                if (v instanceof ImageView || v.isClickable() || isLitho) {
+                    return true;
+                }
             }
         }
         return false;
@@ -635,7 +725,7 @@ public final class IosLikeAnimation {
 
     private static boolean hasMediaAt(Activity activity, View v, float rawX, float rawY,
                                       int[] loc, int minMedia, int depth) {
-        if (depth > 22 || v == null || v.getVisibility() != View.VISIBLE) return false;
+        if (depth > 32 || v == null || v.getVisibility() != View.VISIBLE) return false;
         if (v.getWidth() <= 0 || v.getHeight() <= 0) return false;
         v.getLocationOnScreen(loc);
         if (rawX < loc[0] || rawX > loc[0] + v.getWidth()
@@ -652,11 +742,13 @@ public final class IosLikeAnimation {
                             || "row_feed_photo_imageview".equals(name)
                             || "clips_viewer_view_pager".equals(name)
                             || "clips_video_container".equals(name)) {
-                        return true;
+                        return !isInsideBlockedSurface(activity, v);
                     }
                 } catch (Throwable ignored) {}
             }
-            if (v.getClass().getName().contains("MediaFrameLayout")) return true;
+            if (v.getClass().getName().contains("MediaFrameLayout")) {
+                return !isInsideBlockedSurface(activity, v);
+            }
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
@@ -952,7 +1044,8 @@ public final class IosLikeAnimation {
         return new int[]{Color.HSVToColor(hi), accent, Color.HSVToColor(lo)};
     }
 
-    private static void spawnIosHeart(Activity activity, TouchState state, float rawX, float rawY, int comboCount) {
+    private static void spawnIosHeart(Activity activity, TouchState state, float rawX, float rawY,
+                                      int comboCount, int kind) {
         try {
             ViewGroup content = activity.findViewById(android.R.id.content);
             if (!(content instanceof FrameLayout)) return;
@@ -974,16 +1067,16 @@ public final class IosLikeAnimation {
                     : HapticFeedbackConstants.VIRTUAL_KEY);
             tiltSign = -tiltSign;
 
-            float[] comboCurve = {1.00f, 1.28f, 1.62f, 2.05f, 2.58f, 3.22f, 4.00f, 4.95f, 6.10f, 7.50f};
+            float[] comboCurve = {1.00f, 1.38f, 1.85f, 2.45f, 3.20f, 4.15f, 5.30f, 6.75f, 8.50f, 10.60f};
             float baseMult = comboCount < comboCurve.length
                     ? comboCurve[comboCount]
-                    : (comboCurve[comboCurve.length - 1] + (comboCount - comboCurve.length + 1) * 1.4f);
+                    : (comboCurve[comboCurve.length - 1] + (comboCount - comboCurve.length + 1) * 1.8f);
             float maxDim = Math.max(content.getWidth(), content.getHeight());
-            float fillMult = maxDim > 0f ? (maxDim / ov.heartSize) * 1.48f : 12.0f;
+            float fillMult = maxDim > 0f ? (maxDim / ov.heartSize) * 1.55f : 12.0f;
             float scaleMult = Math.min(baseMult, fillMult);
             float rotDeg = tiltSign * Math.min(16f, 12f + comboCount * 0.5f);
 
-            ov.spawn(localX, localY, rotDeg, scaleMult, colors, false);
+            ov.spawn(localX, localY, rotDeg, scaleMult, colors, kind);
         } catch (Throwable ignored) {}
     }
 
@@ -1005,16 +1098,47 @@ public final class IosLikeAnimation {
 
             int[] colors = resolveHeartColors(activity);
             ov.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            ov.spawn(localX, localY, 0f, 1.0f, colors, true);
+            // Slightly bigger broken heart (1.35x) so both split pieces & bleeding are clearly visible.
+            ov.spawn(localX, localY, 0f, 1.35f, colors, KIND_BROKEN);
         } catch (Throwable ignored) {}
     }
 
     /**
-     * Lightweight transparent overlay drawing authentic iOS-style flying hearts
-     * (growing progressively on rapid taps until filling the screen) and
-     * split broken-heart animations on unlike, with zero idle work.
+     * Full-screen transparent overlay (attached directly to android.R.id.content so nothing
+     * clips it) drawing:
+     * - Smooth iOS-style flying hearts that grow progressively on continuous taps
+     * - Coordinated split broken-heart animations with bleeding/dissolving droplets
+     *   falling all the way down to the bottom of the screen on unlike.
      */
     private static final class HeartOverlayView extends View {
+
+        private static final int BLOOD_DROP_COUNT = 12;
+
+        private static final class BloodDrop {
+            final float startDelay;
+            final float originOffsetX;
+            final float originOffsetY;
+            final float vx;
+            final float gravityMult;
+            final float radiusDp;
+            final boolean isLeftSide;
+            final int color;
+
+            BloodDrop(int idx, float d) {
+                // Deterministic pseudo-random spread along the jagged crack seam.
+                this.startDelay = 0.14f + (idx % 6) * 0.048f + (idx >= 6 ? 0.024f : 0f);
+                this.isLeftSide = (idx % 2 == 0);
+                float side = isLeftSide ? -1f : 1f;
+                float seed = ((idx * 37) % 11) / 10f; // 0.0 .. 1.0
+                this.originOffsetX = side * (2f + seed * 8f) * d;
+                this.originOffsetY = (-14f + ((idx * 19) % 34)) * d;
+                this.vx = side * (10f + seed * 34f) * d;
+                this.gravityMult = 0.72f + seed * 0.62f;
+                this.radiusDp = 2.6f + (1f - Math.abs(seed - 0.5f) * 1.4f) * 3.4f;
+                int[] palette = {0xFFE11D48, 0xFFBE123C, 0xFFDC2626, 0xFF9F1239};
+                this.color = palette[idx % palette.length];
+            }
+        }
 
         private static final class Heart {
             final float x;
@@ -1022,25 +1146,37 @@ public final class IosLikeAnimation {
             final float baseRot;
             final float scaleMult;
             final int[] colors;
-            final boolean broken;
+            final int kind;
+            final BloodDrop[] drops;
             float progress;
 
-            Heart(float x, float y, float baseRot, float scaleMult, int[] colors, boolean broken) {
+            Heart(float x, float y, float baseRot, float scaleMult, int[] colors, int kind, float d) {
                 this.x = x;
                 this.y = y;
                 this.baseRot = baseRot;
                 this.scaleMult = scaleMult;
                 this.colors = colors;
-                this.broken = broken;
+                this.kind = kind;
+                if (kind == KIND_BROKEN) {
+                    this.drops = new BloodDrop[BLOOD_DROP_COUNT];
+                    for (int i = 0; i < BLOOD_DROP_COUNT; i++) {
+                        this.drops[i] = new BloodDrop(i, d);
+                    }
+                } else {
+                    this.drops = null;
+                }
             }
         }
 
         private final float d;
         private final float heartSize;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bloodPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path heartPath = new Path();
         private final Path leftHalfPath = new Path();
         private final Path rightHalfPath = new Path();
+        private final android.graphics.RectF dropRect = new android.graphics.RectF();
         private final List<Heart> active = new ArrayList<>(6);
         private final OvershootInterpolator popInterp = new OvershootInterpolator(2.3f);
         private final AccelerateDecelerateInterpolator easeInterp = new AccelerateDecelerateInterpolator();
@@ -1054,6 +1190,9 @@ public final class IosLikeAnimation {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             paint.setStyle(Paint.Style.FILL);
             paint.setShadowLayer(14f * d, 0f, 6f * d, 0x48000000);
+            bloodPaint.setStyle(Paint.Style.FILL);
+            highlightPaint.setStyle(Paint.Style.FILL);
+            highlightPaint.setColor(0x55FFFFFF);
             buildHeartPaths(heartSize);
         }
 
@@ -1067,15 +1206,15 @@ public final class IosLikeAnimation {
             heartPath.cubicTo(s * 1.18f, -s * 0.78f, s * 1.16f, s * 0.16f, 0f, s * 0.84f);
             heartPath.close();
 
-            // Left half with jagged center crack
+            // Left half with jagged center crack seam
             leftHalfPath.reset();
             leftHalfPath.moveTo(0f, s * 0.84f);
             leftHalfPath.cubicTo(-s * 1.16f, s * 0.16f, -s * 1.18f, -s * 0.78f, -s * 0.52f, -s * 0.82f);
             leftHalfPath.cubicTo(-s * 0.22f, -s * 0.84f, -s * 0.04f, -s * 0.62f, 0f, -s * 0.44f);
-            leftHalfPath.lineTo(-s * 0.10f, -s * 0.16f);
-            leftHalfPath.lineTo(s * 0.08f, s * 0.08f);
-            leftHalfPath.lineTo(-s * 0.09f, s * 0.38f);
-            leftHalfPath.lineTo(s * 0.05f, s * 0.62f);
+            leftHalfPath.lineTo(-s * 0.11f, -s * 0.16f);
+            leftHalfPath.lineTo(s * 0.09f, s * 0.08f);
+            leftHalfPath.lineTo(-s * 0.10f, s * 0.38f);
+            leftHalfPath.lineTo(s * 0.06f, s * 0.62f);
             leftHalfPath.close();
 
             // Right half matching the exact jagged crack seam
@@ -1083,21 +1222,31 @@ public final class IosLikeAnimation {
             rightHalfPath.moveTo(0f, -s * 0.44f);
             rightHalfPath.cubicTo(s * 0.04f, -s * 0.62f, s * 0.22f, -s * 0.84f, s * 0.52f, -s * 0.82f);
             rightHalfPath.cubicTo(s * 1.18f, -s * 0.78f, s * 1.16f, s * 0.16f, 0f, s * 0.84f);
-            rightHalfPath.lineTo(s * 0.05f, s * 0.62f);
-            rightHalfPath.lineTo(-s * 0.09f, s * 0.38f);
-            rightHalfPath.lineTo(s * 0.08f, s * 0.08f);
-            rightHalfPath.lineTo(-s * 0.10f, -s * 0.16f);
+            rightHalfPath.lineTo(s * 0.06f, s * 0.62f);
+            rightHalfPath.lineTo(-s * 0.10f, s * 0.38f);
+            rightHalfPath.lineTo(s * 0.09f, s * 0.08f);
+            rightHalfPath.lineTo(-s * 0.11f, -s * 0.16f);
             rightHalfPath.close();
         }
 
-        void spawn(float x, float y, float rotationDeg, float scaleMult, int[] colors, boolean broken) {
-            // Cap overlapping hearts at 6 so rapid combos stay silky at 120Hz.
-            while (active.size() >= 6) {
-                active.remove(0);
+        void spawn(float x, float y, float rotationDeg, float scaleMult, int[] colors, int kind) {
+            if (kind == KIND_LIKE_BTN || kind == KIND_BROKEN) {
+                // Single interaction on a Like button -> strictly ONE heart at a time.
+                for (int i = active.size() - 1; i >= 0; i--) {
+                    int k = active.get(i).kind;
+                    if (k == KIND_LIKE_BTN || k == KIND_BROKEN) {
+                        active.remove(i);
+                    }
+                }
+            } else {
+                // Rapid combo hearts: cap at 4 so growing scale is crystal clear & silky at 120Hz.
+                while (active.size() >= 4) {
+                    active.remove(0);
+                }
             }
-            final Heart h = new Heart(x, y, rotationDeg, scaleMult, colors, broken);
+            final Heart h = new Heart(x, y, rotationDeg, scaleMult, colors, kind, d);
             active.add(h);
-            long durMs = broken ? 920L : (scaleMult >= 3.0f ? 1240L : 1080L);
+            long durMs = (kind == KIND_BROKEN) ? 1480L : (scaleMult >= 3.0f ? 1240L : 1080L);
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
             anim.setDuration(durMs);
             anim.addUpdateListener(a -> {
@@ -1134,8 +1283,8 @@ public final class IosLikeAnimation {
                             Shader.TileMode.CLAMP));
                 }
 
-                if (h.broken) {
-                    drawBrokenHeart(canvas, h, t);
+                if (h.kind == KIND_BROKEN) {
+                    drawBrokenHeart(canvas, h, t, viewH);
                     continue;
                 }
 
@@ -1188,47 +1337,95 @@ public final class IosLikeAnimation {
             }
         }
 
-        private void drawBrokenHeart(Canvas canvas, Heart h, float t) {
+        private void drawBrokenHeart(Canvas canvas, Heart h, float t, float viewH) {
             paint.setShadowLayer(14f * d, 0f, 6f * d, 0x48000000);
 
+            float fallDist = Math.max(viewH - h.y + heartSize * h.scaleMult * 0.7f, viewH * 0.52f);
             float scale;
             float alpha;
-            float sep;
+            float sepL;
+            float sepR;
             float dropL;
             float dropR;
             float rotL;
             float rotR;
 
-            if (t < 0.20f) {
-                // Phase 1: pop in whole, then slight shudder as the crack appears
-                float p = t / 0.20f;
-                scale = Math.max(0.01f, popInterp.getInterpolation(p) * 1.02f);
-                alpha = Math.min(1f, p * 2.5f);
-                float crackP = t > 0.12f ? (t - 0.12f) / 0.08f : 0f;
-                sep = 2.5f * d * crackP;
+            if (t < 0.14f) {
+                // Phase 1: pop in whole with crisp spring overshoot
+                float p = t / 0.14f;
+                scale = Math.max(0.01f, popInterp.getInterpolation(p) * 1.05f) * h.scaleMult;
+                alpha = Math.min(1f, p * 2.8f);
+                sepL = 0f;
+                sepR = 0f;
                 dropL = 0f;
                 dropR = 0f;
-                rotL = -4f * crackP;
-                rotR = 4f * crackP;
+                rotL = 0f;
+                rotR = 0f;
+            } else if (t < 0.24f) {
+                // Phase 2: jagged crack opens with subtle opposing shudder
+                float p = (t - 0.14f) / 0.10f;
+                scale = (1.05f - 0.03f * p) * h.scaleMult;
+                alpha = 1f;
+                sepL = 4.5f * d * p;
+                sepR = 5.0f * d * p;
+                dropL = 4f * d * p;
+                dropR = 2f * d * p;
+                rotL = -6f * p;
+                rotR = 6.5f * p;
             } else {
-                // Phase 2 & 3: halves split apart, tilt away, tumble downward & fade out
-                float p = (t - 0.20f) / 0.80f;
+                // Phase 3: both halves separate, rotate independently, bleed, fall ALL the way
+                // down to the bottom of the screen under gravity, and fade out smoothly at the end.
+                float p = (t - 0.24f) / 0.76f;
                 float ease = easeInterp.getInterpolation(p);
-                float grav = p * p;
-                scale = 1.02f - 0.34f * ease;
-                sep = 2.5f * d + 54f * d * (float) Math.pow(p, 0.72);
-                dropL = 108f * d * grav;
-                dropR = 122f * d * grav;
-                rotL = -4f - 44f * ease;
-                rotR = 4f + 48f * ease;
-                alpha = p < 0.32f ? 1f : Math.max(0f, 1f - ((p - 0.32f) / 0.68f));
+                float gravL = p * p * (0.92f + 0.08f * p);
+                float gravR = p * p * (1.06f + 0.12f * p);
+                scale = (1.02f - 0.26f * ease) * h.scaleMult;
+                sepL = 4.5f * d + 58f * d * (float) Math.pow(p, 0.72) + (float) Math.sin(p * Math.PI) * 10f * d;
+                sepR = 5.0f * d + 74f * d * (float) Math.pow(p, 0.68) + (float) Math.sin(p * Math.PI) * 14f * d;
+                dropL = 4f * d + fallDist * gravL;
+                dropR = 2f * d + fallDist * gravR;
+                rotL = -6f - 52f * ease;
+                rotR = 6.5f + 62f * ease;
+                alpha = p < 0.62f ? 1f : Math.max(0f, 1f - ((p - 0.62f) / 0.38f));
+            }
+
+            // Draw integrated bleeding & dissolving liquid droplets trailing from the crack seam
+            // and both falling halves (originating naturally once the crack opens at t >= 0.14).
+            if (t >= 0.14f && h.drops != null) {
+                for (int i = 0; i < h.drops.length; i++) {
+                    BloodDrop bd = h.drops[i];
+                    if (t < bd.startDelay) continue;
+                    float dp = (t - bd.startDelay) / (1f - bd.startDelay);
+                    if (dp >= 1f) continue;
+
+                    float halfX = bd.isLeftSide ? (h.x - sepL) : (h.x + sepR);
+                    float halfY = bd.isLeftSide ? (h.y + dropL) : (h.y + dropR);
+                    float dropFall = fallDist * 0.58f * bd.gravityMult * (dp * dp);
+                    float px = halfX + bd.originOffsetX + bd.vx * dp;
+                    float py = halfY + bd.originOffsetY + dropFall;
+                    float r = bd.radiusDp * d * (1f - 0.42f * dp);
+                    float dAlpha = dp < 0.12f ? (dp / 0.12f)
+                            : (dp < 0.55f ? 0.92f : Math.max(0f, 0.92f * (1f - ((dp - 0.55f) / 0.45f))));
+                    dAlpha *= alpha;
+                    if (dAlpha <= 0.02f || r <= 0.4f) continue;
+
+                    float stretch = 1f + dp * 1.45f; // natural teardrop elongation while falling
+                    dropRect.set(px - r, py - r * stretch, px + r, py + r * stretch);
+                    bloodPaint.setColor(bd.color);
+                    bloodPaint.setAlpha(Math.round(dAlpha * 255f));
+                    canvas.drawOval(dropRect, bloodPaint);
+
+                    // Subtle glossy highlight inside each falling droplet
+                    highlightPaint.setAlpha(Math.round(dAlpha * 95f));
+                    canvas.drawCircle(px - r * 0.28f, py - r * stretch * 0.3f, r * 0.28f, highlightPaint);
+                }
             }
 
             paint.setAlpha(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f));
 
             // Left half
             int sL = canvas.save();
-            canvas.translate(h.x - sep, h.y + dropL);
+            canvas.translate(h.x - sepL, h.y + dropL);
             canvas.rotate(rotL);
             canvas.scale(scale, scale);
             canvas.drawPath(leftHalfPath, paint);
@@ -1236,7 +1433,7 @@ public final class IosLikeAnimation {
 
             // Right half
             int sR = canvas.save();
-            canvas.translate(h.x + sep, h.y + dropR);
+            canvas.translate(h.x + sepR, h.y + dropR);
             canvas.rotate(rotR);
             canvas.scale(scale, scale);
             canvas.drawPath(rightHalfPath, paint);

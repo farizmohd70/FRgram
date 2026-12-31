@@ -2,6 +2,18 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.90] - 2026-12-31
+
+### Fixed & Improved
+- **Watch again & feedback blur**:
+  - Forces HushGram's `WatchAgain.replayHere()` to `true` and `inFeed(I)` to `false` in bytecode (`OverlayBlurFixPatch.kt`) and sets the styled pill clickable/focusable so tapping **Watch again** replays directly in the feed without opening Reels.
+- **iOS like & unlike animations**:
+  - Root-cause fix for duplicate heart animations: deduplicated `ACTION_UP` event timestamps, added `140ms` Like-button cooldown, canceled pending runnables before scheduling new ones, and replaced prior button/broken hearts so every single interaction spawns strictly ONE heart.
+  - Strictly scoped animations to **posts and Reels only** via `isInsideBlockedSurface()` (explicitly blocking Comments, Stories, DMs, dialogs, and bottom sheets).
+  - Fixed **continuous-tap heart growth** (`DOUBLE_TAP_MIN_MS = 20ms`, `DOUBLE_TAP_MAX_MS = 380ms`, `COMBO_WINDOW_MS = 950ms`, `MAX_TAP_MOVE_DP = 36dp`, wider media zone, steeper progressive curve up to full screen, and no premature combo reset inside the combo window).
+  - Fixed **unlike animation across Feed & Reels** (`depth <= 36` Litho scan, `72dp` max button size, `+6dp` hit slop, rich `contentDescription` matching, recursive liked-state check + post-tap flip confirmation).
+  - Enhanced **broken-heart sequence**: bigger `1.35x` split heart, jagged center crack & shudder, **12 integrated bleeding/dissolving crimson droplets** with teardrop elongation and specular sheen, and **full-screen unclipped fall all the way down to the bottom of the screen** with independent trajectories, gravity acceleration, rotation, and smooth fade-out at the bottom.
+
 ## [0.1.89] - 2026-12-31
 
 ### Fixed
