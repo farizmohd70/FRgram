@@ -385,8 +385,14 @@ public final class ActivityBubbleSize {
         if (rw <= 0 || rh <= 0) return;
 
         mediaRoot.getLocationInWindow(ROOT_LOC);
+        int mediaBottom = ROOT_LOC[1] + rh;
+        ViewGroup anchor = findMediaAnchor(mediaRoot, 0);
+        if (anchor != null && anchor != mediaRoot && anchor.getHeight() > 0) {
+            anchor.getLocationInWindow(TMP_LOC);
+            mediaBottom = TMP_LOC[1] + anchor.getHeight();
+        }
         bubbleBuf.clear();
-        collectBubbles(activity, mediaRoot, rw, rh, d, bubbleBuf, 0);
+        collectBubbles(activity, mediaRoot, rw, rh, mediaBottom, d, bubbleBuf, 0);
 
         for (int i = 0; i < bubbleBuf.size(); i++) {
             View b = bubbleBuf.get(i);
@@ -402,8 +408,8 @@ public final class ActivityBubbleSize {
         }
     }
 
-    private static void collectBubbles(Activity activity, View v, int rw, int rh, float d,
-                                       List<View> out, int depth) {
+    private static void collectBubbles(Activity activity, View v, int rw, int rh, int mediaBottom,
+                                       float d, List<View> out, int depth) {
         if (depth > 14 || v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f) {
             return;
         }
@@ -422,6 +428,12 @@ public final class ActivityBubbleSize {
             if (vw >= minPx && vh >= minPx && vw <= rw * 0.72f && vh <= maxH) {
                 if (!containsExcludedControl(activity, v)) {
                     v.getLocationInWindow(TMP_LOC);
+                    float centerY = TMP_LOC[1] + vh * 0.5f;
+                    // Activity bubbles always sit INSIDE the post media frame — never in the
+                    // Like / Comment / Repost / Share / Save row below it.
+                    if (centerY >= mediaBottom - Math.round(2f * d)) {
+                        return;
+                    }
                     int left = TMP_LOC[0] - ROOT_LOC[0];
                     int top = TMP_LOC[1] - ROOT_LOC[1];
                     int baseBottom = top + vh - Math.round(v.getTranslationY());
@@ -445,7 +457,7 @@ public final class ActivityBubbleSize {
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                collectBubbles(activity, g.getChildAt(i), rw, rh, d, out, depth + 1);
+                collectBubbles(activity, g.getChildAt(i), rw, rh, mediaBottom, d, out, depth + 1);
             }
         }
     }
@@ -495,7 +507,19 @@ public final class ActivityBubbleSize {
                         || name.contains("page_indicator")
                         || name.contains("media_indicator")
                         || name.contains("carousel_index")
-                        || name.contains("pagination")) {
+                        || name.contains("pagination")
+                        || name.equals("row_feed_view_group_buttons")
+                        || name.contains("button_like")
+                        || name.contains("button_comment")
+                        || name.contains("button_share")
+                        || name.contains("button_repost")
+                        || name.contains("button_save")
+                        || name.contains("ufi")
+                        || name.contains("like_count")
+                        || name.contains("comment_count")
+                        || name.contains("share_count")
+                        || name.contains("repost_count")
+                        || name.contains("feedback_action")) {
                     return true;
                 }
             } catch (Throwable ignored) {}
@@ -509,6 +533,13 @@ public final class ActivityBubbleSize {
                     || low.equals("mute") || low.equals("unmute")
                     || low.equals("turn sound on") || low.equals("turn sound off")
                     || low.equals("audio is muted") || low.equals("audio is on")
+                    || low.equals("like") || low.equals("unlike") || low.equals("liked")
+                    || low.equals("comment") || low.equals("comments")
+                    || low.equals("share") || low.equals("send")
+                    || low.equals("repost") || low.equals("reposted")
+                    || low.equals("save") || low.equals("saved")
+                    || low.equals("unsave") || low.equals("remove from saved")
+                    || low.equals("more") || low.equals("more options")
                     || low.startsWith("page ") || low.contains("carousel")) {
                 return true;
             }

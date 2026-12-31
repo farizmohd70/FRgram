@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.89] - 2026-12-31
+
+### Fixed
+- **Activity bubble size**: Fixed Feed **like, comment, share, repost, and save** action bar icons being scaled down by adding a `mediaBottom` vertical boundary guard (so only bubbles inside the post media frame are scaled) and explicitly excluding all UFI button resource IDs (`row_feed_view_group_buttons`, `button_like`, `button_comment`, `button_share`, `button_repost`, `button_save`, `ufi`, counts) and exact button labels.
+
 ## [0.1.88] - 2026-12-31
 
 ### Fixed & Updated
