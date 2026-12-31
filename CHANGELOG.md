@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.85] - 2026-12-31
+
+### Added & Updated
+- **iOS like animation**: Tapping an already-liked Feed or Reels Like button now plays a broken-heart animation at the center of the post/Reel (jagged center crack, slight shudder, split apart, opposite tilt, gravity fall, and smooth fade-out) using your active heart color or gradient. Comment likes remain unaffected.
+- **Watch again & feedback blur**: Replaced the **Watch again** pill icon with the custom 24×24 stopwatch/play SVG rendered cleanly at `19dp`.
+
 ## [0.1.84] - 2026-12-31
 
 ### Added

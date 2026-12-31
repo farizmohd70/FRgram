@@ -388,12 +388,14 @@ public final class IosLikeAnimation {
                 CharSequence desc = likeBtn.getContentDescription();
                 String low = desc != null ? desc.toString().trim().toLowerCase(Locale.US) : "";
                 boolean isAlreadyLiked = likeBtn.isSelected() || "unlike".equals(low);
-                if (!isAlreadyLiked) {
-                    ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
-                            ? (ViewGroup) activity.getWindow().getDecorView() : null;
-                    if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
-                        float[] center = findMediaCenterForLikeButton(activity, likeBtn, decor);
-                        suppressStockAndHushHearts(activity, decor);
+                ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
+                        ? (ViewGroup) activity.getWindow().getDecorView() : null;
+                if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
+                    float[] center = findMediaCenterForLikeButton(activity, likeBtn, decor);
+                    suppressStockAndHushHearts(activity, decor);
+                    if (isAlreadyLiked) {
+                        spawnBrokenHeart(activity, state, center[0], center[1]);
+                    } else {
                         spawnIosHeart(activity, state, center[0], center[1], 0);
                     }
                 }
@@ -950,13 +952,36 @@ public final class IosLikeAnimation {
             float scaleMult = Math.min(baseMult, fillMult);
             float rotDeg = tiltSign * Math.min(16f, 12f + comboCount * 0.5f);
 
-            ov.spawn(localX, localY, rotDeg, scaleMult, colors);
+            ov.spawn(localX, localY, rotDeg, scaleMult, colors, false);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void spawnBrokenHeart(Activity activity, TouchState state, float rawX, float rawY) {
+        try {
+            ViewGroup content = activity.findViewById(android.R.id.content);
+            if (!(content instanceof FrameLayout)) return;
+            HeartOverlayView ov = state.overlay.get();
+            if (ov == null || !ov.isAttachedToWindow()) {
+                ov = new HeartOverlayView(activity);
+                content.addView(ov, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                state.overlay = new WeakReference<>(ov);
+            }
+            int[] loc = new int[2];
+            ov.getLocationOnScreen(loc);
+            float localX = rawX - loc[0];
+            float localY = rawY - loc[1];
+
+            int[] colors = resolveHeartColors(activity);
+            ov.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            ov.spawn(localX, localY, 0f, 1.0f, colors, true);
         } catch (Throwable ignored) {}
     }
 
     /**
      * Lightweight transparent overlay drawing authentic iOS-style flying hearts
-     * (growing progressively on rapid taps until filling the screen) with zero idle work.
+     * (growing progressively on rapid taps until filling the screen) and
+     * split broken-heart animations on unlike, with zero idle work.
      */
     private static final class HeartOverlayView extends View {
 
@@ -966,14 +991,16 @@ public final class IosLikeAnimation {
             final float baseRot;
             final float scaleMult;
             final int[] colors;
+            final boolean broken;
             float progress;
 
-            Heart(float x, float y, float baseRot, float scaleMult, int[] colors) {
+            Heart(float x, float y, float baseRot, float scaleMult, int[] colors, boolean broken) {
                 this.x = x;
                 this.y = y;
                 this.baseRot = baseRot;
                 this.scaleMult = scaleMult;
                 this.colors = colors;
+                this.broken = broken;
             }
         }
 
@@ -981,6 +1008,8 @@ public final class IosLikeAnimation {
         private final float heartSize;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path heartPath = new Path();
+        private final Path leftHalfPath = new Path();
+        private final Path rightHalfPath = new Path();
         private final List<Heart> active = new ArrayList<>(6);
         private final OvershootInterpolator popInterp = new OvershootInterpolator(2.3f);
         private final AccelerateDecelerateInterpolator easeInterp = new AccelerateDecelerateInterpolator();
@@ -994,10 +1023,10 @@ public final class IosLikeAnimation {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             paint.setStyle(Paint.Style.FILL);
             paint.setShadowLayer(14f * d, 0f, 6f * d, 0x48000000);
-            buildHeartPath(heartSize);
+            buildHeartPaths(heartSize);
         }
 
-        private void buildHeartPath(float size) {
+        private void buildHeartPaths(float size) {
             float s = size * 0.5f;
             heartPath.reset();
             heartPath.moveTo(0f, s * 0.84f);
@@ -1006,16 +1035,38 @@ public final class IosLikeAnimation {
             heartPath.cubicTo(s * 0.04f, -s * 0.62f, s * 0.22f, -s * 0.84f, s * 0.52f, -s * 0.82f);
             heartPath.cubicTo(s * 1.18f, -s * 0.78f, s * 1.16f, s * 0.16f, 0f, s * 0.84f);
             heartPath.close();
+
+            // Left half with jagged center crack
+            leftHalfPath.reset();
+            leftHalfPath.moveTo(0f, s * 0.84f);
+            leftHalfPath.cubicTo(-s * 1.16f, s * 0.16f, -s * 1.18f, -s * 0.78f, -s * 0.52f, -s * 0.82f);
+            leftHalfPath.cubicTo(-s * 0.22f, -s * 0.84f, -s * 0.04f, -s * 0.62f, 0f, -s * 0.44f);
+            leftHalfPath.lineTo(-s * 0.10f, -s * 0.16f);
+            leftHalfPath.lineTo(s * 0.08f, s * 0.08f);
+            leftHalfPath.lineTo(-s * 0.09f, s * 0.38f);
+            leftHalfPath.lineTo(s * 0.05f, s * 0.62f);
+            leftHalfPath.close();
+
+            // Right half matching the exact jagged crack seam
+            rightHalfPath.reset();
+            rightHalfPath.moveTo(0f, -s * 0.44f);
+            rightHalfPath.cubicTo(s * 0.04f, -s * 0.62f, s * 0.22f, -s * 0.84f, s * 0.52f, -s * 0.82f);
+            rightHalfPath.cubicTo(s * 1.18f, -s * 0.78f, s * 1.16f, s * 0.16f, 0f, s * 0.84f);
+            rightHalfPath.lineTo(s * 0.05f, s * 0.62f);
+            rightHalfPath.lineTo(-s * 0.09f, s * 0.38f);
+            rightHalfPath.lineTo(s * 0.08f, s * 0.08f);
+            rightHalfPath.lineTo(-s * 0.10f, -s * 0.16f);
+            rightHalfPath.close();
         }
 
-        void spawn(float x, float y, float rotationDeg, float scaleMult, int[] colors) {
+        void spawn(float x, float y, float rotationDeg, float scaleMult, int[] colors, boolean broken) {
             // Cap overlapping hearts at 6 so rapid combos stay silky at 120Hz.
             while (active.size() >= 6) {
                 active.remove(0);
             }
-            final Heart h = new Heart(x, y, rotationDeg, scaleMult, colors);
+            final Heart h = new Heart(x, y, rotationDeg, scaleMult, colors, broken);
             active.add(h);
-            long durMs = scaleMult >= 3.0f ? 1240L : 1080L;
+            long durMs = broken ? 920L : (scaleMult >= 3.0f ? 1240L : 1080L);
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
             anim.setDuration(durMs);
             anim.addUpdateListener(a -> {
@@ -1039,6 +1090,24 @@ public final class IosLikeAnimation {
             for (int i = 0; i < active.size(); i++) {
                 Heart h = active.get(i);
                 float t = h.progress;
+
+                if (h.colors[0] == h.colors[2]) {
+                    paint.setShader(null);
+                    paint.setColor(h.colors[1]);
+                } else {
+                    paint.setShader(new LinearGradient(
+                            -heartSize * 0.45f, -heartSize * 0.5f,
+                            heartSize * 0.45f, heartSize * 0.5f,
+                            h.colors,
+                            new float[]{0f, 0.52f, 1f},
+                            Shader.TileMode.CLAMP));
+                }
+
+                if (h.broken) {
+                    drawBrokenHeart(canvas, h, t);
+                    continue;
+                }
+
                 float scale;
                 float alpha;
                 float dx = 0f;
@@ -1072,18 +1141,6 @@ public final class IosLikeAnimation {
                     rot = h.baseRot * (0.75f - 1.35f * p);
                 }
 
-                if (h.colors[0] == h.colors[2]) {
-                    paint.setShader(null);
-                    paint.setColor(h.colors[1]);
-                } else {
-                    paint.setShader(new LinearGradient(
-                            -heartSize * 0.45f, -heartSize * 0.5f,
-                            heartSize * 0.45f, heartSize * 0.5f,
-                            h.colors,
-                            new float[]{0f, 0.52f, 1f},
-                            Shader.TileMode.CLAMP));
-                }
-
                 if (h.scaleMult < 4.0f) {
                     paint.setShadowLayer(14f * d, 0f, 6f * d, 0x48000000);
                 } else {
@@ -1098,6 +1155,61 @@ public final class IosLikeAnimation {
                 canvas.drawPath(heartPath, paint);
                 canvas.restoreToCount(saved);
             }
+        }
+
+        private void drawBrokenHeart(Canvas canvas, Heart h, float t) {
+            paint.setShadowLayer(14f * d, 0f, 6f * d, 0x48000000);
+
+            float scale;
+            float alpha;
+            float sep;
+            float dropL;
+            float dropR;
+            float rotL;
+            float rotR;
+
+            if (t < 0.20f) {
+                // Phase 1: pop in whole, then slight shudder as the crack appears
+                float p = t / 0.20f;
+                scale = Math.max(0.01f, popInterp.getInterpolation(p) * 1.02f);
+                alpha = Math.min(1f, p * 2.5f);
+                float crackP = t > 0.12f ? (t - 0.12f) / 0.08f : 0f;
+                sep = 2.5f * d * crackP;
+                dropL = 0f;
+                dropR = 0f;
+                rotL = -4f * crackP;
+                rotR = 4f * crackP;
+            } else {
+                // Phase 2 & 3: halves split apart, tilt away, tumble downward & fade out
+                float p = (t - 0.20f) / 0.80f;
+                float ease = easeInterp.getInterpolation(p);
+                float grav = p * p;
+                scale = 1.02f - 0.34f * ease;
+                sep = 2.5f * d + 54f * d * (float) Math.pow(p, 0.72);
+                dropL = 108f * d * grav;
+                dropR = 122f * d * grav;
+                rotL = -4f - 44f * ease;
+                rotR = 4f + 48f * ease;
+                alpha = p < 0.32f ? 1f : Math.max(0f, 1f - ((p - 0.32f) / 0.68f));
+            }
+
+            paint.setAlpha(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f));
+
+            // Left half
+            int sL = canvas.save();
+            canvas.translate(h.x - sep, h.y + dropL);
+            canvas.rotate(rotL);
+            canvas.scale(scale, scale);
+            canvas.drawPath(leftHalfPath, paint);
+            canvas.restoreToCount(sL);
+
+            // Right half
+            int sR = canvas.save();
+            canvas.translate(h.x + sep, h.y + dropR);
+            canvas.rotate(rotR);
+            canvas.scale(scale, scale);
+            canvas.drawPath(rightHalfPath, paint);
+            canvas.restoreToCount(sR);
         }
     }
 

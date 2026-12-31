@@ -560,7 +560,7 @@ public final class OverlayBlurFix {
             tv.setPadding(padH, padV, padH, padV);
 
             ReplayIconDrawable icon = new ReplayIconDrawable(textColor, d);
-            int iconSize = Math.round(17f * d);
+            int iconSize = Math.round(19f * d);
             icon.setBounds(0, 0, iconSize, iconSize);
             tv.setCompoundDrawablesRelative(icon, null, null, null);
             tv.setCompoundDrawablePadding(Math.round(8f * d));
@@ -1180,16 +1180,30 @@ public final class OverlayBlurFix {
 
     private static final class ReplayIconDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path arrowPath = new Path();
-        private final RectF arcRect = new RectF();
-        private final float strokeW;
+        private final Path playPath = new Path();
+        private final RectF arcRect = new RectF(3f, 4f, 21f, 22f);
 
         ReplayIconDrawable(int color, float d) {
-            strokeW = Math.max(1.5f, 1.8f * d);
             paint.setColor(color);
-            paint.setStrokeWidth(strokeW);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.5f);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
+
+            playPath.moveTo(13.888f, 10.935f);
+            playPath.cubicTo(14.963f, 11.812f, 15.500f, 12.250f, 15.500f, 13.000f);
+            playPath.cubicTo(15.500f, 13.750f, 14.963f, 14.188f, 13.888f, 15.065f);
+            playPath.cubicTo(13.591f, 15.307f, 13.297f, 15.535f, 13.026f, 15.725f);
+            playPath.cubicTo(12.789f, 15.892f, 12.520f, 16.064f, 12.242f, 16.233f);
+            playPath.cubicTo(11.169f, 16.885f, 10.633f, 17.211f, 10.152f, 16.850f);
+            playPath.cubicTo(9.672f, 16.490f, 9.628f, 15.734f, 9.540f, 14.222f);
+            playPath.cubicTo(9.516f, 13.795f, 9.500f, 13.376f, 9.500f, 13.000f);
+            playPath.cubicTo(9.500f, 12.624f, 9.516f, 12.205f, 9.540f, 11.778f);
+            playPath.cubicTo(9.628f, 10.266f, 9.672f, 9.511f, 10.152f, 9.150f);
+            playPath.cubicTo(10.633f, 8.789f, 11.170f, 9.115f, 12.242f, 9.767f);
+            playPath.cubicTo(12.520f, 9.936f, 12.789f, 10.108f, 13.026f, 10.275f);
+            playPath.cubicTo(13.296f, 10.465f, 13.591f, 10.693f, 13.888f, 10.935f);
+            playPath.close();
         }
 
         @Override
@@ -1198,27 +1212,15 @@ public final class OverlayBlurFix {
             int h = getBounds().height();
             if (w <= 0 || h <= 0) return;
 
-            float pad = strokeW * 1.15f;
-            arcRect.set(pad, pad, w - pad, h - pad);
-
-            // Circular replay arc (~285 degrees)
-            paint.setStyle(Paint.Style.STROKE);
-            canvas.drawArc(arcRect, -55f, 290f, false, paint);
-
-            // Arrowhead at the top-right end of the arc
-            float cx = w * 0.5f;
-            float cy = h * 0.5f;
-            float r = (w - pad * 2f) * 0.5f;
-            double ang = Math.toRadians(-55.0);
-            float tipX = cx + (float) (Math.cos(ang) * r);
-            float tipY = cy + (float) (Math.sin(ang) * r);
-            float head = w * 0.21f;
-
-            arrowPath.reset();
-            arrowPath.moveTo(tipX - head * 0.35f, tipY - head * 0.9f);
-            arrowPath.lineTo(tipX + head * 0.15f, tipY + head * 0.2f);
-            arrowPath.lineTo(tipX - head * 0.95f, tipY + head * 0.1f);
-            canvas.drawPath(arrowPath, paint);
+            int saved = canvas.save();
+            canvas.scale(w / 24f, h / 24f);
+            // M10 2h4
+            canvas.drawLine(10f, 2f, 14f, 2f, paint);
+            // Rounded play triangle
+            canvas.drawPath(playPath, paint);
+            // M7.5 5.204A9 9 0 1 1 4.204 8.5 (center 12,13 radius 9)
+            canvas.drawArc(arcRect, -120f, 330f, false, paint);
+            canvas.restoreToCount(saved);
         }
 
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
