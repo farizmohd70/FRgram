@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.76] - 2026-12-31
+
+### Fixes
+- **Activity bubble size**: Fixed inconsistent bubble sizes on Small/Mini where some bubbles stayed at `1.0x`:
+  - Re-enforces the selected scale on already-discovered visible bubbles every frame so Instagram animations or Litho rebinds never reset individual bubbles back to default size.
+  - Removed the overly broad `cnLow.contains("heart")` filter (retaining `LikeActionView` / `MediaActionsView` / `like_action` / `double_tap` / `video_states` and `scale <= 0.05` guards so the stuck white heart stays gone).
+  - Restricted `contentDescription` exclusions to short exact button labels so free-form bubble text/usernames containing generic words (`tag`, `person`, `sound`) never skip a bubble.
+
 ## [0.1.75] - 2026-12-31
 
 ### Fixes

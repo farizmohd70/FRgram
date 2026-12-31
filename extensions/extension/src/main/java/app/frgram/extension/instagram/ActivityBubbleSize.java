@@ -230,6 +230,18 @@ public final class ActivityBubbleSize {
                 if (!scaledViews.isEmpty()) restoreAll();
                 return;
             }
+            float scale = getScale(activity);
+            // Re-enforce scale on already-discovered visible bubbles every frame (tiny O(n) loop)
+            // so Instagram animations or Litho rebinds can't reset individual bubbles back to 1.0x.
+            if (!scaledViews.isEmpty()) {
+                for (View b : scaledViews) {
+                    if (b == null || !b.isAttachedToWindow() || !b.isShown()) continue;
+                    if (Math.abs(b.getScaleX() - scale) > 0.005f || Math.abs(b.getScaleY() - scale) > 0.005f) {
+                        b.setScaleX(scale);
+                        b.setScaleY(scale);
+                    }
+                }
+            }
             long now = SystemClock.uptimeMillis();
             if (now - lastScanMs < 140L) return;
             lastScanMs = now;
@@ -249,7 +261,6 @@ public final class ActivityBubbleSize {
             findVisiblePostLists(content, screenW, screenH, feedRootsBuf, 0);
             if (feedRootsBuf.isEmpty()) return;
 
-            float scale = getScale(activity);
             float d = activity.getResources().getDisplayMetrics().density;
 
             for (int f = 0; f < feedRootsBuf.size(); f++) {
@@ -457,7 +468,6 @@ public final class ActivityBubbleSize {
         String cnLow = cn.toLowerCase(Locale.US);
         if (cnLow.contains("likeactionview")
                 || cnLow.contains("mediaactionsview")
-                || cnLow.contains("heart")
                 || cnLow.contains("pageindicator")
                 || cnLow.contains("carouselindicator")
                 || cnLow.contains("dotindicator")) {
@@ -492,12 +502,14 @@ public final class ActivityBubbleSize {
         }
 
         CharSequence desc = v.getContentDescription();
-        if (desc != null) {
-            String low = desc.toString().toLowerCase(Locale.US);
-            if (low.contains("tag") || low.contains("people") || low.contains("person")
-                    || low.contains("mute") || low.contains("unmute")
-                    || low.contains("sound") || low.contains("audio")
-                    || low.contains("page ") || low.contains("carousel")) {
+        if (desc != null && desc.length() <= 32) {
+            String low = desc.toString().trim().toLowerCase(Locale.US);
+            if (low.equals("tag") || low.equals("tags") || low.equals("tagged")
+                    || low.equals("view tags") || low.equals("people")
+                    || low.equals("mute") || low.equals("unmute")
+                    || low.equals("turn sound on") || low.equals("turn sound off")
+                    || low.equals("audio is muted") || low.equals("audio is on")
+                    || low.startsWith("page ") || low.contains("carousel")) {
                 return true;
             }
         }
