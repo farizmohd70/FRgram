@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.83] - 2026-12-31
+
+### Fixed
+- **iOS like animation**: Permanently removed Instagram's and HushGram's default center heart animation directly in `Lcom/instagram/ui/mediaactions/LikeActionView;` bytecode (`F6I`, `F6J`, `F69`, `onAnimationStart`, `setUpCustomLikesAnimation` short-circuit with `return-void`, and `onMeasure` sets measured dimension to `0×0`). Double-tap-to-like and the bottom Like button are completely unaffected.
+
 ## [0.1.82] - 2026-12-31
 
 ### Fixed
