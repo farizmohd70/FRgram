@@ -334,37 +334,54 @@ public final class OverlayBlurFix {
         }
     }
 
+    private static void ensureLithoMethods(Class<?> cls) {
+        if (lithoMethodsResolved) return;
+        lithoMethodsResolved = true;
+        try { lithoGetTextContentText = cls.getMethod("getTextContentText"); } catch (Throwable ignored) {}
+        try { lithoGetTextContent = cls.getMethod("getTextContent"); } catch (Throwable ignored) {}
+        try { lithoGetContentDescriptions = cls.getMethod("getContentDescriptions"); } catch (Throwable ignored) {}
+        try { lithoGetDrawables = cls.getMethod("getDrawables"); } catch (Throwable ignored) {}
+    }
+
+    private static boolean listMatchesTombstone(Object obj) {
+        if (!(obj instanceof List<?>)) return false;
+        List<?> list = (List<?>) obj;
+        for (int i = 0; i < list.size(); i++) {
+            Object item = list.get(i);
+            if (item instanceof CharSequence) {
+                if (matchesTombstonePhrase((CharSequence) item)) return true;
+            } else if (item != null) {
+                try {
+                    java.lang.reflect.Method m = item.getClass().getMethod("getTextList");
+                    Object inner = m.invoke(item);
+                    if (inner instanceof List<?>) {
+                        List<?> il = (List<?>) inner;
+                        for (int j = 0; j < il.size(); j++) {
+                            Object s = il.get(j);
+                            if (s instanceof CharSequence && matchesTombstonePhrase((CharSequence) s)) {
+                                return true;
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return false;
+    }
+
     private static boolean matchesLithoText(View v) {
         String cn = v.getClass().getName();
         if (!cn.contains("ComponentHost")) return false;
         try {
-            if (!lithoTextResolved) {
-                lithoTextResolved = true;
-                try {
-                    lithoGetTextContent = v.getClass().getMethod("getTextContent");
-                } catch (Throwable ignored) {}
+            ensureLithoMethods(v.getClass());
+            if (lithoGetTextContentText != null && listMatchesTombstone(lithoGetTextContentText.invoke(v))) {
+                return true;
             }
-            if (lithoGetTextContent != null) {
-                Object tc = lithoGetTextContent.invoke(v);
-                if (tc != null) {
-                    if (lithoGetTextList == null) {
-                        try {
-                            lithoGetTextList = tc.getClass().getMethod("getTextList");
-                        } catch (Throwable ignored) {}
-                    }
-                    if (lithoGetTextList != null) {
-                        Object listObj = lithoGetTextList.invoke(tc);
-                        if (listObj instanceof List<?>) {
-                            List<?> list = (List<?>) listObj;
-                            for (int i = 0; i < list.size(); i++) {
-                                Object item = list.get(i);
-                                if (item instanceof CharSequence && matchesTombstonePhrase((CharSequence) item)) {
-                                    return true;
-                                }
-                            }
-                        }
-                    }
-                }
+            if (lithoGetContentDescriptions != null && listMatchesTombstone(lithoGetContentDescriptions.invoke(v))) {
+                return true;
+            }
+            if (lithoGetTextContent != null && listMatchesTombstone(lithoGetTextContent.invoke(v))) {
+                return true;
             }
         } catch (Throwable ignored) {}
         return false;
@@ -884,12 +901,41 @@ public final class OverlayBlurFix {
         }
 
         if (v instanceof ViewGroup) {
+            if (v.getClass().getName().contains("ComponentHost")) {
+                brightenLithoDrawables(v, st, primaryText);
+            }
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
                 brightenDescendants(g.getChildAt(i), st, themeChanged, d, dark,
                         primaryText, secondaryText, labelText, undoBg, undoBorder, depth + 1);
             }
         }
+    }
+
+    private static void brightenLithoDrawables(View v, TombstoneState st, int primaryText) {
+        try {
+            ensureLithoMethods(v.getClass());
+            if (lithoGetDrawables == null) return;
+            Object obj = lithoGetDrawables.invoke(v);
+            if (!(obj instanceof List<?>)) return;
+            List<?> drawables = (List<?>) obj;
+            PorterDuffColorFilter cf = new PorterDuffColorFilter(primaryText, PorterDuff.Mode.SRC_IN);
+            for (int i = 0; i < drawables.size(); i++) {
+                Object item = drawables.get(i);
+                if (!(item instanceof Drawable)) continue;
+                Drawable dr = (Drawable) item;
+                if (dr instanceof ColorDrawable || dr instanceof GradientDrawable
+                        || dr instanceof android.graphics.drawable.ShapeDrawable
+                        || dr instanceof ScrimMarkerDrawable || dr instanceof UndoPillDrawable) {
+                    continue;
+                }
+                st.saveDrawable(dr);
+                dr.setAlpha(255);
+                dr.setColorFilter(cf);
+                dr.invalidateSelf();
+            }
+            v.invalidate();
+        } catch (Throwable ignored) {}
     }
 
     private static boolean isAncestorOf(View possibleAncestor, View target) {
