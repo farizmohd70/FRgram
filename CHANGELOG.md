@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.84] - 2026-12-31
+
+### Added
+- **iOS like animation**: Tapping an unliked Feed or Reels Like button now triggers the iOS center heart animation over the post/Reel media frame (matching the default Instagram behavior) in addition to the spring bounce. Unliking and comment like buttons skip the big center heart.
+
 ## [0.1.83] - 2026-12-31
 
 ### Fixed

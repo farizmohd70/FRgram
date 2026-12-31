@@ -380,10 +380,24 @@ public final class IosLikeAnimation {
             return;
         }
 
-        // Single tap on a Like button -> crisp iOS spring bounce.
+        // Single tap on a Like button -> crisp iOS spring bounce + play iOS center heart on like.
         View likeBtn = findLikeButtonAt(activity, x, y);
         if (likeBtn != null) {
             bounceLikeButton(likeBtn);
+            if (!isCommentLikeButton(activity, likeBtn)) {
+                CharSequence desc = likeBtn.getContentDescription();
+                String low = desc != null ? desc.toString().trim().toLowerCase(Locale.US) : "";
+                boolean isAlreadyLiked = likeBtn.isSelected() || "unlike".equals(low);
+                if (!isAlreadyLiked) {
+                    ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
+                            ? (ViewGroup) activity.getWindow().getDecorView() : null;
+                    if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
+                        float[] center = findMediaCenterForLikeButton(activity, likeBtn, decor);
+                        suppressStockAndHushHearts(activity, decor);
+                        spawnIosHeart(activity, state, center[0], center[1], 0);
+                    }
+                }
+            }
             state.lastTapTimeMs = 0L;
             return;
         }
@@ -429,6 +443,73 @@ public final class IosLikeAnimation {
             state.lastTapY = y;
             state.lastTapTimeMs = now;
         }
+    }
+
+    private static boolean isCommentLikeButton(Activity activity, View v) {
+        int id = v.getId();
+        if (id != View.NO_ID && id > 0) {
+            try {
+                String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                return name.equals("row_comment_like_button");
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
+    private static float[] findMediaCenterForLikeButton(Activity activity, View likeBtn, ViewGroup decor) {
+        float fallbackX = decor.getWidth() * 0.5f;
+        float fallbackY = decor.getHeight() * 0.45f;
+        try {
+            float d = activity.getResources().getDisplayMetrics().density;
+            int minW = Math.round(180f * d);
+            int minH = Math.round(150f * d);
+            View cur = likeBtn;
+            android.view.ViewParent p = likeBtn.getParent();
+            for (int up = 0; up < 8 && p instanceof ViewGroup; up++, p = p.getParent()) {
+                ViewGroup g = (ViewGroup) p;
+                String cn = g.getClass().getName();
+                if (cn.contains("RecyclerView") || cn.contains("ListView")
+                        || cn.contains("ScrollView") || cn.contains("ViewPager")) {
+                    break;
+                }
+                View media = findMediaViewInside(activity, g, cur, minW, minH, 0);
+                if (media != null) {
+                    int[] loc = new int[2];
+                    media.getLocationOnScreen(loc);
+                    return new float[]{loc[0] + media.getWidth() * 0.5f, loc[1] + media.getHeight() * 0.5f};
+                }
+                cur = g;
+            }
+        } catch (Throwable ignored) {}
+        return new float[]{fallbackX, fallbackY};
+    }
+
+    private static View findMediaViewInside(Activity activity, View v, View exclude,
+                                            int minW, int minH, int depth) {
+        if (v == null || v == exclude || depth > 8 || v.getVisibility() != View.VISIBLE) return null;
+        if (v.getWidth() >= minW && v.getHeight() >= minH) {
+            int id = v.getId();
+            if (id != View.NO_ID && id > 0) {
+                try {
+                    String name = activity.getResources().getResourceEntryName(id);
+                    if ("media_group".equals(name)
+                            || "video_container".equals(name)
+                            || "row_feed_photo_imageview".equals(name)
+                            || "clips_video_container".equals(name)) {
+                        return v;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            if (v.getClass().getName().contains("MediaFrameLayout")) return v;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View found = findMediaViewInside(activity, g.getChildAt(i), exclude, minW, minH, depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void bounceLikeButton(final View v) {
