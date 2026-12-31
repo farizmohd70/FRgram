@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.86] - 2026-12-31
+
+### Updated
+- **Watch again & feedback blur**: Reduced **Watch again** background blur from `10dp` to `5dp`.
+
 ## [0.1.85] - 2026-12-31
 
 ### Added & Updated

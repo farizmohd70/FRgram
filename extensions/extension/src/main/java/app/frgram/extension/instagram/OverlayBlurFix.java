@@ -64,7 +64,7 @@ public final class OverlayBlurFix {
 
     private static final long SCAN_INTERVAL_MS = 180L;
     private static final int MAX_DEPTH = 36;
-    private static final float WATCH_BLUR_DP = 10f;
+    private static final float WATCH_BLUR_DP = 5f;
     private static final float TOMBSTONE_BLUR_DP = 22f;
 
     private static final String[] TOMBSTONE_PHRASES = {
