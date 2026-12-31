@@ -428,11 +428,14 @@ public final class IosLikeAnimation {
 
             // During an active continuous double-tap combo on Feed/Reels media, hold ACTION_DOWN
             // so Instagram cannot trigger pause/play, mute/unmute, or navigation on rapid taps.
+            // Never intercept HushGram double-tap skip zones.
             long sinceBurst = now - state.lastBurstTapTimeMs;
             boolean inComboWindow = state.lastBurstTapTimeMs > 0L
                     && sinceBurst >= 0L
                     && sinceBurst <= COMBO_WINDOW_MS;
-            if (inComboWindow && findLikeButtonAt(activity, x, y) == null && isTapOnMedia(activity, x, y)) {
+            if (inComboWindow && findLikeButtonAt(activity, x, y) == null
+                    && isTapOnMedia(activity, x, y)
+                    && !isInsideHushSkipZone(activity, x, y)) {
                 ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
                         ? (ViewGroup) activity.getWindow().getDecorView() : null;
                 if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
@@ -553,6 +556,13 @@ public final class IosLikeAnimation {
 
         if (inCombo || isDoubleTap) {
             state.lastTapTimeMs = 0L;
+            // Give HushGram double-tap skip (left/right thirds on Feed videos and Reels) priority:
+            // never spawn a heart, never suppress, and never cancel/consume skip gestures.
+            if (isInsideHushSkipZone(activity, x, y)) {
+                state.comboCount = 0;
+                state.lastBurstTapTimeMs = 0L;
+                return false;
+            }
             ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
                     ? (ViewGroup) activity.getWindow().getDecorView() : null;
             if (decor == null) return wasConsumingCombo;
@@ -640,35 +650,57 @@ public final class IosLikeAnimation {
     private static boolean lithoLikeMethodsResolved;
     private static Method lithoGetContentDescriptions;
     private static Method lithoGetDrawables;
+    private static android.graphics.Bitmap heartProbeBitmap;
+    private static Canvas heartProbeCanvas;
 
     private static boolean isLikeButtonInLikedState(Activity activity, View v) {
         if (v == null) return false;
         if (isLikeSubtreeLiked(v, 0)) return true;
 
-        // On Reels and Litho UFI rows, selected/contentDescription may live on a small parent wrapper.
+        // On Reels, selected/contentDescription may live on a right-rail button column wrapper
+        // that includes the heart icon AND its like count label (taller than 92dp).
         float d = activity != null ? activity.getResources().getDisplayMetrics().density : 2.5f;
-        int maxParent = Math.round(92f * d);
+        int maxParentW = Math.round(110f * d);
+        int maxParentH = Math.round(150f * d);
         android.view.ViewParent p = v.getParent();
-        for (int up = 0; up < 2 && p instanceof ViewGroup; up++, p = p.getParent()) {
+        for (int up = 0; up < 3 && p instanceof ViewGroup; up++, p = p.getParent()) {
             ViewGroup g = (ViewGroup) p;
-            if (g.getWidth() > maxParent || g.getHeight() > maxParent) break;
+            if (g.getWidth() > maxParentW || g.getHeight() > maxParentH) break;
             if (g.isSelected() || g.isActivated()) return true;
             if (isLikedDescription(g.getContentDescription())) return true;
+            if (isAccessibilityLiked(g)) return true;
             if (isLithoComponentLiked(g)) return true;
         }
         return false;
     }
 
     private static boolean isLikeSubtreeLiked(View v, int depth) {
-        if (v == null || depth > 5) return false;
+        if (v == null || depth > 6) return false;
         if (v.isSelected() || v.isActivated()) return true;
         if (isLikedDescription(v.getContentDescription())) return true;
+        if (isAccessibilityLiked(v)) return true;
         if (v instanceof ImageView && isImageViewLiked((ImageView) v)) return true;
         if (isLithoComponentLiked(v)) return true;
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
                 if (isLikeSubtreeLiked(g.getChildAt(i), depth + 1)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAccessibilityLiked(View v) {
+        android.view.accessibility.AccessibilityNodeInfo info = null;
+        try {
+            info = v.createAccessibilityNodeInfo();
+            if (info == null) return false;
+            if (info.isSelected() || info.isChecked()) return true;
+            if (isLikedDescription(info.getContentDescription())) return true;
+        } catch (Throwable ignored) {
+        } finally {
+            if (info != null) {
+                try { info.recycle(); } catch (Throwable ignored) {}
             }
         }
         return false;
@@ -683,6 +715,7 @@ public final class IosLikeAnimation {
                 || low.startsWith("liked ")
                 || low.startsWith("liked.")
                 || low.startsWith("liked,")
+                || low.startsWith("liked:")
                 || low.contains("double tap to unlike");
     }
 
@@ -710,7 +743,54 @@ public final class IosLikeAnimation {
                 }
             }
         }
-        return isColorFilterChromatic(dr.getColorFilter());
+        if (isColorFilterChromatic(dr.getColorFilter())) return true;
+        if (isHeartDrawableCenterFilled(dr)) return true;
+        return false;
+    }
+
+    /**
+     * Definitive filled-vs-outline heart test for Reels & Feed icon drawables that swap vector
+     * assets without setting isSelected() or a ColorFilter: an outline heart is hollow (alpha~0)
+     * at its center, while a liked filled heart is solid opaque at its center.
+     */
+    private static boolean isHeartDrawableCenterFilled(android.graphics.drawable.Drawable dr) {
+        try {
+            if (dr instanceof android.graphics.drawable.ColorDrawable
+                    || dr instanceof android.graphics.drawable.GradientDrawable
+                    || dr instanceof android.graphics.drawable.ShapeDrawable) {
+                return false;
+            }
+            android.graphics.Rect origBounds = dr.copyBounds();
+            int iw = origBounds.width() > 0 ? origBounds.width() : dr.getIntrinsicWidth();
+            int ih = origBounds.height() > 0 ? origBounds.height() : dr.getIntrinsicHeight();
+            if (iw <= 0 || ih <= 0) return false;
+            // Only probe square-ish icon drawables.
+            float ratio = (float) iw / (float) ih;
+            if (ratio < 0.7f || ratio > 1.4f) return false;
+
+            if (heartProbeBitmap == null) {
+                heartProbeBitmap = android.graphics.Bitmap.createBitmap(
+                        24, 24, android.graphics.Bitmap.Config.ARGB_8888);
+                heartProbeCanvas = new Canvas(heartProbeBitmap);
+            }
+            heartProbeBitmap.eraseColor(Color.TRANSPARENT);
+            dr.setBounds(0, 0, 24, 24);
+            dr.draw(heartProbeCanvas);
+            dr.setBounds(origBounds);
+
+            int a1 = Color.alpha(heartProbeBitmap.getPixel(12, 11));
+            int a2 = Color.alpha(heartProbeBitmap.getPixel(12, 12));
+            int a3 = Color.alpha(heartProbeBitmap.getPixel(12, 13));
+            // Reject solid full-square backgrounds/masks: check outer corners are transparent.
+            int cornerA = Math.max(
+                    Math.max(Color.alpha(heartProbeBitmap.getPixel(1, 1)),
+                            Color.alpha(heartProbeBitmap.getPixel(22, 1))),
+                    Math.max(Color.alpha(heartProbeBitmap.getPixel(1, 22)),
+                            Color.alpha(heartProbeBitmap.getPixel(22, 22))));
+            return cornerA < 40 && a1 >= 180 && a2 >= 180 && a3 >= 180;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static boolean isColorFilterChromatic(android.graphics.ColorFilter cf) {
@@ -720,22 +800,32 @@ public final class IosLikeAnimation {
                 return isChromatic(((android.graphics.BlendModeColorFilter) cf).getColor());
             }
             if (cf instanceof android.graphics.PorterDuffColorFilter) {
-                Method m = cf.getClass().getMethod("getColor");
-                Object res = m.invoke(cf);
-                if (res instanceof Integer) return isChromatic((Integer) res);
+                try {
+                    Method m = cf.getClass().getMethod("getColor");
+                    Object res = m.invoke(cf);
+                    if (res instanceof Integer) return isChromatic((Integer) res);
+                } catch (Throwable ignored) {
+                    Field f = cf.getClass().getDeclaredField("mColor");
+                    f.setAccessible(true);
+                    Object res = f.get(cf);
+                    if (res instanceof Integer) return isChromatic((Integer) res);
+                }
             }
         } catch (Throwable ignored) {}
         return false;
     }
 
+    private static void ensureLithoLikeMethods(Class<?> cls) {
+        if (lithoLikeMethodsResolved) return;
+        lithoLikeMethodsResolved = true;
+        try { lithoGetContentDescriptions = cls.getMethod("getContentDescriptions"); } catch (Throwable ignored) {}
+        try { lithoGetDrawables = cls.getMethod("getDrawables"); } catch (Throwable ignored) {}
+    }
+
     private static boolean isLithoComponentLiked(View v) {
         if (!v.getClass().getName().contains("ComponentHost")) return false;
         try {
-            if (!lithoLikeMethodsResolved) {
-                lithoLikeMethodsResolved = true;
-                try { lithoGetContentDescriptions = v.getClass().getMethod("getContentDescriptions"); } catch (Throwable ignored) {}
-                try { lithoGetDrawables = v.getClass().getMethod("getDrawables"); } catch (Throwable ignored) {}
-            }
+            ensureLithoLikeMethods(v.getClass());
             if (lithoGetContentDescriptions != null) {
                 Object obj = lithoGetContentDescriptions.invoke(v);
                 if (obj instanceof List<?>) {
@@ -984,23 +1074,166 @@ public final class IosLikeAnimation {
                 }
             } catch (Throwable ignored) {}
         }
-        CharSequence desc = v.getContentDescription();
-        if (desc != null && desc.length() > 0 && desc.length() <= 40) {
-            String low = desc.toString().trim().toLowerCase(Locale.US);
-            if (low.contains("comment") || low.contains("story")
-                    || low.contains("like count") || low.contains("like number")
-                    || low.startsWith("liked by") || low.equals("likes")) {
-                return false;
-            }
-            if (low.equals("like") || low.equals("unlike") || low.equals("liked")
-                    || low.equals("like button") || low.contains("remove like")
-                    || low.startsWith("like,") || low.startsWith("like ")
-                    || low.startsWith("liked,") || low.startsWith("liked ")
-                    || low.startsWith("unlike,") || low.startsWith("unlike ")) {
-                boolean isLitho = v.getClass().getName().contains("ComponentHost");
-                if (v instanceof ImageView || v.isClickable() || isLitho) {
-                    return true;
+        boolean isLitho = v.getClass().getName().contains("ComponentHost");
+        if (matchesLikeButtonDesc(v.getContentDescription())
+                && (v instanceof ImageView || v.isClickable() || isLitho)) {
+            return true;
+        }
+        if (isLitho) {
+            try {
+                ensureLithoLikeMethods(v.getClass());
+                if (lithoGetContentDescriptions != null) {
+                    Object obj = lithoGetContentDescriptions.invoke(v);
+                    if (obj instanceof List<?>) {
+                        List<?> list = (List<?>) obj;
+                        for (int i = 0; i < list.size(); i++) {
+                            Object item = list.get(i);
+                            if (item instanceof CharSequence && matchesLikeButtonDesc((CharSequence) item)) {
+                                return true;
+                            }
+                        }
+                    }
                 }
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
+    private static boolean matchesLikeButtonDesc(CharSequence desc) {
+        if (desc == null || desc.length() == 0 || desc.length() > 40) return false;
+        String low = desc.toString().trim().toLowerCase(Locale.US);
+        if (low.contains("comment") || low.contains("story")
+                || low.contains("like count") || low.contains("like number")
+                || low.startsWith("liked by") || low.equals("likes")) {
+            return false;
+        }
+        return low.equals("like") || low.equals("unlike") || low.equals("liked")
+                || low.equals("like button") || low.contains("remove like")
+                || low.startsWith("like,") || low.startsWith("like ")
+                || low.startsWith("liked,") || low.startsWith("liked ")
+                || low.startsWith("liked:")
+                || low.startsWith("unlike,") || low.startsWith("unlike ");
+    }
+
+    private static boolean hushSkipResolved;
+    private static Method feedSkipWantedMethod;
+    private static Method reelSkipOnMethod;
+    private static Method reelSkipEdgeMethod;
+
+    private static void ensureHushSkipMethods() {
+        if (hushSkipResolved) return;
+        hushSkipResolved = true;
+        try {
+            Class<?> feedCls = Class.forName("app.hushgram.extension.instagram.feed.FeedDoubleTapSkip");
+            feedSkipWantedMethod = feedCls.getDeclaredMethod("wanted");
+            feedSkipWantedMethod.setAccessible(true);
+        } catch (Throwable ignored) {}
+        try {
+            Class<?> reelCls = Class.forName("app.hushgram.extension.instagram.reels.ReelSkip");
+            reelSkipOnMethod = reelCls.getDeclaredMethod("on");
+            reelSkipOnMethod.setAccessible(true);
+            try {
+                reelSkipEdgeMethod = reelCls.getDeclaredMethod("edge", float.class);
+                reelSkipEdgeMethod.setAccessible(true);
+            } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean isFeedDoubleTapSkipEnabled() {
+        ensureHushSkipMethods();
+        if (feedSkipWantedMethod == null) return false;
+        try {
+            Object res = feedSkipWantedMethod.invoke(null);
+            return Boolean.TRUE.equals(res);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isReelDoubleTapSkipEnabled() {
+        ensureHushSkipMethods();
+        if (reelSkipOnMethod == null) return false;
+        try {
+            Object res = reelSkipOnMethod.invoke(null);
+            return Boolean.TRUE.equals(res);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static float getReelSkipEdgeFraction() {
+        ensureHushSkipMethods();
+        if (reelSkipEdgeMethod != null) {
+            try {
+                Object res = reelSkipEdgeMethod.invoke(null, 0f);
+                if (res instanceof Float) {
+                    float f = (Float) res;
+                    if (f > 0.05f && f < 0.49f) return f;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return 1f / 3f;
+    }
+
+    private static boolean isInsideHushSkipZone(Activity activity, float rawX, float rawY) {
+        try {
+            boolean feedSkip = isFeedDoubleTapSkipEnabled();
+            boolean reelSkip = isReelDoubleTapSkipEnabled();
+            if (!feedSkip && !reelSkip) return false;
+
+            View content = activity.findViewById(android.R.id.content);
+            if (!(content instanceof ViewGroup)) return false;
+            int[] loc = new int[2];
+            float d = activity.getResources().getDisplayMetrics().density;
+            int minMedia = Math.round(180f * d);
+            View media = findMediaViewAt(activity, content, rawX, rawY, loc, minMedia, 0);
+            if (media == null || media.getWidth() <= 0) return false;
+
+            boolean isReel = isInsideReelsPager(activity, media);
+            if (isReel) {
+                if (!reelSkip) return false;
+                float edge = getReelSkipEdgeFraction();
+                media.getLocationOnScreen(loc);
+                float relX = (rawX - loc[0]) / (float) media.getWidth();
+                return relX <= edge || relX >= (1f - edge);
+            } else {
+                if (!feedSkip || !hasVideoSurface(media, 0)) return false;
+                media.getLocationOnScreen(loc);
+                float relX = (rawX - loc[0]) / (float) media.getWidth();
+                return relX <= (1f / 3f) || relX >= (2f / 3f);
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isInsideReelsPager(Activity activity, View v) {
+        View cur = v;
+        for (int up = 0; up < 16 && cur != null; up++) {
+            int id = cur.getId();
+            if (id == android.R.id.content) break;
+            if (id != View.NO_ID && id > 0) {
+                try {
+                    String name = activity.getResources().getResourceEntryName(id);
+                    if ("clips_viewer_view_pager".equals(name)
+                            || "clips_video_container".equals(name)) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            android.view.ViewParent p = cur.getParent();
+            cur = (p instanceof View) ? (View) p : null;
+        }
+        return false;
+    }
+
+    private static boolean hasVideoSurface(View v, int depth) {
+        if (v == null || depth > 10 || v.getVisibility() != View.VISIBLE) return false;
+        if (v instanceof android.view.TextureView || v instanceof android.view.SurfaceView) return true;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                if (hasVideoSurface(g.getChildAt(i), depth + 1)) return true;
             }
         }
         return false;
@@ -1013,20 +1246,20 @@ public final class IosLikeAnimation {
             int[] loc = new int[2];
             float d = activity.getResources().getDisplayMetrics().density;
             int minMedia = Math.round(180f * d);
-            return hasMediaAt(activity, content, rawX, rawY, loc, minMedia, 0);
+            return findMediaViewAt(activity, content, rawX, rawY, loc, minMedia, 0) != null;
         } catch (Throwable ignored) {
             return false;
         }
     }
 
-    private static boolean hasMediaAt(Activity activity, View v, float rawX, float rawY,
-                                      int[] loc, int minMedia, int depth) {
-        if (depth > 32 || v == null || v.getVisibility() != View.VISIBLE) return false;
-        if (v.getWidth() <= 0 || v.getHeight() <= 0) return false;
+    private static View findMediaViewAt(Activity activity, View v, float rawX, float rawY,
+                                        int[] loc, int minMedia, int depth) {
+        if (depth > 32 || v == null || v.getVisibility() != View.VISIBLE) return null;
+        if (v.getWidth() <= 0 || v.getHeight() <= 0) return null;
         v.getLocationOnScreen(loc);
         if (rawX < loc[0] || rawX > loc[0] + v.getWidth()
                 || rawY < loc[1] || rawY > loc[1] + v.getHeight()) {
-            return false;
+            return null;
         }
         if (v.getWidth() >= minMedia && v.getHeight() >= minMedia) {
             int id = v.getId();
@@ -1038,23 +1271,24 @@ public final class IosLikeAnimation {
                             || "row_feed_photo_imageview".equals(name)
                             || "clips_viewer_view_pager".equals(name)
                             || "clips_video_container".equals(name)) {
-                        return !isInsideBlockedSurface(activity, v);
+                        return isInsideBlockedSurface(activity, v) ? null : v;
                     }
                 } catch (Throwable ignored) {}
             }
             if (v.getClass().getName().contains("MediaFrameLayout")) {
-                return !isInsideBlockedSurface(activity, v);
+                return isInsideBlockedSurface(activity, v) ? null : v;
             }
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = g.getChildCount() - 1; i >= 0; i--) {
-                if (hasMediaAt(activity, g.getChildAt(i), rawX, rawY, loc, minMedia, depth + 1)) {
-                    return true;
+                View found = findMediaViewAt(activity, g.getChildAt(i), rawX, rawY, loc, minMedia, depth + 1);
+                if (found != null) {
+                    return found;
                 }
             }
         }
-        return false;
+        return null;
     }
 
     private static void suppressStockAndHushHearts(final Activity activity, final ViewGroup decor) {
@@ -1207,47 +1441,148 @@ public final class IosLikeAnimation {
      * Resolves HushGram's active accent color via Settings reflection first, then falls back
      * to reading a tinted Like/Save icon on screen, and finally a crisp cyan-teal fallback.
      */
-    public static int resolveHushGramAccentColor(Activity activity) {
-        if (!hushAccentResolved) {
-            hushAccentResolved = true;
+    private static boolean hushColorApiResolved;
+    private static Method hushPickedMethod;
+    private static Field hushHueFillField;
+    private static Field hushHueLinkOnDarkField;
+    private static Method hushCustomSavedMethod;
+    private static Field hushCustomSettingField;
+    private static Field hushHueSettingField;
+    private static Method hushSettingGetMethod;
+
+    private static void ensureHushColorApi() {
+        if (hushColorApiResolved) return;
+        hushColorApiResolved = true;
+        try {
+            Class<?> accentCls = Class.forName("app.hushgram.extension.instagram.misc.AccentColor");
+            hushPickedMethod = accentCls.getDeclaredMethod("picked");
+            hushPickedMethod.setAccessible(true);
+        } catch (Throwable ignored) {}
+        try {
+            Class<?> hueCls = Class.forName("app.hushgram.extension.instagram.misc.AccentHue");
             try {
-                Class<?> cls = Class.forName(HUSHGRAM_SETTINGS_CLASS);
-                String[] candidates = {
-                        "ACCENT_COLOR", "ACCENT_COLOR_VALUE", "ACCENT", "THEME_ACCENT_COLOR"
-                };
-                for (String fieldName : candidates) {
-                    try {
-                        Field f = cls.getDeclaredField(fieldName);
-                        f.setAccessible(true);
-                        hushAccentField = f;
-                        Object obj = f.get(null);
-                        if (obj != null && !(obj instanceof Integer)) {
-                            hushAccentGetMethod = obj.getClass().getMethod("get");
-                        }
-                        break;
-                    } catch (NoSuchFieldException ignored) {}
-                }
+                hushHueFillField = hueCls.getDeclaredField("fill");
+                hushHueFillField.setAccessible(true);
             } catch (Throwable ignored) {}
-        }
-        if (hushAccentField != null) {
             try {
-                Object obj = hushAccentField.get(null);
-                if (obj instanceof Integer) {
-                    int c = (Integer) obj;
-                    if ((c & 0x00FFFFFF) != 0) return c | 0xFF000000;
-                } else if (obj != null && hushAccentGetMethod != null) {
-                    Object val = hushAccentGetMethod.invoke(obj);
-                    Integer parsed = parseColorObject(val);
+                hushHueLinkOnDarkField = hueCls.getDeclaredField("linkOnDark");
+                hushHueLinkOnDarkField.setAccessible(true);
+            } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {}
+        try {
+            Class<?> customCls = Class.forName("app.hushgram.extension.instagram.misc.CustomAccent");
+            hushCustomSavedMethod = customCls.getDeclaredMethod("saved");
+            hushCustomSavedMethod.setAccessible(true);
+        } catch (Throwable ignored) {}
+        try {
+            Class<?> settingsCls = Class.forName(HUSHGRAM_SETTINGS_CLASS);
+            try {
+                hushCustomSettingField = settingsCls.getDeclaredField("ACCENT_CUSTOM");
+                hushCustomSettingField.setAccessible(true);
+            } catch (Throwable ignored) {}
+            try {
+                hushHueSettingField = settingsCls.getDeclaredField("ACCENT_HUE");
+                hushHueSettingField.setAccessible(true);
+            } catch (Throwable ignored) {}
+            Object sample = hushHueSettingField != null ? hushHueSettingField.get(null)
+                    : (hushCustomSettingField != null ? hushCustomSettingField.get(null) : null);
+            if (sample != null) {
+                hushSettingGetMethod = sample.getClass().getMethod("get");
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Resolves HushGram's active accent color from its live AccentColor / CustomAccent /
+     * Settings APIs first, then falls back to sampling a tinted Feed/Reels icon on screen.
+     */
+    public static int resolveHushGramAccentColor(Activity activity) {
+        ensureHushColorApi();
+
+        // 1) Primary source of truth: AccentColor.picked() -> AccentHue.fill / CustomAccent.saved()
+        if (hushPickedMethod != null) {
+            try {
+                Object hue = hushPickedMethod.invoke(null);
+                if (hue instanceof Enum<?>) {
+                    String name = ((Enum<?>) hue).name().toUpperCase(Locale.US);
+                    if ("CUSTOM".equals(name) || "WALLPAPER".equals(name)) {
+                        Integer saved = readCustomSavedColor();
+                        if (saved != null) return saved;
+                    }
+                    if (hushHueFillField != null) {
+                        int c = hushHueFillField.getInt(hue);
+                        if ((c & 0x00FFFFFF) != 0) return c | 0xFF000000;
+                    }
+                    if (hushHueLinkOnDarkField != null) {
+                        int c = hushHueLinkOnDarkField.getInt(hue);
+                        if ((c & 0x00FFFFFF) != 0) return c | 0xFF000000;
+                    }
+                    Integer parsed = parseColorObject(hue);
                     if (parsed != null) return parsed;
                 }
             } catch (Throwable ignored) {}
         }
 
-        // Fallback: inspect tinted Feed/Reels icon directly on screen so it always matches HushGram.
+        // 2) Fallback: Settings.ACCENT_HUE / Settings.ACCENT_CUSTOM
+        if (hushSettingGetMethod != null) {
+            try {
+                if (hushHueSettingField != null) {
+                    Object setting = hushHueSettingField.get(null);
+                    if (setting != null) {
+                        Object val = hushSettingGetMethod.invoke(setting);
+                        if (val instanceof Enum<?>) {
+                            String n = ((Enum<?>) val).name().toUpperCase(Locale.US);
+                            if ("CUSTOM".equals(n) || "WALLPAPER".equals(n)) {
+                                Integer saved = readCustomSavedColor();
+                                if (saved != null) return saved;
+                            }
+                            if (hushHueFillField != null && val.getClass().getName().endsWith("AccentHue")) {
+                                int c = hushHueFillField.getInt(val);
+                                if ((c & 0x00FFFFFF) != 0) return c | 0xFF000000;
+                            }
+                            Integer parsed = parseColorObject(val);
+                            if (parsed != null) return parsed;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+            try {
+                if (hushCustomSettingField != null) {
+                    Object setting = hushCustomSettingField.get(null);
+                    if (setting != null) {
+                        Integer parsed = parseColorObject(hushSettingGetMethod.invoke(setting));
+                        if (parsed != null) return parsed;
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        // 3) Fallback: inspect tinted Feed/Reels icon directly on screen.
         int screenTint = sampleTintedIconColor(activity);
         if (screenTint != 0) return screenTint;
 
-        return 0xFF22D3EE; // Crisp HushGram teal-cyan fallback
+        return 0xFF00838F; // HushGram default TEAL fill
+    }
+
+    private static Integer readCustomSavedColor() {
+        if (hushCustomSavedMethod != null) {
+            try {
+                Object val = hushCustomSavedMethod.invoke(null);
+                if (val instanceof Integer) {
+                    int c = (Integer) val;
+                    if ((c & 0x00FFFFFF) != 0) return c | 0xFF000000;
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (hushCustomSettingField != null && hushSettingGetMethod != null) {
+            try {
+                Object setting = hushCustomSettingField.get(null);
+                if (setting != null) {
+                    return parseColorObject(hushSettingGetMethod.invoke(setting));
+                }
+            } catch (Throwable ignored) {}
+        }
+        return null;
     }
 
     private static Integer parseColorObject(Object val) {

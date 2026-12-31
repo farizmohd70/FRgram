@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -11,6 +12,11 @@ import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.DrawableWrapper;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -33,8 +39,9 @@ import java.util.WeakHashMap;
 
 /**
  * Scales Feed activity bubbles (like, repost, etc.) to one of 4 user-selected sizes
- * (1 larger, 3 smaller), applies HushGram's live accent color to bubble icons, and
- * strictly excludes feed author names, headers, captions, and UFI controls.
+ * (1 larger, 3 smaller), applies HushGram's live accent color consistently across
+ * bubble badges/icons (with background-only accent + contrasting inner symbol for repost
+ * and layered badges), and strictly excludes feed author names, headers, captions, and UFI controls.
  */
 public final class ActivityBubbleSize {
 
@@ -77,6 +84,7 @@ public final class ActivityBubbleSize {
 
     private static boolean lithoResolved;
     private static Method lithoGetDrawables;
+    private static Method lithoGetContentDescriptions;
 
     private static final int[] ROOT_LOC = new int[2];
     private static final int[] TMP_LOC = new int[2];
@@ -85,7 +93,10 @@ public final class ActivityBubbleSize {
     private static final List<ViewGroup> postMediaBuf = new ArrayList<>(6);
     private static final List<View> bubbleBuf = new ArrayList<>(10);
     private static final Set<View> scaledViews = Collections.newSetFromMap(new WeakHashMap<>());
-    private static final WeakHashMap<View, Integer> appliedAccents = new WeakHashMap<>();
+    private static final WeakHashMap<ImageView, Integer> appliedImgAccents = new WeakHashMap<>();
+    private static final WeakHashMap<Drawable, Integer> appliedDrAccents = new WeakHashMap<>();
+    private static final WeakHashMap<View, Integer> appliedBgAccents = new WeakHashMap<>();
+    private static final WeakHashMap<View, Drawable> origBgs = new WeakHashMap<>();
     private static final WeakHashMap<ImageView, ColorFilter> origImgFilters = new WeakHashMap<>();
     private static final WeakHashMap<Drawable, ColorFilter> origDrFilters = new WeakHashMap<>();
     private static final WeakHashMap<Activity, ViewTreeObserver.OnPreDrawListener> watchers =
@@ -202,7 +213,16 @@ public final class ActivityBubbleSize {
             }
         }
         origDrFilters.clear();
-        appliedAccents.clear();
+        for (java.util.Map.Entry<View, Drawable> e : origBgs.entrySet()) {
+            View v = e.getKey();
+            if (v != null) {
+                try { v.setBackground(e.getValue()); } catch (Throwable ignored) {}
+            }
+        }
+        origBgs.clear();
+        appliedImgAccents.clear();
+        appliedDrAccents.clear();
+        appliedBgAccents.clear();
     }
 
     private static void attach(final Activity activity) {
@@ -434,81 +454,329 @@ public final class ActivityBubbleSize {
                 b.setScaleY(scale);
             }
             scaledViews.add(b);
-            applyBubbleAccent(b, accentColor, d);
+            applyBubbleAccent(activity, b, accentColor, d);
         }
     }
 
-    private static void applyBubbleAccent(View bubble, int accentColor, float d) {
-        Integer prev = appliedAccents.get(bubble);
-        if (prev != null && prev == accentColor) return;
-        appliedAccents.put(bubble, accentColor);
-        PorterDuffColorFilter cf = new PorterDuffColorFilter(accentColor, PorterDuff.Mode.SRC_IN);
-        tintBubbleIcons(bubble, cf, Math.round(28f * d), 0);
+    private static int contrastingIconColor(int bgColor) {
+        double lum = 0.299 * Color.red(bgColor)
+                + 0.587 * Color.green(bgColor)
+                + 0.114 * Color.blue(bgColor);
+        return lum > 165.0 ? 0xFF14171A : 0xFFFFFFFF;
     }
 
-    private static void tintBubbleIcons(View v, PorterDuffColorFilter cf, int maxIconPx, int depth) {
-        if (v == null || depth > 6 || v.getVisibility() != View.VISIBLE) return;
-        if (v instanceof ImageView) {
-            ImageView iv = (ImageView) v;
-            Drawable dr = iv.getDrawable();
-            if (isTintableBadgeDrawable(dr, iv.getWidth(), iv.getHeight(), maxIconPx)) {
-                if (!origImgFilters.containsKey(iv)) {
-                    origImgFilters.put(iv, iv.getColorFilter());
-                }
-                iv.setColorFilter(cf);
-            }
-            return;
+    private static void ensureLithoMethods(Class<?> cls) {
+        if (lithoResolved) return;
+        lithoResolved = true;
+        try { lithoGetDrawables = cls.getMethod("getDrawables"); } catch (Throwable ignored) {}
+        try { lithoGetContentDescriptions = cls.getMethod("getContentDescriptions"); } catch (Throwable ignored) {}
+    }
+
+    private static boolean isRepostElement(Activity activity, View v) {
+        if (v == null) return false;
+        int id = v.getId();
+        if (id != View.NO_ID && id > 0) {
+            try {
+                String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                if (name.contains("repost")) return true;
+            } catch (Throwable ignored) {}
+        }
+        CharSequence cd = v.getContentDescription();
+        if (cd != null && cd.toString().toLowerCase(Locale.US).contains("repost")) {
+            return true;
         }
         if (v.getClass().getName().contains("ComponentHost")) {
             try {
-                if (!lithoResolved) {
-                    lithoResolved = true;
-                    try { lithoGetDrawables = v.getClass().getMethod("getDrawables"); } catch (Throwable ignored) {}
-                }
-                if (lithoGetDrawables != null) {
-                    Object obj = lithoGetDrawables.invoke(v);
+                ensureLithoMethods(v.getClass());
+                if (lithoGetContentDescriptions != null) {
+                    Object obj = lithoGetContentDescriptions.invoke(v);
                     if (obj instanceof List<?>) {
                         List<?> list = (List<?>) obj;
                         for (int i = 0; i < list.size(); i++) {
                             Object item = list.get(i);
-                            if (item instanceof Drawable) {
-                                Drawable dr = (Drawable) item;
-                                Rect b = dr.getBounds();
-                                int bw = b != null ? b.width() : 0;
-                                int bh = b != null ? b.height() : 0;
-                                if (isTintableBadgeDrawable(dr, bw, bh, maxIconPx)) {
-                                    if (!origDrFilters.containsKey(dr)) {
-                                        origDrFilters.put(dr, dr.getColorFilter());
-                                    }
-                                    dr.setColorFilter(cf);
-                                    dr.invalidateSelf();
-                                }
+                            if (item instanceof CharSequence
+                                    && item.toString().toLowerCase(Locale.US).contains("repost")) {
+                                return true;
                             }
                         }
                     }
                 }
             } catch (Throwable ignored) {}
         }
+        return false;
+    }
+
+    private static boolean isAvatarView(Activity activity, View v) {
+        if (v == null) return false;
+        String cn = v.getClass().getName().toLowerCase(Locale.US);
+        if (cn.contains("avatar") || cn.contains("circularimageview")) return true;
+        int id = v.getId();
+        if (id != View.NO_ID && id > 0) {
+            try {
+                String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                if (name.contains("avatar") || name.contains("profile_pic") || name.contains("profile_image")) {
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        CharSequence cd = v.getContentDescription();
+        if (cd != null) {
+            String low = cd.toString().toLowerCase(Locale.US);
+            if (low.contains("profile picture") || low.contains("avatar")) return true;
+        }
+        return false;
+    }
+
+    private static void applyBubbleAccent(Activity activity, View bubble, int accentColor, float d) {
+        int contrastColor = contrastingIconColor(accentColor);
+        PorterDuffColorFilter accentCf = new PorterDuffColorFilter(accentColor, PorterDuff.Mode.SRC_IN);
+        PorterDuffColorFilter contrastCf = new PorterDuffColorFilter(contrastColor, PorterDuff.Mode.SRC_IN);
+        boolean bubbleIsRepost = isRepostElement(activity, bubble);
+        tintBubbleIcons(activity, bubble, accentColor, contrastColor, accentCf, contrastCf,
+                Math.round(36f * d), d, bubbleIsRepost, 0);
+    }
+
+    private static void tintDrawableSafe(Drawable dr, int color, PorterDuffColorFilter cf) {
+        if (dr == null) return;
+        Integer prev = appliedDrAccents.get(dr);
+        if (prev != null && prev == color) return;
+        if (!origDrFilters.containsKey(dr)) {
+            origDrFilters.put(dr, dr.getColorFilter());
+        }
+        appliedDrAccents.put(dr, color);
+        dr.setColorFilter(cf);
+        dr.invalidateSelf();
+    }
+
+    private static void tintViewBackgroundAccent(View v, int accentColor, float d) {
+        if (v == null) return;
+        Integer prev = appliedBgAccents.get(v);
+        if (prev != null && prev == accentColor) return;
+        Drawable bg = v.getBackground();
+        if (bg == null) return;
+        if (!origBgs.containsKey(v)) {
+            origBgs.put(v, bg);
+        }
+        appliedBgAccents.put(v, accentColor);
+        GradientDrawable oval = new GradientDrawable();
+        oval.setShape(GradientDrawable.OVAL);
+        oval.setColor(accentColor);
+        oval.setStroke(Math.max(1, Math.round(1f * d)), contrastingIconColor(accentColor) == 0xFFFFFFFF ? 0x33FFFFFF : 0x22000000);
+        v.setBackground(oval);
+    }
+
+    private static void ensureViewOvalAccentBackground(View v, int accentColor, float d) {
+        if (v == null) return;
+        Integer prev = appliedBgAccents.get(v);
+        if (prev != null && prev == accentColor) return;
+        if (!origBgs.containsKey(v)) {
+            origBgs.put(v, v.getBackground());
+        }
+        appliedBgAccents.put(v, accentColor);
+        GradientDrawable oval = new GradientDrawable();
+        oval.setShape(GradientDrawable.OVAL);
+        oval.setColor(accentColor);
+        oval.setStroke(Math.max(1, Math.round(1f * d)), contrastingIconColor(accentColor) == 0xFFFFFFFF ? 0x33FFFFFF : 0x22000000);
+        v.setBackground(oval);
+    }
+
+    private static boolean handleLayerDrawable(Drawable raw, int accentColor, int contrastColor,
+                                               PorterDuffColorFilter accentCf, PorterDuffColorFilter contrastCf) {
+        Drawable dr = raw;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && dr instanceof DrawableWrapper) {
+            Drawable wrapped = ((DrawableWrapper) dr).getDrawable();
+            if (wrapped != null) dr = wrapped;
+        }
+        if (!(dr instanceof LayerDrawable)) return false;
+        LayerDrawable ld = (LayerDrawable) dr;
+        int n = ld.getNumberOfLayers();
+        if (n < 2) return false;
+        // Bottom layer = background circle/pill -> HushGram accent color.
+        // Upper layer(s) = inner symbol (repost arrows, heart, etc.) -> readable contrasting color.
+        tintDrawableSafe(ld.getDrawable(0), accentColor, accentCf);
+        for (int i = 1; i < n; i++) {
+            Drawable inner = ld.getDrawable(i);
+            if (!isAvatarDrawable(inner)) {
+                tintDrawableSafe(inner, contrastColor, contrastCf);
+            }
+        }
+        return true;
+    }
+
+    private static void tintBubbleIcons(Activity activity, View v, int accentColor, int contrastColor,
+                                        PorterDuffColorFilter accentCf, PorterDuffColorFilter contrastCf,
+                                        int maxIconPx, float d, boolean inRepost, int depth) {
+        if (v == null || depth > 7 || v.getVisibility() != View.VISIBLE) return;
+        if (isAvatarView(activity, v)) return;
+        boolean isRepost = inRepost || isRepostElement(activity, v);
+
+        if (v instanceof ImageView) {
+            ImageView iv = (ImageView) v;
+            Drawable dr = iv.getDrawable();
+            if (dr == null || isAvatarDrawable(dr)) return;
+
+            int vw = iv.getWidth() > 0 ? iv.getWidth() : dr.getIntrinsicWidth();
+            int vh = iv.getHeight() > 0 ? iv.getHeight() : dr.getIntrinsicHeight();
+            if (vw <= 0 || vh <= 0 || vw > maxIconPx || vh > maxIconPx) return;
+
+            // Layered drawable (circle background + inner symbol): separate colors cleanly.
+            if (handleLayerDrawable(dr, accentColor, contrastColor, accentCf, contrastCf)) {
+                return;
+            }
+
+            Drawable bg = iv.getBackground();
+            if (bg != null) {
+                // Separate background pill/circle + inner glyph: accent background, contrasting symbol.
+                tintViewBackgroundAccent(iv, accentColor, d);
+                if (isPureGlyphDrawable(dr)) {
+                    Integer prev = appliedImgAccents.get(iv);
+                    if (prev == null || prev != contrastColor) {
+                        if (!origImgFilters.containsKey(iv)) origImgFilters.put(iv, iv.getColorFilter());
+                        appliedImgAccents.put(iv, contrastColor);
+                        iv.setColorFilter(contrastCf);
+                    }
+                }
+                return;
+            }
+
+            if (isRepost) {
+                // Never SRC_IN-tint the entire repost icon with the accent color.
+                if (isPureGlyphDrawable(dr)) {
+                    ensureViewOvalAccentBackground(iv, accentColor, d);
+                    Integer prev = appliedImgAccents.get(iv);
+                    if (prev == null || prev != contrastColor) {
+                        if (!origImgFilters.containsKey(iv)) origImgFilters.put(iv, iv.getColorFilter());
+                        appliedImgAccents.put(iv, contrastColor);
+                        iv.setColorFilter(contrastCf);
+                    }
+                } else {
+                    // Combined baked bitmap/badge: leave inner symbol intact, restore any old tint.
+                    if (origImgFilters.containsKey(iv)) {
+                        iv.setColorFilter(origImgFilters.get(iv));
+                        appliedImgAccents.remove(iv);
+                    }
+                }
+                return;
+            }
+
+            if (isPureGlyphDrawable(dr)) {
+                Integer prev = appliedImgAccents.get(iv);
+                if (prev == null || prev != accentColor) {
+                    if (!origImgFilters.containsKey(iv)) origImgFilters.put(iv, iv.getColorFilter());
+                    appliedImgAccents.put(iv, accentColor);
+                    iv.setColorFilter(accentCf);
+                }
+            }
+            return;
+        }
+
+        if (v.getClass().getName().contains("ComponentHost")) {
+            try {
+                ensureLithoMethods(v.getClass());
+                if (lithoGetDrawables != null) {
+                    Object obj = lithoGetDrawables.invoke(v);
+                    if (obj instanceof List<?>) {
+                        List<?> list = (List<?>) obj;
+                        // Pass 1: find if this ComponentHost mounts a small circle/pill background
+                        // alongside an icon glyph (very common in Instagram 460 Litho bubbles).
+                        Drawable bgShape = null;
+                        int bgArea = 0;
+                        for (int i = 0; i < list.size(); i++) {
+                            Object item = list.get(i);
+                            if (!(item instanceof Drawable)) continue;
+                            Drawable dr = (Drawable) item;
+                            if (isPillBackgroundDrawable(dr)) {
+                                int[] dim = drawableSize(dr);
+                                if (dim[0] > 0 && dim[1] > 0 && dim[0] <= maxIconPx + Math.round(6f * d)
+                                        && dim[1] <= maxIconPx + Math.round(6f * d)) {
+                                    int area = dim[0] * dim[1];
+                                    if (area > bgArea) {
+                                        bgArea = area;
+                                        bgShape = dr;
+                                    }
+                                }
+                            }
+                        }
+
+                        boolean hasSeparateBg = bgShape != null;
+                        if (hasSeparateBg) {
+                            tintDrawableSafe(bgShape, accentColor, accentCf);
+                        }
+
+                        for (int i = 0; i < list.size(); i++) {
+                            Object item = list.get(i);
+                            if (!(item instanceof Drawable)) continue;
+                            Drawable dr = (Drawable) item;
+                            if (dr == bgShape || isAvatarDrawable(dr)) continue;
+
+                            int[] dim = drawableSize(dr);
+                            if (dim[0] <= 0 || dim[1] <= 0 || dim[0] > maxIconPx || dim[1] > maxIconPx) continue;
+
+                            if (handleLayerDrawable(dr, accentColor, contrastColor, accentCf, contrastCf)) {
+                                continue;
+                            }
+
+                            if (!isPureGlyphDrawable(dr)) {
+                                // Combined baked bitmap/badge: do NOT flood with accentColor.
+                                if (origDrFilters.containsKey(dr)) {
+                                    dr.setColorFilter(origDrFilters.get(dr));
+                                    appliedDrAccents.remove(dr);
+                                    dr.invalidateSelf();
+                                }
+                                continue;
+                            }
+
+                            if (hasSeparateBg) {
+                                // Accent background + contrasting readable inner icon symbol.
+                                tintDrawableSafe(dr, contrastColor, contrastCf);
+                            } else if (isRepost) {
+                                ensureViewOvalAccentBackground(v, accentColor, d);
+                                tintDrawableSafe(dr, contrastColor, contrastCf);
+                            } else {
+                                tintDrawableSafe(dr, accentColor, accentCf);
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                tintBubbleIcons(g.getChildAt(i), cf, maxIconPx, depth + 1);
+                tintBubbleIcons(activity, g.getChildAt(i), accentColor, contrastColor,
+                        accentCf, contrastCf, maxIconPx, d, isRepost, depth + 1);
             }
         }
     }
 
-    private static boolean isTintableBadgeDrawable(Drawable dr, int w, int h, int maxIconPx) {
-        if (dr == null) return false;
-        // Never tint user profile avatars, photos, or rectangular background pills.
-        if (dr instanceof BitmapDrawable || dr instanceof ColorDrawable) return false;
+    private static int[] drawableSize(Drawable dr) {
+        Rect b = dr.getBounds();
+        int w = b != null && b.width() > 0 ? b.width() : dr.getIntrinsicWidth();
+        int h = b != null && b.height() > 0 ? b.height() : dr.getIntrinsicHeight();
+        return new int[]{w, h};
+    }
+
+    private static boolean isPillBackgroundDrawable(Drawable dr) {
+        return dr instanceof GradientDrawable
+                || dr instanceof ShapeDrawable
+                || dr instanceof ColorDrawable;
+    }
+
+    private static boolean isAvatarDrawable(Drawable dr) {
+        if (dr == null) return true;
         String cn = dr.getClass().getName();
-        if (cn.contains("Bitmap") || cn.contains("Circular") || cn.contains("Avatar")
-                || cn.contains("Profile") || cn.contains("Fresco") || cn.contains("Gradient")
-                || cn.contains("ShapeDrawable")) {
-            return false;
-        }
-        if (w <= 0 || h <= 0) return false;
-        return w <= maxIconPx && h <= maxIconPx;
+        return cn.contains("Circular") || cn.contains("Avatar")
+                || cn.contains("Profile") || cn.contains("Fresco");
+    }
+
+    private static boolean isPureGlyphDrawable(Drawable dr) {
+        if (dr == null) return false;
+        if (dr instanceof BitmapDrawable || isPillBackgroundDrawable(dr)) return false;
+        String cn = dr.getClass().getName();
+        return !cn.contains("Bitmap") && !cn.contains("Circular")
+                && !cn.contains("Avatar") && !cn.contains("Profile")
+                && !cn.contains("Fresco");
     }
 
     private static void collectBubbles(Activity activity, View v, int rw, int rh, int mediaBottom,

@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.95] - 2026-12-31
+
+### Fixed
+- **Reels unlike animation**: Added `AccessibilityNodeInfo` checked/selected/description checks, taller Reels right-rail wrapper checks (`110x150dp`), Litho `getContentDescriptions()` matching in `isLikeButtonView()`, `PorterDuffColorFilter.mColor` fallback, and a definitive filled-vs-outline heart center-pixel probe so unliking a Reel reliably plays the split-heart falling animation.
+- **HushGram double-tap skip priority**: Added `isInsideHushSkipZone()` querying `FeedDoubleTapSkip.wanted()` and `ReelSkip.on()`/`edge(F)` so double-taps in the left/right skip thirds pass straight through to HushGram without triggering the like heart or consuming the gesture.
+- **True HushGram accent colors**: Replaced the broken `Settings.ACCENT_COLOR` boolean lookup with `AccentColor.picked()` -> `AccentHue.fill` / `CustomAccent.saved()` (plus `Settings.ACCENT_HUE` / `ACCENT_CUSTOM` fallbacks) so all bubbles, Seekbar, and hearts follow HushGram's exact selected accent.
+- **Consistent activity bubbles & repost icon contrast**: Switched to per-drawable accent caching, handled `LayerDrawable` & `ComponentHost` pill-plus-glyph separation, preserved profile avatars, and kept repost/layered badges strictly background-accent with a crisp contrasting inner symbol.
+
 ## [0.1.94] - 2026-12-31
 
 ### UI, Theme & Double-Tap Improvements
