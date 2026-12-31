@@ -6,11 +6,15 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -34,17 +38,22 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Adds an authentic iOS-style Instagram like animation:
- * - Double-tapping a post or Reel pops a tilted coral-to-pink-to-magenta gradient heart
- *   with Core Animation-like spring overshoot, brief hold, soft float-up, and fade-out
- *   at the exact tap location, while gently suppressing the stock LikeActionView flash.
- * - Tapping a Like button triggers a snappy iOS spring bounce + crisp haptic tick.
+ * Authentic iOS-style Instagram like animation:
+ * - Suppresses Instagram's stock LikeActionView and HushGram's heart animation while active.
+ * - Follows HushGram's live accent color (or user-selected custom single/gradient preset).
+ * - Double-tap pops a tilted spring heart at the exact tap spot, holds briefly, then flies
+ *   smoothly all the way up off the top of the screen and fades away like iOS Instagram.
+ * - Single-tap on a Like button triggers a snappy iOS spring bounce + crisp haptic tick.
  *
  * Zero OnPreDrawListener / scroll overhead — runs strictly on user tap events.
  */
@@ -52,23 +61,85 @@ public final class IosLikeAnimation {
 
     private static final String PREFS_FILE = "frgram_settings";
     private static final String KEY_ENABLED = "ios_like_animation_enabled";
+    private static final String KEY_COLOR_MODE = "ios_like_color_mode";
+    private static final String KEY_SINGLE_PRESET = "ios_like_single_preset";
+    private static final String KEY_GRADIENT_PRESET = "ios_like_gradient_preset";
+
     private static final String LIKE_ACTION_CLASS = "com.instagram.ui.mediaactions.LikeActionView";
+    private static final String HUSHGRAM_SETTINGS_CLASS = "app.hushgram.extension.instagram.settings.Settings";
+
+    public static final int MODE_HUSH_GRADIENT = 0;
+    public static final int MODE_HUSH_SINGLE = 1;
+    public static final int MODE_CUSTOM_GRADIENT = 2;
+    public static final int MODE_CUSTOM_SINGLE = 3;
+
+    public static final String[] COLOR_MODE_LABELS = {
+            "HushGram (Gradient)",
+            "HushGram (Single)",
+            "Custom Gradient",
+            "Custom Single"
+    };
+
+    public static final String[] SINGLE_COLOR_LABELS = {
+            "iOS Red",
+            "Hot Pink",
+            "Cyan",
+            "Purple",
+            "Emerald",
+            "Gold"
+    };
+
+    public static final int[] SINGLE_COLORS = {
+            0xFFFF3040,
+            0xFFFF2E63,
+            0xFF22D3EE,
+            0xFFA855F7,
+            0xFF10B981,
+            0xFFFBBF24
+    };
+
+    public static final String[] GRADIENT_LABELS = {
+            "iOS Coral → Pink → Magenta",
+            "Cyan → Blue",
+            "Sunset (Amber → Rose)",
+            "Violet → Pink",
+            "Emerald → Cyan",
+            "Gold → Orange"
+    };
+
+    public static final int[][] GRADIENT_COLORS = {
+            {0xFFFF5E5B, 0xFFFF2E63, 0xFFD62976},
+            {0xFF67E8F9, 0xFF22D3EE, 0xFF3B82F6},
+            {0xFFFDE047, 0xFFFB7185, 0xFFE11D48},
+            {0xFFC084FC, 0xFF8B5CF6, 0xFFEC4899},
+            {0xFF34D399, 0xFF10B981, 0xFF06B6D4},
+            {0xFFFEF08A, 0xFFF59E0B, 0xFFF97316}
+    };
 
     private static final long DOUBLE_TAP_MAX_MS = 320L;
     private static final long DOUBLE_TAP_MIN_MS = 40L;
     private static final float MAX_TAP_MOVE_DP = 18f;
+    private static final long SUPPRESS_MS = 1050L;
 
     private static volatile boolean patchInstalled;
     private static volatile boolean callbacksInstalled;
     private static volatile Context appContext;
     private static volatile Boolean cachedEnabled;
+    private static volatile Integer cachedMode;
+    private static volatile Integer cachedSingleIdx;
+    private static volatile Integer cachedGradIdx;
     private static int tiltSign = 1;
 
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final WeakHashMap<Activity, TouchState> states = new WeakHashMap<>();
+    private static final Set<View> suppressedHearts = Collections.newSetFromMap(new WeakHashMap<>());
+    private static Runnable restoreSuppressTask;
+
+    private static boolean hushAccentResolved;
+    private static Field hushAccentField;
+    private static Method hushAccentGetMethod;
 
     private static final class TouchState {
-        boolean windowWrapped;
         float downX;
         float downY;
         long downTimeMs;
@@ -114,26 +185,90 @@ public final class IosLikeAnimation {
         }
     }
 
+    private static SharedPreferences prefs(Context context) {
+        Context c = context != null ? context : appContext;
+        return c == null ? null : c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
+    }
+
     public static boolean isEnabled(Context context) {
         Boolean cached = cachedEnabled;
         if (cached != null) return cached;
-        Context c = context != null ? context : appContext;
-        if (c == null) return true;
-        boolean val = c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                .getBoolean(KEY_ENABLED, true);
+        SharedPreferences p = prefs(context);
+        if (p == null) return true;
+        boolean val = p.getBoolean(KEY_ENABLED, true);
         cachedEnabled = val;
         return val;
     }
 
     public static void setEnabled(Context context, boolean enabled) {
         cachedEnabled = enabled;
-        Context c = context != null ? context : appContext;
-        if (c != null) {
-            c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean(KEY_ENABLED, enabled)
-                    .apply();
+        SharedPreferences p = prefs(context);
+        if (p != null) {
+            p.edit().putBoolean(KEY_ENABLED, enabled).apply();
         }
+        if (!enabled) {
+            restoreSuppressedHearts();
+        }
+    }
+
+    public static int getColorMode(Context context) {
+        Integer cached = cachedMode;
+        if (cached != null) return clamp(cached, COLOR_MODE_LABELS.length);
+        SharedPreferences p = prefs(context);
+        int val = p == null ? MODE_HUSH_GRADIENT : clamp(p.getInt(KEY_COLOR_MODE, MODE_HUSH_GRADIENT), COLOR_MODE_LABELS.length);
+        cachedMode = val;
+        return val;
+    }
+
+    public static void setColorMode(Context context, int mode) {
+        int val = clamp(mode, COLOR_MODE_LABELS.length);
+        cachedMode = val;
+        SharedPreferences p = prefs(context);
+        if (p != null) {
+            p.edit().putInt(KEY_COLOR_MODE, val).apply();
+        }
+    }
+
+    public static int getSinglePreset(Context context) {
+        Integer cached = cachedSingleIdx;
+        if (cached != null) return clamp(cached, SINGLE_COLORS.length);
+        SharedPreferences p = prefs(context);
+        int val = p == null ? 0 : clamp(p.getInt(KEY_SINGLE_PRESET, 0), SINGLE_COLORS.length);
+        cachedSingleIdx = val;
+        return val;
+    }
+
+    public static void setSinglePreset(Context context, int idx) {
+        int val = clamp(idx, SINGLE_COLORS.length);
+        cachedSingleIdx = val;
+        SharedPreferences p = prefs(context);
+        if (p != null) {
+            p.edit().putInt(KEY_SINGLE_PRESET, val).apply();
+        }
+    }
+
+    public static int getGradientPreset(Context context) {
+        Integer cached = cachedGradIdx;
+        if (cached != null) return clamp(cached, GRADIENT_COLORS.length);
+        SharedPreferences p = prefs(context);
+        int val = p == null ? 0 : clamp(p.getInt(KEY_GRADIENT_PRESET, 0), GRADIENT_COLORS.length);
+        cachedGradIdx = val;
+        return val;
+    }
+
+    public static void setGradientPreset(Context context, int idx) {
+        int val = clamp(idx, GRADIENT_COLORS.length);
+        cachedGradIdx = val;
+        SharedPreferences p = prefs(context);
+        if (p != null) {
+            p.edit().putInt(KEY_GRADIENT_PRESET, val).apply();
+        }
+    }
+
+    private static int clamp(int idx, int len) {
+        if (idx < 0) return 0;
+        if (idx >= len) return len - 1;
+        return idx;
     }
 
     private static TouchState stateOf(Activity activity) {
@@ -154,7 +289,6 @@ public final class IosLikeAnimation {
             Window.Callback orig = w.getCallback();
             if (orig == null || orig instanceof PassThroughCallback) return;
             w.setCallback(new PassThroughCallback(activity, state, orig));
-            state.windowWrapped = true;
         } catch (Throwable ignored) {}
     }
 
@@ -185,7 +319,6 @@ public final class IosLikeAnimation {
             return;
         }
         if (now - state.downTimeMs > 260L) {
-            // Long-press, not a tap.
             return;
         }
 
@@ -197,7 +330,7 @@ public final class IosLikeAnimation {
             return;
         }
 
-        // Check for double-tap inside the media region.
+        // Double-tap detection inside the media region.
         long dt = now - state.lastTapTimeMs;
         float dxPrev = x - state.lastTapX;
         float dyPrev = y - state.lastTapY;
@@ -213,14 +346,14 @@ public final class IosLikeAnimation {
             int h = decor.getHeight();
             if (w <= 0 || h <= 0) return;
 
-            // Avoid interfering with top header bar, bottom nav bar, or side double-tap-to-skip zones.
             if (y < h * 0.14f || y > h * 0.86f || x < w * 0.16f || x > w * 0.84f) {
                 return;
             }
             if (!isTapOnMedia(activity, x, y)) return;
 
+            // Immediately suppress Instagram's & HushGram's heart animations before spawning ours.
+            suppressStockAndHushHearts(decor);
             spawnIosHeart(activity, state, x, y);
-            suppressStockHeartTemporarily(decor);
         } else {
             state.lastTapX = x;
             state.lastTapY = y;
@@ -263,10 +396,7 @@ public final class IosLikeAnimation {
                 || rawY < loc[1] || rawY > loc[1] + v.getHeight()) {
             return null;
         }
-
-        if (isLikeButtonView(activity, v)) {
-            return v;
-        }
+        if (isLikeButtonView(activity, v)) return v;
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = g.getChildCount() - 1; i >= 0; i--) {
@@ -328,7 +458,6 @@ public final class IosLikeAnimation {
                 || rawY < loc[1] || rawY > loc[1] + v.getHeight()) {
             return false;
         }
-
         if (v.getWidth() >= minMedia && v.getHeight() >= minMedia) {
             int id = v.getId();
             if (id != View.NO_ID && id > 0) {
@@ -343,11 +472,8 @@ public final class IosLikeAnimation {
                     }
                 } catch (Throwable ignored) {}
             }
-            if (v.getClass().getName().contains("MediaFrameLayout")) {
-                return true;
-            }
+            if (v.getClass().getName().contains("MediaFrameLayout")) return true;
         }
-
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = g.getChildCount() - 1; i >= 0; i--) {
@@ -359,34 +485,193 @@ public final class IosLikeAnimation {
         return false;
     }
 
-    private static void suppressStockHeartTemporarily(final ViewGroup decor) {
-        final List<View> hidden = new ArrayList<>(2);
-        findStockHearts(decor, hidden, 0);
-        if (hidden.isEmpty()) return;
-        for (int i = 0; i < hidden.size(); i++) {
-            final View h = hidden.get(i);
-            h.setAlpha(0f);
+    private static void suppressStockAndHushHearts(final ViewGroup decor) {
+        applySuppressPass(decor);
+        // Re-check quickly in case Instagram or HushGram attaches/shows its heart view a frame later.
+        mainHandler.postDelayed(() -> applySuppressPass(decor), 20L);
+        mainHandler.postDelayed(() -> applySuppressPass(decor), 65L);
+        mainHandler.postDelayed(() -> applySuppressPass(decor), 140L);
+
+        if (restoreSuppressTask != null) {
+            mainHandler.removeCallbacks(restoreSuppressTask);
         }
-        mainHandler.postDelayed(() -> {
-            for (int i = 0; i < hidden.size(); i++) {
-                View h = hidden.get(i);
-                if (h != null) h.setAlpha(1f);
-            }
-        }, 760L);
+        restoreSuppressTask = IosLikeAnimation::restoreSuppressedHearts;
+        mainHandler.postDelayed(restoreSuppressTask, SUPPRESS_MS);
     }
 
-    private static void findStockHearts(View v, List<View> out, int depth) {
-        if (depth > 24 || v == null) return;
-        if (LIKE_ACTION_CLASS.equals(v.getClass().getName())) {
+    private static void applySuppressPass(ViewGroup decor) {
+        if (decor == null || !isEnabled(decor.getContext())) return;
+        List<View> found = new ArrayList<>(4);
+        findAnimatedHearts(decor, found, 0);
+        for (int i = 0; i < found.size(); i++) {
+            View h = found.get(i);
+            h.setAlpha(0f);
+            suppressedHearts.add(h);
+        }
+    }
+
+    private static void restoreSuppressedHearts() {
+        for (View h : suppressedHearts) {
+            if (h != null) {
+                h.setAlpha(1f);
+            }
+        }
+        suppressedHearts.clear();
+    }
+
+    private static void findAnimatedHearts(View v, List<View> out, int depth) {
+        if (depth > 26 || v == null || v instanceof HeartOverlayView) return;
+        String cn = v.getClass().getName();
+        if (LIKE_ACTION_CLASS.equals(cn)
+                || (cn.startsWith("app.hushgram.") && cn.toLowerCase(Locale.US).contains("like")
+                && cn.toLowerCase(Locale.US).contains("anim"))
+                || (cn.startsWith("app.hushgram.") && cn.toLowerCase(Locale.US).contains("heart"))) {
             out.add(v);
             return;
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                findStockHearts(g.getChildAt(i), out, depth + 1);
+                findAnimatedHearts(g.getChildAt(i), out, depth + 1);
             }
         }
+    }
+
+    /**
+     * Resolves HushGram's active accent color via Settings reflection first, then falls back
+     * to reading a tinted Like/Save icon on screen, and finally a crisp cyan-teal fallback.
+     */
+    private static int resolveHushGramAccentColor(Activity activity) {
+        if (!hushAccentResolved) {
+            hushAccentResolved = true;
+            try {
+                Class<?> cls = Class.forName(HUSHGRAM_SETTINGS_CLASS);
+                String[] candidates = {
+                        "ACCENT_COLOR", "ACCENT_COLOR_VALUE", "ACCENT", "THEME_ACCENT_COLOR"
+                };
+                for (String fieldName : candidates) {
+                    try {
+                        Field f = cls.getDeclaredField(fieldName);
+                        f.setAccessible(true);
+                        hushAccentField = f;
+                        Object obj = f.get(null);
+                        if (obj != null && !(obj instanceof Integer)) {
+                            hushAccentGetMethod = obj.getClass().getMethod("get");
+                        }
+                        break;
+                    } catch (NoSuchFieldException ignored) {}
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (hushAccentField != null) {
+            try {
+                Object obj = hushAccentField.get(null);
+                if (obj instanceof Integer) {
+                    int c = (Integer) obj;
+                    if ((c & 0x00FFFFFF) != 0) return c | 0xFF000000;
+                } else if (obj != null && hushAccentGetMethod != null) {
+                    Object val = hushAccentGetMethod.invoke(obj);
+                    Integer parsed = parseColorObject(val);
+                    if (parsed != null) return parsed;
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        // Fallback: inspect tinted Feed/Reels icon directly on screen so it always matches HushGram.
+        int screenTint = sampleTintedIconColor(activity);
+        if (screenTint != 0) return screenTint;
+
+        return 0xFF22D3EE; // Crisp HushGram teal-cyan fallback
+    }
+
+    private static Integer parseColorObject(Object val) {
+        if (val == null) return null;
+        if (val instanceof Integer) {
+            int c = (Integer) val;
+            return (c & 0x00FFFFFF) != 0 ? (c | 0xFF000000) : null;
+        }
+        if (val instanceof String) {
+            try {
+                String s = ((String) val).trim();
+                if (s.startsWith("#")) return Color.parseColor(s);
+                if (s.length() == 6) return Color.parseColor("#" + s);
+            } catch (Throwable ignored) {}
+        }
+        if (val instanceof Enum<?>) {
+            String n = ((Enum<?>) val).name().toUpperCase(Locale.US);
+            if (n.contains("TEAL") || n.contains("CYAN")) return 0xFF22D3EE;
+            if (n.contains("BLUE")) return 0xFF3B82F6;
+            if (n.contains("PURPLE") || n.contains("VIOLET")) return 0xFF8B5CF6;
+            if (n.contains("PINK") || n.contains("ROSE")) return 0xFFEC4899;
+            if (n.contains("RED")) return 0xFFFF3040;
+            if (n.contains("ORANGE")) return 0xFFF97316;
+            if (n.contains("YELLOW") || n.contains("GOLD") || n.contains("AMBER")) return 0xFFFBBF24;
+            if (n.contains("GREEN") || n.contains("EMERALD")) return 0xFF10B981;
+        }
+        return null;
+    }
+
+    private static int sampleTintedIconColor(Activity activity) {
+        if (activity == null) return 0;
+        String pkg = activity.getPackageName();
+        String[] ids = {"row_feed_button_like", "row_feed_button_save", "clips_like_button"};
+        for (String name : ids) {
+            try {
+                int id = activity.getResources().getIdentifier(name, "id", pkg);
+                if (id == 0) continue;
+                View v = activity.findViewById(id);
+                if (v instanceof ImageView) {
+                    ColorStateList tint = ((ImageView) v).getImageTintList();
+                    if (tint != null) {
+                        int c = tint.getDefaultColor();
+                        if (isChromatic(c)) return c | 0xFF000000;
+                    }
+                    if (Build.VERSION.SDK_INT >= 29 && ((ImageView) v).getColorFilter() != null) {
+                        android.graphics.ColorFilter cf = ((ImageView) v).getColorFilter();
+                        if (cf instanceof android.graphics.BlendModeColorFilter) {
+                            int c = ((android.graphics.BlendModeColorFilter) cf).getColor();
+                            if (isChromatic(c)) return c | 0xFF000000;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return 0;
+    }
+
+    private static boolean isChromatic(int color) {
+        int r = Color.red(color);
+        int g = Color.green(color);
+        int b = Color.blue(color);
+        int max = Math.max(r, Math.max(g, b));
+        int min = Math.min(r, Math.min(g, b));
+        return (max - min) >= 40;
+    }
+
+    private static int[] resolveHeartColors(Activity activity) {
+        int mode = getColorMode(activity);
+        if (mode == MODE_CUSTOM_SINGLE) {
+            int c = SINGLE_COLORS[getSinglePreset(activity)];
+            return new int[]{c, c, c};
+        }
+        if (mode == MODE_CUSTOM_GRADIENT) {
+            return GRADIENT_COLORS[getGradientPreset(activity)];
+        }
+        int accent = resolveHushGramAccentColor(activity);
+        if (mode == MODE_HUSH_SINGLE) {
+            return new int[]{accent, accent, accent};
+        }
+        // MODE_HUSH_GRADIENT: build a silky iOS-style highlight -> accent -> deep gradient from HushGram's accent.
+        float[] hsv = new float[3];
+        Color.colorToHSV(accent, hsv);
+        float[] hi = hsv.clone();
+        hi[1] = Math.max(0.25f, hi[1] * 0.65f);
+        hi[2] = Math.min(1f, hi[2] * 1.18f);
+        float[] lo = hsv.clone();
+        lo[0] = (lo[0] + 18f) % 360f;
+        lo[1] = Math.min(1f, lo[1] * 1.10f);
+        lo[2] = Math.max(0.45f, lo[2] * 0.80f);
+        return new int[]{Color.HSVToColor(hi), accent, Color.HSVToColor(lo)};
     }
 
     private static void spawnIosHeart(Activity activity, TouchState state, float rawX, float rawY) {
@@ -405,15 +690,16 @@ public final class IosLikeAnimation {
             float localX = rawX - loc[0];
             float localY = rawY - loc[1];
 
+            int[] colors = resolveHeartColors(activity);
             ov.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             tiltSign = -tiltSign;
-            ov.spawn(localX, localY, tiltSign * 11.5f);
+            ov.spawn(localX, localY, tiltSign * 12f, colors);
         } catch (Throwable ignored) {}
     }
 
     /**
-     * Lightweight transparent overlay that draws one or more iOS-style gradient hearts
-     * strictly during the 0.8s burst animation, with zero work when idle.
+     * Lightweight transparent overlay drawing authentic iOS-style flying hearts
+     * strictly during the burst animation, with zero work when idle.
      */
     private static final class HeartOverlayView extends View {
 
@@ -421,13 +707,14 @@ public final class IosLikeAnimation {
             final float x;
             final float y;
             final float baseRot;
+            final int[] colors;
             float progress;
-            ValueAnimator animator;
 
-            Heart(float x, float y, float baseRot) {
+            Heart(float x, float y, float baseRot, int[] colors) {
                 this.x = x;
                 this.y = y;
                 this.baseRot = baseRot;
+                this.colors = colors;
             }
         }
 
@@ -436,24 +723,18 @@ public final class IosLikeAnimation {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path heartPath = new Path();
         private final List<Heart> active = new ArrayList<>(4);
-        private final OvershootInterpolator popInterp = new OvershootInterpolator(2.1f);
-        private final AccelerateDecelerateInterpolator fadeInterp = new AccelerateDecelerateInterpolator();
+        private final OvershootInterpolator popInterp = new OvershootInterpolator(2.3f);
+        private final AccelerateDecelerateInterpolator easeInterp = new AccelerateDecelerateInterpolator();
 
         HeartOverlayView(Context context) {
             super(context);
             this.d = context.getResources().getDisplayMetrics().density;
-            this.heartSize = 96f * d;
+            this.heartSize = 98f * d;
             setClickable(false);
             setFocusable(false);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             paint.setStyle(Paint.Style.FILL);
-            paint.setShadowLayer(12f * d, 0f, 5f * d, 0x44000000);
-            paint.setShader(new LinearGradient(
-                    -heartSize * 0.45f, -heartSize * 0.5f,
-                    heartSize * 0.45f, heartSize * 0.5f,
-                    new int[]{0xFFFF5E5B, 0xFFFF2E63, 0xFFD62976},
-                    new float[]{0f, 0.52f, 1f},
-                    Shader.TileMode.CLAMP));
+            paint.setShadowLayer(14f * d, 0f, 6f * d, 0x48000000);
             buildHeartPath(heartSize);
         }
 
@@ -468,11 +749,11 @@ public final class IosLikeAnimation {
             heartPath.close();
         }
 
-        void spawn(float x, float y, float rotationDeg) {
-            final Heart h = new Heart(x, y, rotationDeg);
+        void spawn(float x, float y, float rotationDeg, int[] colors) {
+            final Heart h = new Heart(x, y, rotationDeg, colors);
             active.add(h);
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
-            anim.setDuration(780L);
+            anim.setDuration(1080L);
             anim.addUpdateListener(a -> {
                 h.progress = (float) a.getAnimatedValue();
                 invalidate();
@@ -484,47 +765,62 @@ public final class IosLikeAnimation {
                     invalidate();
                 }
             });
-            h.animator = anim;
             anim.start();
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             if (active.isEmpty()) return;
+            float viewH = Math.max(getHeight(), 640f * d);
             for (int i = 0; i < active.size(); i++) {
                 Heart h = active.get(i);
                 float t = h.progress;
                 float scale;
                 float alpha;
+                float dx = 0f;
                 float dy;
                 float rot = h.baseRot;
 
-                if (t < 0.24f) {
-                    // Snappy iOS spring pop-in with gentle overshoot
-                    float p = t / 0.24f;
+                if (t < 0.18f) {
+                    // Phase 1: snappy iOS spring pop-in
+                    float p = t / 0.18f;
                     scale = Math.max(0.01f, popInterp.getInterpolation(p) * 1.04f);
-                    alpha = Math.min(1f, p * 2.2f);
+                    alpha = Math.min(1f, p * 2.4f);
                     dy = 0f;
-                    rot = h.baseRot * (0.4f + 0.6f * p);
-                } else if (t < 0.58f) {
-                    // Silky iOS settle/hold
-                    float p = (t - 0.24f) / 0.34f;
-                    scale = 1.04f - 0.06f * fadeInterp.getInterpolation(p);
+                    rot = h.baseRot * (0.35f + 0.65f * p);
+                } else if (t < 0.38f) {
+                    // Phase 2: brief settle/hold with gentle upward drift
+                    float p = (t - 0.18f) / 0.20f;
+                    scale = 1.04f - 0.05f * easeInterp.getInterpolation(p);
                     alpha = 1f;
-                    dy = -8f * d * p;
-                    rot = h.baseRot * (1f - 0.2f * p);
+                    dy = -16f * d * p;
+                    rot = h.baseRot * (1f - 0.25f * p);
                 } else {
-                    // Float-up & soft fade-out
-                    float p = (t - 0.58f) / 0.42f;
-                    float e = fadeInterp.getInterpolation(p);
-                    scale = 0.98f + 0.40f * e;
-                    alpha = 1f - e;
-                    dy = -8f * d - 42f * d * e;
-                    rot = h.baseRot * (0.8f + 0.35f * e);
+                    // Phase 3: fly smoothly all the way up off the top of the screen & fade out
+                    float p = (t - 0.38f) / 0.62f;
+                    float accel = p * p * (1.28f - 0.28f * p);
+                    float targetFlyDist = h.y + heartSize * 1.25f;
+                    dy = -16f * d - Math.max(viewH * 0.55f, targetFlyDist) * accel;
+                    dx = (float) Math.sin(p * Math.PI) * 16f * d * (h.baseRot >= 0f ? 1f : -1f);
+                    scale = 0.99f - 0.28f * easeInterp.getInterpolation(p);
+                    alpha = p < 0.45f ? 1f : Math.max(0f, 1f - ((p - 0.45f) / 0.55f));
+                    rot = h.baseRot * (0.75f - 1.35f * p);
+                }
+
+                if (h.colors[0] == h.colors[2]) {
+                    paint.setShader(null);
+                    paint.setColor(h.colors[1]);
+                } else {
+                    paint.setShader(new LinearGradient(
+                            -heartSize * 0.45f, -heartSize * 0.5f,
+                            heartSize * 0.45f, heartSize * 0.5f,
+                            h.colors,
+                            new float[]{0f, 0.52f, 1f},
+                            Shader.TileMode.CLAMP));
                 }
 
                 int saved = canvas.save();
-                canvas.translate(h.x, h.y + dy);
+                canvas.translate(h.x + dx, h.y + dy);
                 canvas.rotate(rot);
                 canvas.scale(scale, scale);
                 paint.setAlpha(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f));

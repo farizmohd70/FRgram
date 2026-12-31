@@ -2,6 +2,15 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.78] - 2026-12-31
+
+### Improved
+- **iOS like animation**:
+  - Suppresses both Instagram's `LikeActionView` and HushGram's like/heart animations across repeated passes (`0ms`, `20ms`, `65ms`, `140ms`) and cleanly restores them when disabled.
+  - Follows HushGram's active accent color automatically (via Settings reflection + live tinted-icon fallback).
+  - Added dropdown selectors in FRgram settings for **Heart color mode** (`HushGram (Gradient)`, `HushGram (Single)`, `Custom Gradient`, `Custom Single`) plus **6 single colors** and **6 gradient presets**.
+  - Updated animation physics so the heart pops with spring overshoot, holds briefly, then **flies smoothly up off the top of the screen** with subtle sway, tilt, shrink, and fade-out just like iOS Instagram.
+
 ## [0.1.77] - 2026-12-31
 
 ### New

@@ -58,7 +58,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.77  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.78  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -1128,6 +1128,151 @@ public final class FrgramSettings {
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 pickerRow.addView(spinner, slp);
                 container.addView(pickerRow);
+            }
+
+            if ("ios_like_animation".equals(e.key)) {
+                final LinearLayout pickersWrap = new LinearLayout(context);
+                pickersWrap.setOrientation(LinearLayout.VERTICAL);
+
+                // Row 1: Color mode selector (HushGram Gradient / Single, Custom Gradient / Single)
+                LinearLayout modeRow = new LinearLayout(context);
+                modeRow.setOrientation(LinearLayout.HORIZONTAL);
+                modeRow.setGravity(Gravity.CENTER_VERTICAL);
+                modeRow.setPaddingRelative(dp(16), 0, dp(16), dp(10));
+
+                TextView modeLabel = new TextView(context);
+                modeLabel.setText("Heart color");
+                modeLabel.setTextColor(p.summary);
+                modeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                modeLabel.setTypeface(null, Typeface.BOLD);
+                modeRow.addView(modeLabel, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                final android.widget.Spinner modeSpinner = new android.widget.Spinner(
+                        context, android.widget.Spinner.MODE_DROPDOWN);
+                GradientDrawable spBg1 = new GradientDrawable();
+                spBg1.setColor(p.dark ? 0xFF1A1C24 : 0xFFEEF1F6);
+                spBg1.setCornerRadius(dp(10));
+                spBg1.setStroke(1, p.divider);
+                modeSpinner.setBackground(spBg1);
+                modeSpinner.setPadding(dp(10), dp(6), dp(22), dp(6));
+                if (Build.VERSION.SDK_INT >= 16) {
+                    modeSpinner.setPopupBackgroundDrawable(spBg1.getConstantState() != null
+                            ? spBg1.getConstantState().newDrawable() : new ColorDrawable(p.card));
+                }
+
+                android.widget.ArrayAdapter<String> modeAdapter = new android.widget.ArrayAdapter<String>(
+                        context, android.R.layout.simple_spinner_item, IosLikeAnimation.COLOR_MODE_LABELS) {
+                    @Override public View getView(int pos, View cv, ViewGroup parent) {
+                        TextView tv = (TextView) super.getView(pos, cv, parent);
+                        tv.setTextColor(p.title);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                        tv.setTypeface(null, Typeface.BOLD);
+                        return tv;
+                    }
+                    @Override public View getDropDownView(int pos, View cv, ViewGroup parent) {
+                        TextView tv = (TextView) super.getDropDownView(pos, cv, parent);
+                        tv.setTextColor(p.title);
+                        tv.setBackgroundColor(p.card);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                        tv.setPadding(dp(14), dp(11), dp(14), dp(11));
+                        return tv;
+                    }
+                };
+                modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                modeSpinner.setAdapter(modeAdapter);
+                modeRow.addView(modeSpinner, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                pickersWrap.addView(modeRow);
+
+                // Row 2: Custom preset selector (visible for Custom Gradient or Custom Single)
+                final LinearLayout presetRow = new LinearLayout(context);
+                presetRow.setOrientation(LinearLayout.HORIZONTAL);
+                presetRow.setGravity(Gravity.CENTER_VERTICAL);
+                presetRow.setPaddingRelative(dp(16), 0, dp(16), dp(12));
+
+                final TextView presetLabel = new TextView(context);
+                presetLabel.setTextColor(p.summary);
+                presetLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                presetLabel.setTypeface(null, Typeface.BOLD);
+                presetRow.addView(presetLabel, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                final android.widget.Spinner presetSpinner = new android.widget.Spinner(
+                        context, android.widget.Spinner.MODE_DROPDOWN);
+                GradientDrawable spBg2 = new GradientDrawable();
+                spBg2.setColor(p.dark ? 0xFF1A1C24 : 0xFFEEF1F6);
+                spBg2.setCornerRadius(dp(10));
+                spBg2.setStroke(1, p.divider);
+                presetSpinner.setBackground(spBg2);
+                presetSpinner.setPadding(dp(10), dp(6), dp(22), dp(6));
+                if (Build.VERSION.SDK_INT >= 16) {
+                    presetSpinner.setPopupBackgroundDrawable(spBg2.getConstantState() != null
+                            ? spBg2.getConstantState().newDrawable() : new ColorDrawable(p.card));
+                }
+                presetRow.addView(presetSpinner, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                pickersWrap.addView(presetRow);
+
+                final Runnable syncPresetUi = () -> {
+                    int mode = IosLikeAnimation.getColorMode(context);
+                    boolean isGrad = mode == IosLikeAnimation.MODE_CUSTOM_GRADIENT;
+                    boolean isSingle = mode == IosLikeAnimation.MODE_CUSTOM_SINGLE;
+                    if (!isGrad && !isSingle) {
+                        presetRow.setVisibility(View.GONE);
+                        return;
+                    }
+                    presetRow.setVisibility(View.VISIBLE);
+                    presetLabel.setText(isGrad ? "Gradient" : "Color");
+                    String[] labels = isGrad ? IosLikeAnimation.GRADIENT_LABELS : IosLikeAnimation.SINGLE_COLOR_LABELS;
+                    android.widget.ArrayAdapter<String> pa = new android.widget.ArrayAdapter<String>(
+                            context, android.R.layout.simple_spinner_item, labels) {
+                        @Override public View getView(int pos, View cv, ViewGroup parent) {
+                            TextView tv = (TextView) super.getView(pos, cv, parent);
+                            tv.setTextColor(p.title);
+                            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                            tv.setTypeface(null, Typeface.BOLD);
+                            return tv;
+                        }
+                        @Override public View getDropDownView(int pos, View cv, ViewGroup parent) {
+                            TextView tv = (TextView) super.getDropDownView(pos, cv, parent);
+                            tv.setTextColor(p.title);
+                            tv.setBackgroundColor(p.card);
+                            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                            tv.setPadding(dp(14), dp(11), dp(14), dp(11));
+                            return tv;
+                        }
+                    };
+                    pa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                    presetSpinner.setAdapter(pa);
+                    int sel = isGrad ? IosLikeAnimation.getGradientPreset(context) : IosLikeAnimation.getSinglePreset(context);
+                    presetSpinner.setSelection(sel, false);
+                    presetSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                        private boolean first = true;
+                        @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                            if (first) { first = false; return; }
+                            markEntryRead(e, unreadDot, row, 14);
+                            if (isGrad) IosLikeAnimation.setGradientPreset(context, pos);
+                            else IosLikeAnimation.setSinglePreset(context, pos);
+                        }
+                        @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+                    });
+                };
+
+                modeSpinner.setSelection(IosLikeAnimation.getColorMode(context), false);
+                syncPresetUi.run();
+                modeSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                    private boolean first = true;
+                    @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                        if (first) { first = false; return; }
+                        markEntryRead(e, unreadDot, row, 14);
+                        IosLikeAnimation.setColorMode(context, pos);
+                        syncPresetUi.run();
+                    }
+                    @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+                });
+
+                container.addView(pickersWrap);
             }
 
             final LinearLayout detailsBox = createDetailsBox(e);
