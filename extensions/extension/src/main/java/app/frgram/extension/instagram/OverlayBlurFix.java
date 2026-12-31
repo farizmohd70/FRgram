@@ -1252,7 +1252,7 @@ public final class OverlayBlurFix {
         ReplayIconDrawable(int color, float d) {
             paint.setColor(color);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.5f);
+            paint.setStrokeWidth(2f);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
 
@@ -1280,6 +1280,9 @@ public final class OverlayBlurFix {
 
             int saved = canvas.save();
             canvas.scale(w / 24f, h / 24f);
+            // Play icon & circle are centered at y=13 in the 24x24 viewBox; shift up by 1
+            // so the play icon center aligns dead-on with the text midline (y=12).
+            canvas.translate(0f, -1f);
             // M10 2h4
             canvas.drawLine(10f, 2f, 14f, 2f, paint);
             // Rounded play triangle

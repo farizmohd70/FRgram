@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.88] - 2026-12-31
+
+### Fixed & Updated
+- **Watch again & feedback blur**: Updated the **Watch again** SVG icon stroke weight to `2` (`stroke-linejoin="round"`) and shifted the 24×24 canvas up by `1` unit so the play triangle inside the circle centers dead-on with the `"Watch again"` text midline.
+- **iOS like animation**: Fixed unlike detection on Instagram 460 Like buttons (checks `isSelected()`, `isActivated()`, and `"unlike"` / `"liked"` / `"remove like"` recursively on the button and children, then verifies the post-tap state flip after `55ms`) so unliking reliably plays the broken-heart split animation.
+
 ## [0.1.87] - 2026-12-31
 
 ### Fixed

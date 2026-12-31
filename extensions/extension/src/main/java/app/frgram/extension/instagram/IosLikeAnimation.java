@@ -380,24 +380,34 @@ public final class IosLikeAnimation {
             return;
         }
 
-        // Single tap on a Like button -> crisp iOS spring bounce + play iOS center heart on like.
-        View likeBtn = findLikeButtonAt(activity, x, y);
+        // Single tap on a Like button -> crisp iOS spring bounce + play heart (like) or broken heart (unlike).
+        final View likeBtn = findLikeButtonAt(activity, x, y);
         if (likeBtn != null) {
             bounceLikeButton(likeBtn);
             if (!isCommentLikeButton(activity, likeBtn)) {
-                CharSequence desc = likeBtn.getContentDescription();
-                String low = desc != null ? desc.toString().trim().toLowerCase(Locale.US) : "";
-                boolean isAlreadyLiked = likeBtn.isSelected() || "unlike".equals(low);
-                ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
+                final boolean wasLiked = isLikeButtonInLikedState(likeBtn, 0);
+                final ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
                         ? (ViewGroup) activity.getWindow().getDecorView() : null;
                 if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
-                    float[] center = findMediaCenterForLikeButton(activity, likeBtn, decor);
+                    final float[] center = findMediaCenterForLikeButton(activity, likeBtn, decor);
                     suppressStockAndHushHearts(activity, decor);
-                    if (isAlreadyLiked) {
-                        spawnBrokenHeart(activity, state, center[0], center[1]);
-                    } else {
-                        spawnIosHeart(activity, state, center[0], center[1], 0);
-                    }
+                    // Wait 1 short tick (55ms) so Instagram finishes toggling the button's real state,
+                    // then play broken heart if it transitioned to unliked, or normal heart if liked.
+                    mainHandler.postDelayed(() -> {
+                        if (activity.isFinishing() || activity.isDestroyed()) return;
+                        boolean nowLiked = isLikeButtonInLikedState(likeBtn, 0);
+                        boolean isUnlike;
+                        if (wasLiked != nowLiked) {
+                            isUnlike = !nowLiked;
+                        } else {
+                            isUnlike = wasLiked;
+                        }
+                        if (isUnlike) {
+                            spawnBrokenHeart(activity, state, center[0], center[1]);
+                        } else {
+                            spawnIosHeart(activity, state, center[0], center[1], 0);
+                        }
+                    }, 55L);
                 }
             }
             state.lastTapTimeMs = 0L;
@@ -445,6 +455,27 @@ public final class IosLikeAnimation {
             state.lastTapY = y;
             state.lastTapTimeMs = now;
         }
+    }
+
+    private static boolean isLikeButtonInLikedState(View v, int depth) {
+        if (v == null || depth > 2) return false;
+        if (v.isSelected() || v.isActivated()) return true;
+        CharSequence desc = v.getContentDescription();
+        if (desc != null && desc.length() > 0) {
+            String low = desc.toString().trim().toLowerCase(Locale.US);
+            if (low.contains("unlike") || low.contains("remove like")
+                    || low.equals("liked") || low.startsWith("liked ")
+                    || low.startsWith("liked.") || low.startsWith("liked,")) {
+                return true;
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                if (isLikeButtonInLikedState(g.getChildAt(i), depth + 1)) return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isCommentLikeButton(Activity activity, View v) {

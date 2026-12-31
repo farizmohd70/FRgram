@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T08:15:00+05:30",
-  "description": "## [0.1.87] - 2026-12-31\n\n### Fixed\n- **Watch again & feedback blur**: Verified the exact `com.facebook.litho.ComponentHost` API in Instagram 460 `classes3.dex` (`getTextContentText()`, `getContentDescriptions()`, `getTextContent()`, and `getDrawables()`) — our previous reflection looked for `getTextList()` on a `List` and silently failed. **Not interested** and **Don't suggest posts from this account** screens now reliably detect Litho feedback overlays, brighten mounted text/icon drawables to crisp high contrast, apply a frosted scrim, and blur the video behind them at `22dp`.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.87/patches-0.1.87.mpp",
+  "created_at": "2026-12-31T08:30:00+05:30",
+  "description": "## [0.1.88] - 2026-12-31\n\n### Fixed & Updated\n- **Watch again & feedback blur**: Updated the **Watch again** SVG icon to `stroke-width=2` with `stroke-linejoin=round` and shifted it up by `1` SVG unit so the play icon center (`y=13`) aligns dead-on with the Watch again text midline.\n- **iOS like animation**: Fixed unlike detection so tapping a liked Feed/Reels Like button reliably plays the **broken-heart split animation** (checks `isSelected()`, `isActivated()`, and `unlike` / `liked` / `remove like` across the button and its children, plus verifies the real post-tap state flip after `55ms`).",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.88/patches-0.1.88.mpp",
   "signature_download_url": "",
-  "version": "0.1.87"
+  "version": "0.1.88"
 }
