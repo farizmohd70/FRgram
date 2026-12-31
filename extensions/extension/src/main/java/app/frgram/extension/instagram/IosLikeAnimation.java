@@ -508,6 +508,8 @@ public final class IosLikeAnimation {
 
             bounceLikeButton(likeBtn);
 
+            final float tapX = x;
+            final float tapY = y;
             final boolean wasLiked = isLikeButtonInLikedState(activity, likeBtn);
             final ViewGroup decor = activity.getWindow().getDecorView() instanceof ViewGroup
                     ? (ViewGroup) activity.getWindow().getDecorView() : null;
@@ -523,13 +525,16 @@ public final class IosLikeAnimation {
                 pendingButtonTask = () -> {
                     pendingButtonTask = null;
                     if (activity.isFinishing() || activity.isDestroyed()) return;
+                    View liveBtn = (likeBtn.isAttachedToWindow() && likeBtn.isShown())
+                            ? likeBtn : findLikeButtonAt(activity, tapX, tapY);
+                    View refBtn = liveBtn != null ? liveBtn : likeBtn;
                     View liveAnchor = (anchorMedia != null && anchorMedia.isAttachedToWindow()
                             && anchorMedia.getWidth() > 0 && anchorMedia.getHeight() > 0)
-                            ? anchorMedia : findMediaViewForLikeButton(activity, likeBtn);
+                            ? anchorMedia : findMediaViewForLikeButton(activity, refBtn);
                     float[] center = (liveAnchor != null && liveAnchor.isAttachedToWindow()
                             && liveAnchor.getWidth() > 0 && liveAnchor.getHeight() > 0)
-                            ? computeMediaCenter(liveAnchor, likeBtn, decor) : fallbackCenter;
-                    boolean nowLiked = isLikeButtonInLikedState(activity, likeBtn);
+                            ? computeMediaCenter(liveAnchor, refBtn, decor) : fallbackCenter;
+                    boolean nowLiked = isLikeButtonInLikedState(activity, refBtn);
                     boolean isUnlike = (wasLiked != nowLiked) ? !nowLiked : wasLiked;
                     if (isUnlike) {
                         spawnBrokenHeart(activity, state, center[0], center[1], liveAnchor);
@@ -537,7 +542,7 @@ public final class IosLikeAnimation {
                         spawnIosHeart(activity, state, center[0], center[1], 0, KIND_LIKE_BTN, liveAnchor);
                     }
                 };
-                mainHandler.postDelayed(pendingButtonTask, 65L);
+                mainHandler.postDelayed(pendingButtonTask, 95L);
             }
             return false;
         }
@@ -671,7 +676,56 @@ public final class IosLikeAnimation {
             if (isAccessibilityLiked(g)) return true;
             if (isLithoComponentLiked(g)) return true;
         }
-        return false;
+
+        // Definitive fallback: render the actual heart button into a tiny 32x32 offscreen bitmap.
+        // A liked heart is solid/chromatic in its center; an unliked outline heart is hollow.
+        return isViewRenderedHeartFilled(v);
+    }
+
+    private static boolean isViewRenderedHeartFilled(View v) {
+        try {
+            int w = v.getWidth();
+            int h = v.getHeight();
+            if (w <= 0 || h <= 0) return false;
+            if (heartProbeBitmap == null || heartProbeBitmap.getWidth() != 32) {
+                heartProbeBitmap = android.graphics.Bitmap.createBitmap(
+                        32, 32, android.graphics.Bitmap.Config.ARGB_8888);
+                heartProbeCanvas = new Canvas(heartProbeBitmap);
+            }
+            heartProbeBitmap.eraseColor(Color.TRANSPARENT);
+            int saved = heartProbeCanvas.save();
+            heartProbeCanvas.scale(32f / (float) w, 32f / (float) h);
+            v.draw(heartProbeCanvas);
+            heartProbeCanvas.restoreToCount(saved);
+
+            // Check chromatic (red/pink/accent) center pixels first.
+            int chromaticHits = 0;
+            int opaqueHits = 0;
+            for (int y = 13; y <= 18; y++) {
+                for (int x = 13; x <= 18; x++) {
+                    int px = heartProbeBitmap.getPixel(x, y);
+                    int a = Color.alpha(px);
+                    if (a >= 160) {
+                        opaqueHits++;
+                        if (isChromatic(px)) {
+                            chromaticHits++;
+                        }
+                    }
+                }
+            }
+            if (chromaticHits >= 12) {
+                return true;
+            }
+            // Also handle monochrome accent filled hearts (reject solid square/circle backgrounds).
+            int cornerA = Math.max(
+                    Math.max(Color.alpha(heartProbeBitmap.getPixel(1, 1)),
+                            Color.alpha(heartProbeBitmap.getPixel(30, 1))),
+                    Math.max(Color.alpha(heartProbeBitmap.getPixel(1, 30)),
+                            Color.alpha(heartProbeBitmap.getPixel(30, 30))));
+            return cornerA < 40 && opaqueHits >= 28;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static boolean isLikeSubtreeLiked(View v, int depth) {

@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.96] - 2026-12-31
+
+### Fixed
+- **Activity bubbles default colors**: Removed all accent color tinting and custom background overrides from `ActivityBubbleSize.java` so activity bubble icons and repost badges keep their default Instagram appearance.
+- **Reels unlike animation**: Added an offscreen `32x32` `view.draw()` rendered-pixel probe (`isViewRenderedHeartFilled()`) to detect filled/chromatic Reels hearts regardless of drawable or metadata representation (including Keyframes/Lottie/Litho), plus re-locates the live button after a `95ms` Litho settle window so unliking a Reel reliably plays the split-heart falling animation.
+
 ## [0.1.95] - 2026-12-31
 
 ### Fixed
