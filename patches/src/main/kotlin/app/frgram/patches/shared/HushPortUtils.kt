@@ -192,13 +192,7 @@ internal object HushPortUtils {
             throw PatchException("$what: $definingClass->$name is static")
         }
         val thisReg = localRegisterCount()
-        val code = code()
-        val stop = readAt.maxOrNull() ?: return
-        for (i in 0 until stop) {
-            if (writesRegister(code[i], thisReg)) {
-                throw PatchException("$what: $definingClass->$name overwrites `this` (v$thisReg) at $i")
-            }
-        }
+        requireEntryValueAt(what, "this (v$thisReg)", setOf(thisReg), readAt)
     }
 
     fun Method.requireParameterIntact(what: String, parameterIndex: Int, readAt: Collection<Int>) {
@@ -207,17 +201,88 @@ internal object HushPortUtils {
             val t = parameterTypes[it].toString()
             if (t == "J" || t == "D") 2 else 1
         }
+        val t = parameterTypes[parameterIndex].toString()
+        val regs = if (t == "J" || t == "D") setOf(reg, reg + 1) else setOf(reg)
+        requireEntryValueAt(what, "p$parameterIndex (v$reg)", regs, readAt)
+    }
+
+    private fun Method.requireEntryValueAt(
+        what: String,
+        label: String,
+        registers: Set<Int>,
+        readAt: Collection<Int>,
+    ) {
         val code = code()
-        val stop = readAt.maxOrNull() ?: return
-        for (i in 0 until stop) {
-            if (writesRegister(code[i], reg)) {
-                throw PatchException("$what: $definingClass->$name overwrites p$parameterIndex (v$reg) at $i")
+        if (code.isEmpty() || readAt.isEmpty()) return
+        val address = IntArray(code.size + 1)
+        code.forEachIndexed { i, ins -> address[i + 1] = address[i] + ins.codeUnits }
+        val indexByAddr = HashMap<Int, Int>(code.size)
+        for (i in code.indices) indexByAddr[address[i]] = i
+
+        val preds = Array(code.size) { mutableListOf<Int>() }
+        for (i in code.indices) {
+            val ins = code[i]
+            val op = ins.opcode
+            val isUncondJump = op == Opcode.GOTO || op == Opcode.GOTO_16 || op == Opcode.GOTO_32
+            val isTerm = op == Opcode.RETURN_VOID || op == Opcode.RETURN || op == Opcode.RETURN_WIDE ||
+                op == Opcode.RETURN_OBJECT || op == Opcode.THROW
+            if (!isUncondJump && !isTerm && i + 1 < code.size) {
+                preds[i + 1] += i
+            }
+            if (ins is OffsetInstruction &&
+                op != Opcode.PACKED_SWITCH &&
+                op != Opcode.SPARSE_SWITCH &&
+                op != Opcode.FILL_ARRAY_DATA
+            ) {
+                indexByAddr[address[i] + ins.codeOffset]?.let { target ->
+                    if (target in preds.indices) preds[target] += i
+                }
+            }
+            if (op == Opcode.PACKED_SWITCH || op == Opcode.SPARSE_SWITCH) {
+                val payload = code.getOrNull(indexByAddr[address[i] + (ins as OffsetInstruction).codeOffset] ?: -1) as? SwitchPayload
+                payload?.switchElements?.forEach { elem ->
+                    indexByAddr[address[i] + elem.offset]?.let { target ->
+                        if (target in preds.indices) preds[target] += i
+                    }
+                }
+            }
+        }
+
+        // Backward walk from readAt to find every instruction that can run before readAt.
+        val canReach = BooleanArray(code.size)
+        val queue = ArrayDeque<Int>()
+        for (target in readAt) {
+            if (target in preds.indices) {
+                for (p in preds[target]) {
+                    if (!canReach[p]) {
+                        canReach[p] = true
+                        queue += p
+                    }
+                }
+            }
+        }
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            for (p in preds[cur]) {
+                if (!canReach[p]) {
+                    canReach[p] = true
+                    queue += p
+                }
+            }
+        }
+
+        for (i in code.indices) {
+            if (!canReach[i]) continue
+            if (registers.any { writesRegister(code[i], it) }) {
+                throw PatchException("$what: $definingClass->$name overwrites $label at $i")
             }
         }
     }
 
     private fun writesRegister(ins: Instruction, reg: Int): Boolean {
         val op = ins.opcode
+        // check-cast verifies the type in place without replacing the parameter value.
+        if (op == Opcode.CHECK_CAST) return false
         if (!op.setsRegister() && !op.setsWideRegister()) return false
         if (ins !is OneRegisterInstruction) return false
         return ins.registerA == reg || (op.setsWideRegister() && ins.registerA + 1 == reg)

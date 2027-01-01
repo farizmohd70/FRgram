@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.101] - 2027-01-01
+
+### Fixed
+- **Ask before refresh patch failure (`LX/01dG;->A00 overwrites p0`)**: Fixed `HushPortUtils.requireParameterIntact` to ignore `Opcode.CHECK_CAST` (which validates type in place without overwriting the register) and use backward CFG reachability instead of a linear `0 until stop` scan, matching HushGram's `ExtensionSupport.requireEntryValueAt`.
+
 ## [0.1.100] - 2027-01-01
 
 ### Fixed
