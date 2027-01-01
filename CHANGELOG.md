@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.108] - 2027-01-01
+
+### Changed
+- **Story like & unlike hollow burst**: Removed all external rings and particles. The pop now carves straight out of the heart itself (`saveLayer` + `DST_OUT` organic off-center hole + angular rim breakup), turning the heart into a liquid crescent that breaks into thinning fragments of its own gradient material — matching the reference burst video. Unliking reverses the hollow burst to reform the solid heart, then cracks and splits it into 2 falling pieces.
+
 ## [0.1.107] - 2027-01-01
 
 ### Added

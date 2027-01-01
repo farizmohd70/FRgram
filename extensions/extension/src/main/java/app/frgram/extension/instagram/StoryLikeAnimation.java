@@ -12,8 +12,8 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RadialGradient;
-import android.graphics.RectF;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -455,7 +455,8 @@ public final class StoryLikeAnimation {
 
     private static final class StoryBubbleOverlayView extends View {
 
-        private static final int DROPLET_COUNT = 10;
+        private static final int HOLE_POINTS = 40;
+        private static final int GAP_WEDGES = 12;
 
         private static final class BubbleBurst {
             final float startX;
@@ -463,50 +464,40 @@ public final class StoryLikeAnimation {
             final float endY;
             final int[] colors;
             final boolean unlike;
-            final float[] dropAngles = new float[DROPLET_COUNT];
-            final float[] dropSpeeds = new float[DROPLET_COUNT];
-            final float[] dropRadii = new float[DROPLET_COUNT];
             float progress;
 
-            BubbleBurst(float startX, float startY, float endY, int[] colors, boolean unlike, float d) {
+            BubbleBurst(float startX, float startY, float endY, int[] colors, boolean unlike) {
                 this.startX = startX;
                 this.startY = startY;
                 this.endY = endY;
                 this.colors = colors;
                 this.unlike = unlike;
-                for (int i = 0; i < DROPLET_COUNT; i++) {
-                    float baseAngle = (float) ((Math.PI * 2.0 * i) / DROPLET_COUNT);
-                    float jitter = ((i % 2 == 0) ? 0.14f : -0.14f);
-                    dropAngles[i] = baseAngle + jitter;
-                    dropSpeeds[i] = (46f + (i % 3) * 16f) * d;
-                    dropRadii[i] = (3.2f + (i % 3) * 1.25f) * d;
-                }
             }
         }
 
         private final float d;
         private final float heartSize;
         private final Paint heartPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint fxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint cutPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path heartPath = new Path();
         private final Path leftHalfPath = new Path();
         private final Path rightHalfPath = new Path();
+        private final Path cutPath = new Path();
         private final List<BubbleBurst> active = new ArrayList<>(3);
-        private final DecelerateInterpolator decel = new DecelerateInterpolator(1.7f);
-        private final OvershootInterpolator pop = new OvershootInterpolator(2.2f);
+        private final DecelerateInterpolator decel = new DecelerateInterpolator(1.65f);
 
         StoryBubbleOverlayView(Context context) {
             super(context);
             this.d = context.getResources().getDisplayMetrics().density;
-            this.heartSize = 68f * d;
+            this.heartSize = 70f * d;
             setClickable(false);
             setFocusable(false);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
 
             heartPaint.setStyle(Paint.Style.FILL);
-            ringPaint.setStyle(Paint.Style.STROKE);
-            fxPaint.setStyle(Paint.Style.FILL);
+            cutPaint.setStyle(Paint.Style.FILL);
+            cutPaint.setColor(0xFF000000);
+            cutPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
 
             buildHeartPath(heartSize);
         }
@@ -550,11 +541,11 @@ public final class StoryLikeAnimation {
             }
             float vh = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
             float endY = vh * 0.50f;
-            final BubbleBurst b = new BubbleBurst(startX, startY, endY, colors, unlike, d);
+            final BubbleBurst b = new BubbleBurst(startX, startY, endY, colors, unlike);
             active.add(b);
 
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
-            anim.setDuration(unlike ? 1220L : 1150L);
+            anim.setDuration(unlike ? 1240L : 1140L);
             anim.addUpdateListener(a -> {
                 b.progress = (float) a.getAnimatedValue();
                 invalidate();
@@ -582,12 +573,79 @@ public final class StoryLikeAnimation {
             }
         }
 
+        /**
+         * Punches an organic expanding hollow cutout straight out of the heart itself
+         * (no external particles or rings), creating a liquid crescent that breaks into
+         * thinning rim fragments of the heart's own gradient material — matching the
+         * bubble-burst motion graphic. Pass burstP from 1->0 to reform cleanly.
+         */
+        private void drawHollowHeart(Canvas canvas, float cx, float cy, float scale, float burstP, float alpha) {
+            float s = heartSize * 0.5f;
+            float pad = heartSize * Math.max(scale, 1.0f) * 1.15f;
+            int layer = canvas.saveLayer(cx - pad, cy - pad, cx + pad, cy + pad, null);
+
+            canvas.translate(cx, cy);
+            canvas.scale(scale, scale);
+
+            heartPaint.clearShadowLayer();
+            heartPaint.setAlpha(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f));
+            canvas.drawPath(heartPath, heartPaint);
+
+            // Expanding off-center organic hole (breaks right side thin first like a pin pop)
+            if (burstP > 0.005f) {
+                float ep = decel.getInterpolation(Math.min(1f, burstP));
+                float holeR = s * (0.04f + 1.06f * ep);
+                // Hole starts slightly right-of-center and drifts back to center as it opens
+                float ox = s * 0.22f * (1f - ep * 0.72f);
+                float oy = -s * 0.05f * (1f - ep * 0.65f);
+
+                cutPath.reset();
+                for (int i = 0; i <= HOLE_POINTS; i++) {
+                    double ang = (Math.PI * 2.0 * i) / HOLE_POINTS;
+                    float wave = 1f
+                            + 0.09f * (float) Math.sin(ang * 3.0 + 0.6)
+                            + 0.06f * (float) Math.cos(ang * 5.0 - 0.9)
+                            + 0.04f * (float) Math.sin(ang * 7.0 + burstP * 2.4);
+                    float rx = ox + (float) Math.cos(ang) * holeR * wave;
+                    float ry = oy + (float) Math.sin(ang) * holeR * wave;
+                    if (i == 0) {
+                        cutPath.moveTo(rx, ry);
+                    } else {
+                        cutPath.lineTo(rx, ry);
+                    }
+                }
+                cutPath.close();
+                canvas.drawPath(cutPath, cutPaint);
+
+                // Break the thinning rim apart into liquid beads strictly carved from the heart itself
+                if (burstP > 0.36f) {
+                    float gp = (burstP - 0.36f) / 0.64f;
+                    float outerR = s * 1.45f;
+                    float wedgeHalfSpan = (float) ((Math.PI / GAP_WEDGES) * Math.min(0.96f, 0.16f + 0.84f * gp));
+                    for (int k = 0; k < GAP_WEDGES; k++) {
+                        float base = (float) ((Math.PI * 2.0 * k) / GAP_WEDGES);
+                        // Alternate slightly offset angular gaps for an organic liquid breakup
+                        float jitter = (k % 3 == 0) ? 0.12f : ((k % 3 == 1) ? -0.10f : 0.04f);
+                        float mid = base + jitter;
+                        float span = wedgeHalfSpan * (0.72f + (k % 3) * 0.18f);
+                        cutPath.reset();
+                        cutPath.moveTo(0f, 0f);
+                        cutPath.lineTo((float) Math.cos(mid - span) * outerR, (float) Math.sin(mid - span) * outerR);
+                        cutPath.lineTo((float) Math.cos(mid) * outerR * 1.08f, (float) Math.sin(mid) * outerR * 1.08f);
+                        cutPath.lineTo((float) Math.cos(mid + span) * outerR, (float) Math.sin(mid + span) * outerR);
+                        cutPath.close();
+                        canvas.drawPath(cutPath, cutPaint);
+                    }
+                }
+            }
+
+            canvas.restoreToCount(layer);
+        }
+
         private void drawUnlikeReformAndSplit(Canvas canvas, BubbleBurst b) {
             float t = b.progress;
-            int accent = b.colors[1];
             float cx = b.startX;
             float cy = b.endY;
-            float baseR = heartSize * 0.48f;
 
             heartPaint.setShader(new LinearGradient(
                     -heartSize * 0.45f, -heartSize * 0.5f,
@@ -597,45 +655,13 @@ public final class StoryLikeAnimation {
                     Shader.TileMode.CLAMP));
 
             if (t < 0.36f) {
-                // Phase 1: reverse burst -> droplets & rings pull inward while the heart reforms.
+                // Phase 1: exact reverse hollow burst — thin heart fragments coalesce into liquid
+                // crescent and close seamlessly back into a solid heart.
                 float p = t / 0.36f;
-                float rev = 1f - decel.getInterpolation(p);
-
-                // Contracting ripple ring
-                float ringAlpha = Math.min(1f, p * 2.2f) * (0.25f + 0.75f * rev);
-                ringPaint.setStrokeWidth(Math.max(0.8f * d, (3.0f * d) * (1f - rev * 0.65f)));
-                ringPaint.setColor((accent & 0x00FFFFFF) | (Math.round(ringAlpha * 225f) << 24));
-                canvas.drawCircle(cx, cy, baseR * (0.92f + 1.08f * rev), ringPaint);
-
-                // Inner white contracting echo ring
-                ringPaint.setStrokeWidth(Math.max(0.6f * d, (1.8f * d) * (1f - rev * 0.5f)));
-                ringPaint.setColor(0x00FFFFFF | (Math.round(ringAlpha * 180f) << 24));
-                canvas.drawCircle(cx, cy, baseR * (0.85f + 0.72f * rev), ringPaint);
-
-                // Droplets converge back into the heart center
-                float dropAlpha = Math.min(1f, p * 2.8f) * (1f - (float) Math.pow(p, 2.2));
-                for (int k = 0; k < DROPLET_COUNT; k++) {
-                    float dist = baseR * 0.68f + b.dropSpeeds[k] * rev;
-                    float dx = (float) Math.cos(b.dropAngles[k]) * dist;
-                    float dy = (float) Math.sin(b.dropAngles[k]) * dist;
-                    float dr = b.dropRadii[k] * (0.45f + 0.55f * p);
-                    int a = Math.round(dropAlpha * 240f);
-                    fxPaint.setColor((k % 2 == 0)
-                            ? ((accent & 0x00FFFFFF) | (a << 24))
-                            : (0x00FFFFFF | (a << 24)));
-                    canvas.drawCircle(cx + dx, cy + dy, dr, fxPaint);
-                }
-
-                // Heart reforms out of the burst
-                float heartScale = 1.56f - 0.34f * decel.getInterpolation(p);
-                float heartAlpha = Math.min(1f, p * 1.45f);
-                heartPaint.setShadowLayer(10f * d * p, 0f, 4f * d, 0x3F000000);
-                int saved = canvas.save();
-                canvas.translate(cx, cy);
-                canvas.scale(heartScale, heartScale);
-                heartPaint.setAlpha(Math.round(heartAlpha * 255f));
-                canvas.drawPath(heartPath, heartPaint);
-                canvas.restoreToCount(saved);
+                float burstP = 1f - p;
+                float heartScale = 1.38f - 0.16f * decel.getInterpolation(p);
+                float heartAlpha = Math.min(1f, 0.15f + p * 1.25f);
+                drawHollowHeart(canvas, cx, cy, heartScale, burstP, heartAlpha);
             } else {
                 // Phase 2 & 3: crack open along jagged seam, split into 2 pieces, rotate & fall gently.
                 float sp = (t - 0.36f) / 0.64f;
@@ -694,7 +720,6 @@ public final class StoryLikeAnimation {
 
         private void drawBurst(Canvas canvas, BubbleBurst b) {
             float t = b.progress;
-            int accent = b.colors[1];
             float cx = b.startX;
 
             heartPaint.setShader(new LinearGradient(
@@ -704,11 +729,11 @@ public final class StoryLikeAnimation {
                     new float[]{0f, 0.52f, 1f},
                     Shader.TileMode.CLAMP));
 
-            if (t < 0.68f) {
+            if (t < 0.64f) {
                 // Phase 1: fly straight vertically at the button's X position,
                 // starting small and growing slowly until reaching vertical center.
-                float p = t / 0.68f;
-                float moveP = p * (1.22f - 0.22f * p); // gentle smooth climb
+                float p = t / 0.64f;
+                float moveP = p * (1.22f - 0.22f * p);
                 float cy = b.startY + (b.endY - b.startY) * Math.min(1f, moveP);
                 float scale = 0.28f + 0.94f * p;
                 float alpha = Math.min(1f, p * 5.0f);
@@ -721,52 +746,11 @@ public final class StoryLikeAnimation {
                 canvas.drawPath(heartPath, heartPaint);
                 canvas.restoreToCount(saved);
             } else {
-                // Phase 2: the heart itself pops at vertical center with ripple rings & droplets.
-                float p = (t - 0.68f) / 0.32f;
-                float ep = decel.getInterpolation(p);
-                float cy = b.endY;
-                float baseR = heartSize * 0.48f;
-
-                // Crisp expanding pop ring
-                float ringAlpha = Math.max(0f, 1f - p);
-                ringPaint.setStrokeWidth(Math.max(0.8f * d, (3.2f * d) * (1f - ep)));
-                ringPaint.setColor((accent & 0x00FFFFFF) | (Math.round(ringAlpha * 230f) << 24));
-                canvas.drawCircle(cx, cy, baseR * (0.95f + 1.05f * ep), ringPaint);
-
-                // Subtle white inner echo ring
-                float innerAlpha = Math.max(0f, 1f - p * 1.3f);
-                if (innerAlpha > 0.01f) {
-                    ringPaint.setStrokeWidth(Math.max(0.6f * d, (2.0f * d) * (1f - ep)));
-                    ringPaint.setColor(0x00FFFFFF | (Math.round(innerAlpha * 210f) << 24));
-                    canvas.drawCircle(cx, cy, baseR * (0.85f + 0.72f * ep), ringPaint);
-                }
-
-                // Radial popping burst droplets
-                float dropAlpha = Math.max(0f, 1f - (float) Math.pow(p, 1.35));
-                for (int k = 0; k < DROPLET_COUNT; k++) {
-                    float dist = baseR * 0.68f + b.dropSpeeds[k] * ep;
-                    float dx = (float) Math.cos(b.dropAngles[k]) * dist;
-                    float dy = (float) Math.sin(b.dropAngles[k]) * dist;
-                    float dr = b.dropRadii[k] * (1f - 0.55f * ep);
-                    int a = Math.round(dropAlpha * 240f);
-                    fxPaint.setColor((k % 2 == 0)
-                            ? ((accent & 0x00FFFFFF) | (a << 24))
-                            : (0x00FFFFFF | (a << 24)));
-                    canvas.drawCircle(cx + dx, cy + dy, dr, fxPaint);
-                }
-
-                // Heart itself snaps bigger then bursts & fades away
-                float heartScale = p < 0.28f
-                        ? (1.22f + 0.34f * pop.getInterpolation(p / 0.28f))
-                        : (1.56f + 0.26f * ((p - 0.28f) / 0.72f));
-                float heartAlpha = p < 0.20f ? 1f : Math.max(0f, 1f - ((p - 0.20f) / 0.80f));
-                heartPaint.clearShadowLayer();
-                int saved = canvas.save();
-                canvas.translate(cx, cy);
-                canvas.scale(heartScale, heartScale);
-                heartPaint.setAlpha(Math.round(heartAlpha * 255f));
-                canvas.drawPath(heartPath, heartPaint);
-                canvas.restoreToCount(saved);
+                // Phase 2: hollow liquid burst straight out of the heart itself (no external elements).
+                float p = (t - 0.64f) / 0.36f;
+                float scale = 1.22f + 0.16f * decel.getInterpolation(p);
+                float alpha = p < 0.72f ? 1f : Math.max(0f, 1f - ((p - 0.72f) / 0.28f));
+                drawHollowHeart(canvas, cx, b.endY, scale, p, alpha);
             }
         }
     }
