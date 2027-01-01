@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.107] - 2027-01-01
+
+### Added
+- **Story unlike reform & split animation**: Unliking a Story now reverses the burst at the button's vertical center column — droplets and ripple rings pull back inward to reform the heart, which then cracks along a jagged center seam, splits into 2 pieces, rotates apart, and falls gently away.
+
 ## [0.1.106] - 2027-01-01
 
 ### Changed

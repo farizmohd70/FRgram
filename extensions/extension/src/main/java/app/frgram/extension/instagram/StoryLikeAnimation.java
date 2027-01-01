@@ -198,10 +198,8 @@ public final class StoryLikeAnimation {
             if (!isEnabled(activity)) return;
             boolean nowLiked = (likeBtn.isAttachedToWindow() && likeBtn.isShown())
                     ? isButtonInLikedState(likeBtn) : !wasLiked;
-            // Play the bubble pop strictly when liking (not unliking).
             boolean isLiking = (wasLiked != nowLiked) ? nowLiked : !wasLiked;
-            if (!isLiking) return;
-            spawnBubbleHeart(activity, state, startRawX, startRawY, likeBtn);
+            spawnBubbleHeart(activity, state, startRawX, startRawY, likeBtn, isLiking);
         }, 90L);
     }
 
@@ -425,7 +423,8 @@ public final class StoryLikeAnimation {
     }
 
     private static void spawnBubbleHeart(Activity activity, TouchState state,
-                                         float startRawX, float startRawY, View likeBtn) {
+                                         float startRawX, float startRawY, View likeBtn,
+                                         boolean isLiking) {
         try {
             View rawDecor = activity.getWindow().getDecorView();
             if (!(rawDecor instanceof ViewGroup)) return;
@@ -450,7 +449,7 @@ public final class StoryLikeAnimation {
                     likeBtn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 } catch (Throwable ignored) {}
             }
-            ov.spawn(sx, sy, resolveColors(activity));
+            ov.spawn(sx, sy, resolveColors(activity), !isLiking);
         } catch (Throwable ignored) {}
     }
 
@@ -463,16 +462,18 @@ public final class StoryLikeAnimation {
             final float startY;
             final float endY;
             final int[] colors;
+            final boolean unlike;
             final float[] dropAngles = new float[DROPLET_COUNT];
             final float[] dropSpeeds = new float[DROPLET_COUNT];
             final float[] dropRadii = new float[DROPLET_COUNT];
             float progress;
 
-            BubbleBurst(float startX, float startY, float endY, int[] colors, float d) {
+            BubbleBurst(float startX, float startY, float endY, int[] colors, boolean unlike, float d) {
                 this.startX = startX;
                 this.startY = startY;
                 this.endY = endY;
                 this.colors = colors;
+                this.unlike = unlike;
                 for (int i = 0; i < DROPLET_COUNT; i++) {
                     float baseAngle = (float) ((Math.PI * 2.0 * i) / DROPLET_COUNT);
                     float jitter = ((i % 2 == 0) ? 0.14f : -0.14f);
@@ -489,6 +490,8 @@ public final class StoryLikeAnimation {
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path heartPath = new Path();
+        private final Path leftHalfPath = new Path();
+        private final Path rightHalfPath = new Path();
         private final List<BubbleBurst> active = new ArrayList<>(3);
         private final DecelerateInterpolator decel = new DecelerateInterpolator(1.7f);
         private final OvershootInterpolator pop = new OvershootInterpolator(2.2f);
@@ -517,19 +520,41 @@ public final class StoryLikeAnimation {
             heartPath.cubicTo(s * 0.04f, -s * 0.62f, s * 0.22f, -s * 0.84f, s * 0.52f, -s * 0.82f);
             heartPath.cubicTo(s * 1.18f, -s * 0.78f, s * 1.16f, s * 0.16f, 0f, s * 0.84f);
             heartPath.close();
+
+            // Left half with crisp jagged center crack seam
+            leftHalfPath.reset();
+            leftHalfPath.moveTo(0f, s * 0.84f);
+            leftHalfPath.cubicTo(-s * 1.16f, s * 0.16f, -s * 1.18f, -s * 0.78f, -s * 0.52f, -s * 0.82f);
+            leftHalfPath.cubicTo(-s * 0.22f, -s * 0.84f, -s * 0.04f, -s * 0.62f, 0f, -s * 0.44f);
+            leftHalfPath.lineTo(-s * 0.11f, -s * 0.16f);
+            leftHalfPath.lineTo(s * 0.09f, s * 0.08f);
+            leftHalfPath.lineTo(-s * 0.10f, s * 0.38f);
+            leftHalfPath.lineTo(s * 0.06f, s * 0.62f);
+            leftHalfPath.close();
+
+            // Right half matching the exact jagged crack seam
+            rightHalfPath.reset();
+            rightHalfPath.moveTo(0f, -s * 0.44f);
+            rightHalfPath.cubicTo(s * 0.04f, -s * 0.62f, s * 0.22f, -s * 0.84f, s * 0.52f, -s * 0.82f);
+            rightHalfPath.cubicTo(s * 1.18f, -s * 0.78f, s * 1.16f, s * 0.16f, 0f, s * 0.84f);
+            rightHalfPath.lineTo(s * 0.06f, s * 0.62f);
+            rightHalfPath.lineTo(-s * 0.10f, s * 0.38f);
+            rightHalfPath.lineTo(s * 0.09f, s * 0.08f);
+            rightHalfPath.lineTo(-s * 0.11f, -s * 0.16f);
+            rightHalfPath.close();
         }
 
-        void spawn(float startX, float startY, int[] colors) {
+        void spawn(float startX, float startY, int[] colors, boolean unlike) {
             while (active.size() >= 3) {
                 active.remove(0);
             }
             float vh = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
             float endY = vh * 0.50f;
-            final BubbleBurst b = new BubbleBurst(startX, startY, endY, colors, d);
+            final BubbleBurst b = new BubbleBurst(startX, startY, endY, colors, unlike, d);
             active.add(b);
 
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
-            anim.setDuration(1150L);
+            anim.setDuration(unlike ? 1220L : 1150L);
             anim.addUpdateListener(a -> {
                 b.progress = (float) a.getAnimatedValue();
                 invalidate();
@@ -548,7 +573,122 @@ public final class StoryLikeAnimation {
         protected void onDraw(Canvas canvas) {
             if (active.isEmpty()) return;
             for (int i = 0; i < active.size(); i++) {
-                drawBurst(canvas, active.get(i));
+                BubbleBurst b = active.get(i);
+                if (b.unlike) {
+                    drawUnlikeReformAndSplit(canvas, b);
+                } else {
+                    drawBurst(canvas, b);
+                }
+            }
+        }
+
+        private void drawUnlikeReformAndSplit(Canvas canvas, BubbleBurst b) {
+            float t = b.progress;
+            int accent = b.colors[1];
+            float cx = b.startX;
+            float cy = b.endY;
+            float baseR = heartSize * 0.48f;
+
+            heartPaint.setShader(new LinearGradient(
+                    -heartSize * 0.45f, -heartSize * 0.5f,
+                    heartSize * 0.45f, heartSize * 0.5f,
+                    b.colors,
+                    new float[]{0f, 0.52f, 1f},
+                    Shader.TileMode.CLAMP));
+
+            if (t < 0.36f) {
+                // Phase 1: reverse burst -> droplets & rings pull inward while the heart reforms.
+                float p = t / 0.36f;
+                float rev = 1f - decel.getInterpolation(p);
+
+                // Contracting ripple ring
+                float ringAlpha = Math.min(1f, p * 2.2f) * (0.25f + 0.75f * rev);
+                ringPaint.setStrokeWidth(Math.max(0.8f * d, (3.0f * d) * (1f - rev * 0.65f)));
+                ringPaint.setColor((accent & 0x00FFFFFF) | (Math.round(ringAlpha * 225f) << 24));
+                canvas.drawCircle(cx, cy, baseR * (0.92f + 1.08f * rev), ringPaint);
+
+                // Inner white contracting echo ring
+                ringPaint.setStrokeWidth(Math.max(0.6f * d, (1.8f * d) * (1f - rev * 0.5f)));
+                ringPaint.setColor(0x00FFFFFF | (Math.round(ringAlpha * 180f) << 24));
+                canvas.drawCircle(cx, cy, baseR * (0.85f + 0.72f * rev), ringPaint);
+
+                // Droplets converge back into the heart center
+                float dropAlpha = Math.min(1f, p * 2.8f) * (1f - (float) Math.pow(p, 2.2));
+                for (int k = 0; k < DROPLET_COUNT; k++) {
+                    float dist = baseR * 0.68f + b.dropSpeeds[k] * rev;
+                    float dx = (float) Math.cos(b.dropAngles[k]) * dist;
+                    float dy = (float) Math.sin(b.dropAngles[k]) * dist;
+                    float dr = b.dropRadii[k] * (0.45f + 0.55f * p);
+                    int a = Math.round(dropAlpha * 240f);
+                    fxPaint.setColor((k % 2 == 0)
+                            ? ((accent & 0x00FFFFFF) | (a << 24))
+                            : (0x00FFFFFF | (a << 24)));
+                    canvas.drawCircle(cx + dx, cy + dy, dr, fxPaint);
+                }
+
+                // Heart reforms out of the burst
+                float heartScale = 1.56f - 0.34f * decel.getInterpolation(p);
+                float heartAlpha = Math.min(1f, p * 1.45f);
+                heartPaint.setShadowLayer(10f * d * p, 0f, 4f * d, 0x3F000000);
+                int saved = canvas.save();
+                canvas.translate(cx, cy);
+                canvas.scale(heartScale, heartScale);
+                heartPaint.setAlpha(Math.round(heartAlpha * 255f));
+                canvas.drawPath(heartPath, heartPaint);
+                canvas.restoreToCount(saved);
+            } else {
+                // Phase 2 & 3: crack open along jagged seam, split into 2 pieces, rotate & fall gently.
+                float sp = (t - 0.36f) / 0.64f;
+                float sepL;
+                float sepR;
+                float dropL;
+                float dropR;
+                float rotL;
+                float rotR;
+                float scale;
+                float alpha;
+
+                if (sp < 0.20f) {
+                    float cp = sp / 0.20f;
+                    scale = 1.22f - 0.04f * cp;
+                    sepL = 4.5f * d * cp;
+                    sepR = 4.5f * d * cp;
+                    dropL = 3f * d * cp;
+                    dropR = 1.5f * d * cp;
+                    rotL = -6f * cp;
+                    rotR = 6f * cp;
+                    alpha = 1f;
+                } else {
+                    float fp = (sp - 0.20f) / 0.80f;
+                    float fallDist = Math.max(b.startY - cy, 180f * d);
+                    float gravL = fp * fp * (0.90f + 0.10f * fp);
+                    float gravR = fp * fp * (1.04f + 0.12f * fp);
+                    scale = 1.18f - 0.32f * fp;
+                    sepL = 4.5f * d + 46f * d * (float) Math.pow(fp, 0.75);
+                    sepR = 4.5f * d + 34f * d * (float) Math.pow(fp, 0.78);
+                    dropL = 3f * d + fallDist * gravL;
+                    dropR = 1.5f * d + fallDist * gravR;
+                    rotL = -6f - 48f * fp;
+                    rotR = 6f + 54f * fp;
+                    alpha = fp < 0.55f ? 1f : Math.max(0f, 1f - ((fp - 0.55f) / 0.45f));
+                }
+
+                heartPaint.setShadowLayer(10f * d, 0f, 4f * d, 0x3F000000);
+                heartPaint.setAlpha(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f));
+
+                int sL = canvas.save();
+                canvas.translate(cx - sepL, cy + dropL);
+                canvas.rotate(rotL);
+                canvas.scale(scale, scale);
+                canvas.drawPath(leftHalfPath, heartPaint);
+                canvas.restoreToCount(sL);
+
+                int sR = canvas.save();
+                canvas.translate(cx + sepR, cy + dropR);
+                canvas.rotate(rotR);
+                canvas.scale(scale, scale);
+                canvas.drawPath(rightHalfPath, heartPaint);
+                canvas.restoreToCount(sR);
             }
         }
 
