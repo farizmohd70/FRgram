@@ -55,12 +55,23 @@ jobs:
             echo "Missing VERSION ($VERSION) or MPP ($MPP)"
             exit 1
           fi
+          NOTES_FILE=$(mktemp)
+          python3 -c '
+          import re, sys
+          ver, out = sys.argv[1], sys.argv[2]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.S | re.M)
+          notes = m.group(1).strip() if m else f"Automated release of FRgram Patches v{ver}."
+          open(out, "w", encoding="utf-8").write(notes + "\n")
+          ' "$VERSION" "$NOTES_FILE"
           echo "Publishing $MPP as release $TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$MPP" --clobber
+            gh release edit "$TAG" --notes-file "$NOTES_FILE"
           else
             gh release create "$TAG" "$MPP" \
               --title "FRgram Patches ${TAG}" \
-              --notes "Automated release of FRgram Patches ${TAG} (\`$(basename "$MPP")\`)." \
+              --notes-file "$NOTES_FILE" \
               --latest
           fi
+          rm -f "$NOTES_FILE"
