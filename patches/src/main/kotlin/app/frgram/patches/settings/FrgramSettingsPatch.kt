@@ -5,13 +5,9 @@ import app.frgram.patches.shared.Constants.hookInstagramOnCreate
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.classDefByOrNull
-import app.morphe.patcher.patch.classDefForEach
-import app.morphe.patcher.patch.mutableClassDefBy
-import app.morphe.patcher.patch.patch
-import app.morphe.patches.instagram.misc.extension.instagramExtensionPatch
-import app.morphe.patches.instagram.misc.settings.settingsPatch
+import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
@@ -30,14 +26,15 @@ private const val SCREEN_ID = "screen_id"
 private const val NEW_SETTINGS_SESSION = "new_settings_session"
 
 @Suppress("unused")
-val frgramSettingsPatch = patch(
+val frgramSettingsPatch = bytecodePatch(
     name = "FRgram settings",
-    description = "Adds the unified FRgram | Hushgram settings screen to Instagram's Settings and activity screen, including FRgram patches, all HushGram patches, and combined Import/Export.",
+    description = "Adds a FRgram settings row at the top of Instagram's Settings and activity screen.",
     default = true
 ) {
     category("Settings")
-    dependsOn(instagramExtensionPatch, settingsPatch)
     compatibleWith(COMPATIBILITY_INSTAGRAM)
+
+    extendWith("extensions/extension.mpe")
 
     execute {
         addSettingsRow()
@@ -59,10 +56,10 @@ private fun Method.isCreateView(): Boolean =
  * Finds Instagram's Settings and activity fragment by locating the factory method(s) that
  * instantiate a fragment with `"screen_id"` and `"new_settings_session"` arguments.
  */
-private fun settingsScreenType(): String {
+private fun BytecodePatchContext.settingsScreenType(): String {
     val makers = mutableListOf<Method>()
     classDefForEach { classDef ->
-        if (classDef.type.startsWith("Lapp/frgram/") || classDef.type.startsWith("Lapp/hushgram/")) return@classDefForEach
+        if (classDef.type.startsWith("Lapp/frgram/")) return@classDefForEach
         for (method in classDef.methods) {
             val code = method.implementation?.instructions?.toList() ?: continue
             if (code.none { it.opcode == Opcode.NEW_INSTANCE }) continue
@@ -96,7 +93,7 @@ private fun settingsScreenType(): String {
 /**
  * Wraps the View returned by the settings fragment's `onCreateView` with `FrgramSettingsRow.withSettingsRow`.
  */
-internal fun addSettingsRow() {
+internal fun BytecodePatchContext.addSettingsRow() {
     val screen = mutableClassDefBy(settingsScreenType())
     val createView = screen.methods.singleOrNull { it.isCreateView() }
         ?: throw PatchException("FRgram settings: ${screen.type} declares no onCreateView($CREATE_VIEW_PARAMS)")
@@ -139,7 +136,7 @@ internal fun addSettingsRow() {
     }
 }
 
-private fun loadsString(method: Method, value: String): Boolean {
+private fun BytecodePatchContext.loadsString(method: Method, value: String): Boolean {
     val code = method.implementation?.instructions?.toList() ?: return false
     for (ins in code) {
         if ((ins.opcode == Opcode.CONST_STRING || ins.opcode == Opcode.CONST_STRING_JUMBO) &&
@@ -187,7 +184,7 @@ private fun poolAsks(code: List<com.android.tools.smali.dexlib2.iface.instructio
     return asks
 }
 
-private fun pooledString(pool: MethodReference, number: Int): String? {
+private fun BytecodePatchContext.pooledString(pool: MethodReference, number: Int): String? {
     val method = classDefByOrNull(pool.definingClass)?.methods?.singleOrNull {
         it.name == pool.name && it.parameterTypes.map(Any::toString) == listOf("I") && it.returnType == pool.returnType
     } ?: return null

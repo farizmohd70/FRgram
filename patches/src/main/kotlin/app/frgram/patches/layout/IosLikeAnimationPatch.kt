@@ -4,22 +4,21 @@ import app.frgram.patches.settings.frgramSettingsPatch
 import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.frgram.patches.shared.Constants.hookInstagramOnCreate
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.mutableClassDefByOrNull
-import app.morphe.patcher.patch.patch
-import app.morphe.patches.instagram.misc.extension.instagramExtensionPatch
+import app.morphe.patcher.patch.bytecodePatch
 
 private const val IOS_LIKE_ANIMATION_CLASS = "Lapp/frgram/extension/instagram/IosLikeAnimation;"
 private const val LIKE_ACTION_VIEW_CLASS = "Lcom/instagram/ui/mediaactions/LikeActionView;"
 
 @Suppress("unused")
-val iosLikeAnimationPatch = patch(
+val iosLikeAnimationPatch = bytecodePatch(
     name = "iOS like animation",
     description = "Completely removes Instagram's default center heart animation and replaces it with an authentic iOS-style gradient spring heart, rapid-tap combo growth, fly-to-top exit, and crisp haptic tick.",
     default = true
 ) {
     category("Feed")
     compatibleWith(COMPATIBILITY_INSTAGRAM)
-    dependsOn(instagramExtensionPatch, frgramSettingsPatch)
+    dependsOn(frgramSettingsPatch)
+    extendWith("extensions/extension.mpe")
 
     execute {
         hookInstagramOnCreate(

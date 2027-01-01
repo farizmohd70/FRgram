@@ -5,9 +5,7 @@ import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.frgram.patches.shared.Constants.hookInstagramOnCreate
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.mutableClassDefBy
-import app.morphe.patcher.patch.patch
-import app.morphe.patches.instagram.misc.extension.instagramExtensionPatch
+import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -16,14 +14,15 @@ private const val EXPLORE_ACTION_BAR_CLASS = "Lcom/instagram/discovery/actionbar
 private const val EXPLORE_SEARCH_BAR_FIX_CLASS = "Lapp/frgram/extension/instagram/ExploreSearchBarFix;"
 
 @Suppress("unused")
-val exploreSearchBarPatch = patch(
+val exploreSearchBarPatch = bytecodePatch(
     name = "Rounded Explore search bar",
     description = "Makes the Search page top search bar taller and pill-rounded like the search typing bar, and removes the stray background behind the right-side save icon.",
     default = true
 ) {
     category("Search")
     compatibleWith(COMPATIBILITY_INSTAGRAM)
-    dependsOn(instagramExtensionPatch, frgramSettingsPatch)
+    dependsOn(frgramSettingsPatch)
+    extendWith("extensions/extension.mpe")
 
     execute {
         hookInstagramOnCreate(

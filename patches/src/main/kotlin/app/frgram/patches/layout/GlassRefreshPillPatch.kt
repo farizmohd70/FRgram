@@ -3,19 +3,18 @@ package app.frgram.patches.layout
 import app.frgram.patches.settings.frgramSettingsPatch
 import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.frgram.patches.shared.Constants.hookInstagramOnCreate
-import app.morphe.patcher.patch.patch
-import app.morphe.patches.instagram.feed.confirm.askBeforeRefreshPatch
-import app.morphe.patches.instagram.misc.extension.instagramExtensionPatch
+import app.morphe.patcher.patch.bytecodePatch
 
 @Suppress("unused")
-val glassRefreshPillPatch = patch(
+val glassRefreshPillPatch = bytecodePatch(
     name = "Glass refresh pill",
-    description = "Merged with HushGram's Ask before a refresh: asks to confirm before pull-to-refresh or tab re-tap, and restyles the prompt into a floating glass pill above the bottom nav bar. Configured in FRgram settings.",
+    description = "Restyles HushGram's Refresh this list? popup into a floating glass pill above the bottom nav bar.",
     default = true
 ) {
     category("Layout / Feed")
     compatibleWith(COMPATIBILITY_INSTAGRAM)
-    dependsOn(instagramExtensionPatch, frgramSettingsPatch, askBeforeRefreshPatch)
+    dependsOn(frgramSettingsPatch)
+    extendWith("extensions/extension.mpe")
 
     execute {
         hookInstagramOnCreate("Glass refresh pill", "installGlassRefreshPill")

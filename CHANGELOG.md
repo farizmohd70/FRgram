@@ -2,17 +2,6 @@
 
 All notable changes to FRgram patches are documented in this file.
 
-## [0.2.0] - 2027-01-01
-
-### Added
-- **Unified FRgram + HushGram bundle**: Incorporated all 222 HushGram v0.0.27 patches and extensions alongside all 15 kept FRgram patches and 2 merged patches on Morphe Patcher 2.9.2 (`software.morphe.patches` 2.3.1, Gradle 9.9.4). No separate HushGram patch install is required.
-- **Two-tab settings UI (`FRgram | Hushgram`)**: Added a shared segmented pill tab bar (`UnifiedTabBar`) at the top of both `FRgramSettings` and HushGram's `SettingsDialog`.
-- **Unified Import / Export**: Extended `ConfigurationBackup` and added `UnifiedBackupHelper` to support `FRgram only`, `HushGram only` (backward-compatible), and `Complete (FRgram + HushGram)` JSON export and auto-detecting restore across both tabs.
-
-### Changed
-- **Merged patches inside FRgram settings**: Merged HushGram's `Ask before a refresh` with `Glass refresh pill` and HushGram's `Floating buttons on a long press` with `Reels long-press buttons`. Both controls are surfaced inside the `FRgram` tab cards and removed from the `Hushgram` tab per user decision.
-- **Removed inactive scrapped patches**: Excluded the 6 inactive `private fun` FRgram patch files and their unused Java helpers.
-
 ## [0.1.98] - 2027-01-01
 
 ### Reverted

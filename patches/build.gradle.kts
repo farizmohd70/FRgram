@@ -1,60 +1,122 @@
+import com.android.tools.r8.CompilationMode
+import com.android.tools.r8.D8
+import com.android.tools.r8.D8Command
+import com.android.tools.r8.OutputMode
+import com.android.tools.r8.utils.ArchiveResourceProvider
+import ru.vyarus.gradle.plugin.animalsniffer.AnimalSniffer
+
+plugins {
+    // Fails the build if the patches file uses JDK APIs that do not exist on Android.
+    alias(libs.plugins.animalsniffer)
+}
+
 group = "app.frgram"
-version = "0.2.0"
+version = "0.1.98"
 
 patches {
+    // TODO: Update this section with your project details.
     about {
         name = "FRgram Patches"
-        description = "Unified FRgram + HushGram patches for Instagram, built for Morphe. Includes all FRgram patches and all 222 HushGram patches in one independent bundle."
-        source = "https://github.com/farizmohd70/FRgram"
+        description = "Instagram UI layout patches for Morphe"
+        source = "git@github.com:farizmohd70/FRgram.git"
         author = "farizmohd70"
-        contact = "https://github.com/farizmohd70/FRgram/issues"
-        website = "https://github.com/farizmohd70/FRgram"
-        license = "GNU General Public License v3.0, with additional GPL section 7 requirements"
+        contact = "na"
+        website = "na"
+        license = "GPLv3"
     }
 }
 
-val safeBouncyCastleVersion = libs.versions.bouncycastle.get()
-val safeGuavaVersion = libs.versions.guava.get()
-
-configurations.configureEach {
-    resolutionStrategy.eachDependency {
-        if (requested.group == "org.bouncycastle") {
-            useVersion(safeBouncyCastleVersion)
-            because("The build classpath must use the reviewed Bouncy Castle release.")
-        }
-        if (requested.group == "com.google.guava" && requested.name == "guava") {
-            useVersion(safeGuavaVersion)
-            because("The build classpath must use the reviewed Guava release.")
-        }
-    }
-}
+// Separate configuration so gson is available at runtime for the
+// generatePatchesList task but never bundled into the APK.
+val patchListGeneratorClasspath = configurations.create("patchListGeneratorClasspath")
 
 dependencies {
-    compileOnly(libs.morphe.patcher)
+    compileOnly(libs.gson)
+    patchListGeneratorClasspath(libs.gson)
 
-    // Used by JsonGenerator.
-    implementation(libs.gson)
+    // Android API level 26 is the minimum API the patches are compiled for (see buildAndroid).
+    signature(libs.android.api.signature) { artifact { type = "signature" } }
+}
 
-    // Required due to smali, or build fails.
-    implementation(libs.guava)
-
-    // Android API stubs defined here.
-    compileOnly(project(":patches:stub"))
-
-    testImplementation("junit:junit:4.13.2")
-    testImplementation(libs.morphe.patcher)
-    testImplementation("com.android.tools.build:apksig:9.1.1")
+animalsniffer {
+    // Checking only the compiled sources would miss bundled dependencies,
+    // so the whole patches file is checked by checkAndroidApi below.
+    sourceSets = emptyList()
 }
 
 tasks {
+    val patchesFile = jar.flatMap { it.archiveFile }
+
     register<JavaExec>("generatePatchesList") {
         description = "Build patch with patch list"
-        dependsOn(jar)
-        classpath = sourceSets["main"].runtimeClasspath
-        mainClass.set("app.morphe.util.PatchListGeneratorKt")
-        args(project.version.toString())
+
+        dependsOn(build)
+
+        classpath = sourceSets["main"].runtimeClasspath + patchListGeneratorClasspath
+        mainClass.set("util.PatchListGeneratorKt")
+        argumentProviders.add(CommandLineArgumentProvider {
+            listOf(patchesFile.get().asFile.absolutePath)
+        })
     }
 
+    // Runs D8 on every class in the patches file (the patches and all bundled dependencies)
+    // but outputs class files instead of dex, so the check sees the code as it runs on Android,
+    // after D8 has replaced methods it backports such as List.of() and Optional.isEmpty().
+    val desugarPatchesClasses = register("desugarPatchesClasses") {
+        val classpath = sourceSets["main"].compileClasspath
+        val output = layout.buildDirectory.file("animalsniffer/patches-desugared.jar")
+
+        inputs.file(patchesFile)
+        inputs.files(classpath)
+        outputs.file(output)
+
+        doLast {
+            val patchesPath = patchesFile.get().asFile.toPath()
+            val outputPath = output.get().asFile.toPath()
+
+            D8.run(
+                D8Command.builder()
+                    .addProgramResourceProvider(ArchiveResourceProvider.fromArchive(patchesPath, true))
+                    .addClasspathFiles(classpath.files.filter { it.exists() }.map { it.toPath() })
+                    .setMode(CompilationMode.DEBUG)
+                    .setMinApiLevel(26)
+                    .setOutput(outputPath, OutputMode.ClassFile)
+                    .build()
+            )
+        }
+    }
+
+    val extractPatchesClasses = register<Sync>("extractPatchesClasses") {
+        from(desugarPatchesClasses.map { zipTree(it.outputs.files.singleFile) }) {
+            include("**/*.class")
+        }
+        into(layout.buildDirectory.dir("animalsniffer/patches-classes"))
+    }
+
+    val checkAndroidApi = register<AnimalSniffer>("checkAndroidApi") {
+        description = "Checks that the patches file only uses APIs available on Android."
+        group = "verification"
+
+        source(extractPatchesClasses)
+        classpath = sourceSets["main"].compileClasspath
+        animalsnifferSignatures = configurations["signature"]
+        animalsnifferClasspath = configurations["animalsniffer"]
+        // Only used to show source lines in the report.
+        sourcesDirs = sourceSets["main"].allSource.sourceDirectories
+        reports.text.outputLocation = layout.buildDirectory.file("reports/animalsniffer/patches.text")
+        reports.csv.outputLocation = layout.buildDirectory.file("reports/animalsniffer/patches.csv")
+    }
+
+    check {
+        dependsOn(checkAndroidApi)
+    }
+
+    // buildAndroid does not depend on check.
+    named("buildAndroid") {
+        dependsOn(checkAndroidApi)
+    }
+
+    // Used by gradle-semantic-release-plugin.
     publish {
         dependsOn("generatePatchesList")
     }
