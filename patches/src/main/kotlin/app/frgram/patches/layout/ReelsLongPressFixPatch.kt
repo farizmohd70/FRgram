@@ -587,7 +587,7 @@ private fun BytecodePatchContext.lpMutable(method: Method): MutableMethod =
             it.returnType == method.returnType
     }
 
-private fun Method.lpText(): String = "$definingClass->$name(${parameterTypes.joinToString("")})$returnType"
+private fun MethodReference.lpText(): String = "$definingClass->$name(${parameterTypes.joinToString("")})$returnType"
 private fun Instruction.lpType(): String? = ((this as? ReferenceInstruction)?.reference as? TypeReference)?.type
 private fun Instruction.lpIsPut(): Boolean = opcode in PUTS
 private fun List<Instruction>.puts(type: String): List<Int> =
