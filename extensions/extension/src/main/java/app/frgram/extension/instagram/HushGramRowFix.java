@@ -479,39 +479,144 @@ public final class HushGramRowFix {
         return java.util.Collections.emptyList();
     }
 
+    public interface DialogListener {
+        void onDismiss(Dialog dialog);
+    }
+
+    /**
+     * Builds and shows FRgram's floating frosted refresh pill directly — never creates
+     * or flashes a default AlertDialog.
+     */
+    public static Dialog showRefreshPillDialog(final Activity activity, final String titleText,
+                                               final Runnable onConfirm, final Runnable onCancel,
+                                               final DialogListener onDismiss) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
+        try {
+            final Dialog dialog = new Dialog(activity);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setCancelable(true);
+            dialog.setCanceledOnTouchOutside(true);
+
+            final boolean[] confirmed = new boolean[]{false};
+            dialog.setOnCancelListener(d -> {
+                if (!confirmed[0] && onCancel != null) {
+                    onCancel.run();
+                }
+            });
+            dialog.setOnDismissListener(d -> {
+                if (onDismiss != null) onDismiss.onDismiss(dialog);
+            });
+
+            Window w = dialog.getWindow();
+            if (w == null) return null;
+
+            float density = activity.getResources().getDisplayMetrics().density;
+            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            w.setWindowAnimations(0);
+
+            int decorW = activity.getWindow().getDecorView().getWidth();
+            int baseWidthPx = computeNavBarPillWidthPx(activity, density);
+            int widthPx = baseWidthPx + Math.round(DEFAULT_REFRESH_WIDTH_DP * density);
+            widthPx = Math.max(Math.round(200f * density), Math.min(decorW - Math.round(8f * density), widthPx));
+            int heightPx = Math.round(DEFAULT_REFRESH_HEIGHT_DP * density);
+            int topY = computeRefreshPillTopY(activity, heightPx, density);
+            float cornerRadius = Math.min(24f * density, heightPx / 2f);
+
+            w.setBackgroundDrawable(new ColorDrawable(0));
+
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.y = topY;
+            lp.width = widthPx;
+            lp.height = heightPx;
+            lp.dimAmount = 0f;
+            w.setAttributes(lp);
+
+            LinearLayout pill = new LinearLayout(activity);
+            pill.setOrientation(LinearLayout.HORIZONTAL);
+            pill.setGravity(Gravity.CENTER_VERTICAL);
+            pill.setClipToOutline(true);
+            final boolean darkFrost = FrostedGlassMenus.resolveDarkFrost(activity, true);
+            final FrostedPillDrawable frostedBg = new FrostedPillDrawable(
+                    activity, pill, density, widthPx, heightPx, topY, cornerRadius, darkFrost);
+            pill.setBackground(frostedBg);
+            int iconThickness = DEFAULT_REFRESH_THICKNESS;
+            int refIconSize = Math.round((DEFAULT_REFRESH_ICON_DP - 2f) * density);
+            int closeIconSize = Math.round((DEFAULT_REFRESH_ICON_DP - 2f) * density);
+            int btnPad = Math.round(4f * density);
+            int btnH = Math.min(heightPx - Math.round(8f * density),
+                    Math.max(Math.round(32f * density), refIconSize + btnPad * 2));
+            int symPad = Math.max(Math.round(4f * density), (heightPx - btnH) / 2);
+            pill.setPadding(Math.round(18f * density), 0, symPad, 0);
+
+            TextView title = new TextView(activity);
+            title.setText(titleText != null && !titleText.isEmpty() ? titleText : "Refresh this list?");
+            title.setTextColor(darkFrost ? 0xFFF1F5F9 : 0xFF111827);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f);
+            title.setTypeface(null, Typeface.BOLD);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            title.setPadding(0, 0, Math.round(10f * density), 0);
+            pill.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            int accent = darkFrost ? 0xFF5CC4D0 : 0xFF0891B2;
+            int btnBgColor = darkFrost ? 0x26FFFFFF : 0x1A000000;
+
+            FrameLayout closeBtn = new FrameLayout(activity);
+            GradientDrawable closeBg = new GradientDrawable();
+            closeBg.setColor(btnBgColor);
+            closeBg.setShape(GradientDrawable.OVAL);
+            closeBtn.setBackground(closeBg);
+            ImageView closeIv = new ImageView(activity);
+            closeIv.setImageDrawable(new RefreshIconDrawable(false, accent, iconThickness));
+            FrameLayout.LayoutParams cilp = new FrameLayout.LayoutParams(closeIconSize, closeIconSize);
+            cilp.gravity = Gravity.CENTER;
+            closeBtn.addView(closeIv, cilp);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(btnH, btnH);
+            clp.setMarginEnd(Math.round(8f * density));
+            closeBtn.setOnClickListener(v -> {
+                if (!confirmed[0] && onCancel != null) {
+                    onCancel.run();
+                }
+                dialog.dismiss();
+            });
+            pill.addView(closeBtn, clp);
+
+            int refBtnW = Math.round(56f * density);
+            FrameLayout refreshBtn = new FrameLayout(activity);
+            GradientDrawable refBg = new GradientDrawable();
+            refBg.setColor(btnBgColor);
+            refBg.setShape(GradientDrawable.RECTANGLE);
+            refBg.setCornerRadius(btnH / 2f);
+            refreshBtn.setBackground(refBg);
+
+            ImageView refIv = new ImageView(activity);
+            refIv.setImageDrawable(new RefreshIconDrawable(true, accent, iconThickness));
+            FrameLayout.LayoutParams rilp = new FrameLayout.LayoutParams(refIconSize, refIconSize);
+            rilp.gravity = Gravity.CENTER;
+            refreshBtn.addView(refIv, rilp);
+
+            refreshBtn.setOnClickListener(v -> {
+                confirmed[0] = true;
+                dialog.dismiss();
+                if (onConfirm != null) onConfirm.run();
+            });
+            pill.addView(refreshBtn, new LinearLayout.LayoutParams(refBtnW, btnH));
+
+            dialog.setContentView(pill, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            attachBackdropTint(activity, w, pill, frostedBg, heightPx, density);
+            dialog.show();
+            return dialog;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static void styleRefreshDialogs(Activity activity) {
-        if (!isGlassRefreshPill(activity)) return;
-        resolveRefreshConfirm();
-        if (refreshOpenField == null && refreshRetapField == null) return;
-
-        List<Dialog> candidates = new ArrayList<>();
-        try {
-            if (refreshOpenField != null) {
-                Object map = refreshOpenField.get(null);
-                if (map instanceof Map<?, ?>) {
-                    for (Object v : ((Map<?, ?>) map).values()) {
-                        if (v instanceof WeakReference<?>) {
-                            Object d = ((WeakReference<?>) v).get();
-                            if (d instanceof Dialog) candidates.add((Dialog) d);
-                        }
-                    }
-                }
-            }
-            if (refreshRetapField != null) {
-                Object ref = refreshRetapField.get(null);
-                if (ref instanceof WeakReference<?>) {
-                    Object d = ((WeakReference<?>) ref).get();
-                    if (d instanceof Dialog) candidates.add((Dialog) d);
-                }
-            }
-        } catch (Throwable ignored) {}
-
-        for (Dialog d : candidates) {
-            if (d == null || !d.isShowing() || styledRefreshDialogs.containsKey(d)) continue;
-            styledRefreshDialogs.put(d, Boolean.TRUE);
-            applyGlassRefreshPill(activity, d);
-        }
+        // Replaced by standalone FrgramRefreshConfirm -> showRefreshPillDialog (zero AlertDialog flash).
     }
 
     private static void resolveRefreshConfirm() {

@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.99] - 2027-01-01
+
+### Added
+- **Standalone Ask before refresh**: Ported HushGram's `Ask before a refresh` hooks (`RefreshableNestedScrollingParent`, `SwipeRefreshLayout`, and bottom tab re-tap) into FRgram (`FrgramRefreshConfirm`). Displays FRgram's floating frosted pill above the nav bar directly with **zero default `AlertDialog` flash**. Replaced the separate `Glass refresh pill` option with a single **`Ask before refresh`** switch in FRgram settings — unselect `Ask before a refresh` in HushGram.
+- **Standalone Reels long-press floating buttons**: Ported HushGram's floating Reels long-press buttons and live controller pause/resume into FRgram (`FrgramLongPressButtons`) with all MyInsta-style fan-out entrance, radial drag-to-highlight, haptics, hover speed choices, stay-paused-until-lift, and release-to-select improvements — unselect HushGram's `Control taps and volume on Reels` if you only want these.
+
 ## [0.1.98] - 2027-01-01
 
 ### Reverted

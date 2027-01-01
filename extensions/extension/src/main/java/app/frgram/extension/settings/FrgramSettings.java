@@ -45,6 +45,7 @@ import java.util.Map;
 import app.frgram.extension.instagram.ActivityBubbleSize;
 import app.frgram.extension.instagram.ExploreSearchBarFix;
 import app.frgram.extension.instagram.FeedSeekbarFix;
+import app.frgram.extension.instagram.FrgramRefreshConfirm;
 import app.frgram.extension.instagram.FrostedGlassMenus;
 import app.frgram.extension.instagram.HushGramRowFix;
 import app.frgram.extension.instagram.IosLikeAnimation;
@@ -59,7 +60,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.98  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.99  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -121,12 +122,12 @@ public final class FrgramSettings {
                     "Reels",
                     "Long Press",
                     "reels_long_press_fix",
-                    "Fix HushGram Reels long-press buttons",
-                    "MyInsta-style radial drag-to-highlight with haptics, hover speed choices & release-to-select",
-                    "Replaces HushGram's Reels long-press menu interaction with MyInsta-style radial drag-to-highlight: press and hold, slide your finger onto a button to highlight it with haptic feedback, and release to trigger. Also prevents the center mute/pause indicator from flashing when releasing.",
+                    "Reels long-press floating buttons",
+                    "Standalone floating buttons with MyInsta-style radial drag, haptics, speed choices & stay-paused drag",
+                    "Built-in FRgram port of HushGram's floating Reels long-press buttons with MyInsta-style fan-out entrance, radial drag-to-highlight with haptics, hover-to-open speed choices, stay-paused-until-lift, and release-to-select. Works even with HushGram's long-press patch unselected.",
                     ICON_LONG_PRESS,
                     false,
-                    "0.1.28"
+                    "0.1.99"
             ),
             new Entry(
                     "Reels",
@@ -172,12 +173,13 @@ public final class FrgramSettings {
             new Entry(
                     "Feed",
                     "Refresh Popup",
-                    "glass_refresh_pill",
-                    "Glass refresh pill",
-                    "Restyle HushGram's Refresh this list? popup as a floating glass pill above the nav bar",
-                    "Restyles HushGram's 'Refresh this list?' confirmation dialog into a frosted glass floating pill anchored directly above the navigation bar, with an icon-only tick button, close button, and a dimmed backdrop that keeps both the pill and the full navigation bar at full brightness.",
+                    "ask_before_refresh",
+                    "Ask before refresh",
+                    "Confirm pull-to-refresh or tab re-tap with a floating frosted pill above the nav bar",
+                    "Built-in FRgram port of HushGram's Ask before a refresh. Shows FRgram's floating frosted pill above the bottom nav bar directly with zero default popup flash. Unselect Ask before a refresh in HushGram.",
                     ICON_REFRESH,
-                    false
+                    false,
+                    "0.1.99"
             ),
             new Entry(
                     "Feed",
@@ -319,8 +321,8 @@ public final class FrgramSettings {
         if ("profile_menu_cleanup".equals(e.key)) {
             return ProfileMenuCleanup.isPatchInstalled();
         }
-        if ("glass_refresh_pill".equals(e.key)) {
-            return HushGramRowFix.isRefreshPillPatchInstalled();
+        if ("ask_before_refresh".equals(e.key)) {
+            return FrgramRefreshConfirm.isPatchInstalled();
         }
         if ("activity_bubble_size".equals(e.key)) {
             return ActivityBubbleSize.isPatchInstalled();
@@ -1014,8 +1016,8 @@ public final class FrgramSettings {
                 checked = ReelsOverlayPositionFix.isFullscreenExitEnabled(context);
             } else if ("reels_speed_hint_fix".equals(e.key)) {
                 checked = ReelsOverlayPositionFix.isSpeedHintEnabled(context);
-            } else if ("glass_refresh_pill".equals(e.key)) {
-                checked = HushGramRowFix.isGlassRefreshPill(context);
+            } else if ("ask_before_refresh".equals(e.key)) {
+                checked = FrgramRefreshConfirm.isEnabled(context);
             } else if ("rounded_explore_search_bar".equals(e.key)) {
                 checked = ExploreSearchBarFix.isEnabled(context);
             } else if ("story_flyout_menu".equals(e.key)) {
@@ -1067,8 +1069,8 @@ public final class FrgramSettings {
                     IosLikeAnimation.setEnabled(context, isChecked);
                 } else if ("overlay_blur_fix".equals(e.key)) {
                     OverlayBlurFix.setEnabled(context, isChecked);
-                } else if ("glass_refresh_pill".equals(e.key)) {
-                    HushGramRowFix.setGlassRefreshPill(context, isChecked);
+                } else if ("ask_before_refresh".equals(e.key)) {
+                    FrgramRefreshConfirm.setEnabled(context, isChecked);
                 } else if ("rounded_explore_search_bar".equals(e.key)) {
                     ExploreSearchBarFix.setEnabled(context, isChecked);
                 }

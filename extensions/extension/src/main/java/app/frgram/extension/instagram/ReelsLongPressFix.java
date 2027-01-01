@@ -50,7 +50,7 @@ public final class ReelsLongPressFix {
 
     private static final String PREFS_FILE = "frgram_row_fix";
     private static final String KEY_ENABLED = "reels_long_press_fix";
-    private static final String OVERLAY_CLASS = "app.hushgram.extension.instagram.reels.LongPressButtons$Overlay";
+    private static final String OVERLAY_CLASS = "app.frgram.extension.instagram.FrgramLongPressButtons$Overlay";
     private static final String TOP_LABEL_TAG = "frgram_fanout_top_label";
     private static final String[] PAUSE_MUTE_IDS = {
             "clips_pause_and_mute_component", "clips_pause_button", "clips_mute_button"

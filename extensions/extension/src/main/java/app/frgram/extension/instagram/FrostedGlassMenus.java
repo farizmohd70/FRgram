@@ -73,6 +73,8 @@ public final class FrostedGlassMenus {
             "app.hushgram.extension.instagram.misc.GlassMenu";
     private static final String HUSHGRAM_LONG_PRESS_OVERLAY =
             "app.hushgram.extension.instagram.reels.LongPressButtons$Overlay";
+    private static final String FRGRAM_LONG_PRESS_OVERLAY =
+            "app.frgram.extension.instagram.FrgramLongPressButtons$Overlay";
     private static final String DIVIDER_TAG = "frgram_flyout_divider";
 
     private static volatile boolean patchFlyouts;
@@ -394,8 +396,10 @@ public final class FrostedGlassMenus {
             ViewGroup dg = (ViewGroup) activityDecor;
             for (int i = dg.getChildCount() - 1; i >= 0; i--) {
                 View child = dg.getChildAt(i);
+                String childName = child.getClass().getName();
                 if (child instanceof ViewGroup && child.isShown()
-                        && HUSHGRAM_LONG_PRESS_OVERLAY.equals(child.getClass().getName())) {
+                        && (HUSHGRAM_LONG_PRESS_OVERLAY.equals(childName)
+                        || FRGRAM_LONG_PRESS_OVERLAY.equals(childName))) {
                     applyThemeToLongPressOverlay(activity, (ViewGroup) child);
                 }
             }
