@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.109] - 2027-01-01
+
+### Added
+- **Comment like & unlike animation**: Added a dedicated Comments-only animation (`CommentLikeAnimation` / `CommentLikeAnimationPatch`). Liking a comment blooms 5 tiny hearts (comment-heart size) like a flower right above the button. Unliking pulls a tiny heart back above the button, splits it into 2 pieces, and drops them gently only near the button (never to the bottom of the screen). Includes a `Comment like animation` toggle and preview in FRgram settings.
+
 ## [0.1.108] - 2027-01-01
 
 ### Changed

@@ -62,6 +62,7 @@ final class PatchPreviewView extends View {
             case "reels_speed_hint_fix":
             case "ios_like_animation":
             case "story_like_animation":
+            case "comment_like_animation":
                 return ACCENT_PINK;
             case "story_minimal_reply":
             case "story_flyout_menu":
@@ -406,6 +407,9 @@ final class PatchPreviewView extends View {
                 break;
             case "story_like_animation":
                 drawStoryLikeAnimationScreen(c, x, y, w, h, on, accent);
+                break;
+            case "comment_like_animation":
+                drawCommentLikeAnimationScreen(c, x, y, w, h, on, accent);
                 break;
             case "post_flyout_menu":
                 drawPostFlyoutScreen(c, x, y, w, h, on, accent);
@@ -1231,6 +1235,51 @@ final class PatchPreviewView extends View {
                     new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
             c.drawPath(iconPath, p);
             p.setShader(null);
+        }
+    }
+
+    private void drawCommentLikeAnimationScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        drawMediaBackdrop(c, x, y, w, h, 0xFF181C2A, 0xFF121521, 0xFF0A0C12);
+
+        // Mini comments sheet
+        float sy = y + h * 0.28f;
+        p.setColor(SHEET_BG);
+        r.set(x, sy, x + w, y + h);
+        c.drawRoundRect(r, 12f * d, 12f * d, p);
+        p.setColor(0x66FFFFFF);
+        r.set(x + w * 0.37f, sy + 5f * d, x + w * 0.63f, sy + 7f * d);
+        c.drawRoundRect(r, 1f * d, 1f * d, p);
+
+        // 3 comment rows with avatars, lines, and tiny hearts on the right
+        float[] rows = {sy + 26f * d, sy + 56f * d, sy + 86f * d};
+        float heartX = x + w - 13f * d;
+        for (int i = 0; i < rows.length; i++) {
+            float ry = rows[i];
+            p.setColor(i == 1 ? accent : 0xFF64748B);
+            c.drawCircle(x + 12f * d, ry, 5.2f * d, p);
+            p.setColor(0xDDFFFFFF);
+            r.set(x + 21f * d, ry - 4f * d, x + 46f * d, ry - 1.2f * d);
+            c.drawRoundRect(r, 1.4f * d, 1.4f * d, p);
+            p.setColor(MUTED);
+            r.set(x + 21f * d, ry + 1.5f * d, x + w - 24f * d, ry + 4.3f * d);
+            c.drawRoundRect(r, 1.4f * d, 1.4f * d, p);
+
+            drawHeartPath(heartX, ry, 2.8f * d);
+            p.setColor(on && i == 1 ? accent : 0x88FFFFFF);
+            c.drawPath(iconPath, p);
+        }
+
+        if (on) {
+            // 5 tiny hearts blooming like a flower above the middle comment's like button
+            float by = rows[1];
+            float[] pdx = {0f, -6.5f, 6.5f, -11.5f, 11.5f};
+            float[] pdy = {-17f, -13.5f, -13.5f, -9f, -9f};
+            float[] ps = {3.1f, 2.6f, 2.6f, 2.2f, 2.2f};
+            for (int i = 0; i < pdx.length; i++) {
+                drawHeartPath(heartX + pdx[i] * d, by + pdy[i] * d, ps[i] * d);
+                p.setColor((accent & 0x00FFFFFF) | (i == 0 ? 0xFF000000 : 0xCC000000));
+                c.drawPath(iconPath, p);
+            }
         }
     }
 }

@@ -43,6 +43,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import app.frgram.extension.instagram.ActivityBubbleSize;
+import app.frgram.extension.instagram.CommentLikeAnimation;
 import app.frgram.extension.instagram.ExploreSearchBarFix;
 import app.frgram.extension.instagram.FeedSeekbarFix;
 import app.frgram.extension.instagram.FrgramRefreshConfirm;
@@ -61,7 +62,7 @@ import app.frgram.extension.instagram.StoryLikeAnimation;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.108  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.109  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -184,6 +185,17 @@ public final class FrgramSettings {
                     ICON_HEART,
                     false,
                     "0.1.105"
+            ),
+            new Entry(
+                    "Comments",
+                    "Likes",
+                    "comment_like_animation",
+                    "Comment like animation",
+                    "Tiny hearts bloom like a flower on like; split near button on unlike",
+                    "Liking a comment blooms 5 tiny hearts like a flower right above the button. Unliking pulls a tiny heart back, splits it into 2 pieces, and drops them gently only near the button. Comments only.",
+                    ICON_HEART,
+                    false,
+                    "0.1.109"
             ),
             new Entry(
                     "Feed",
@@ -329,6 +341,9 @@ public final class FrgramSettings {
         }
         if ("story_like_animation".equals(e.key)) {
             return StoryLikeAnimation.isPatchInstalled();
+        }
+        if ("comment_like_animation".equals(e.key)) {
+            return CommentLikeAnimation.isPatchInstalled();
         }
         if ("post_flyout_menu".equals(e.key)) {
             return StoryFlyoutMenu.isPostPatchInstalled();
@@ -1042,6 +1057,8 @@ public final class FrgramSettings {
                 checked = StoryFlyoutMenu.isEnabled(context);
             } else if ("story_like_animation".equals(e.key)) {
                 checked = StoryLikeAnimation.isEnabled(context);
+            } else if ("comment_like_animation".equals(e.key)) {
+                checked = CommentLikeAnimation.isEnabled(context);
             } else if ("post_flyout_menu".equals(e.key)) {
                 checked = StoryFlyoutMenu.isPostEnabled(context);
             } else if ("profile_follow_flyout_menu".equals(e.key)) {
@@ -1077,6 +1094,8 @@ public final class FrgramSettings {
                     StoryFlyoutMenu.setEnabled(context, isChecked);
                 } else if ("story_like_animation".equals(e.key)) {
                     StoryLikeAnimation.setEnabled(context, isChecked);
+                } else if ("comment_like_animation".equals(e.key)) {
+                    CommentLikeAnimation.setEnabled(context, isChecked);
                 } else if ("post_flyout_menu".equals(e.key)) {
                     StoryFlyoutMenu.setPostEnabled(context, isChecked);
                 } else if ("profile_follow_flyout_menu".equals(e.key)) {
