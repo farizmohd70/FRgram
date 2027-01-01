@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.112] - 2027-01-01
+
+### Fixed
+- **Comment sheet top target**: Fixed `findCommentSheetTopRawY()` previously picking the highest full-screen `bottom_sheet_container` at `y = 0` (making the heart fly to the top of the screen instead of the visible Comments sheet header). It now targets the `"Comments"` header band directly inside the rounded comment sheet card (with deepest sheet container and comment list top fallbacks).
+
 ## [0.1.111] - 2027-01-01
 
 ### Fixed

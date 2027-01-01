@@ -443,46 +443,104 @@ public final class CommentLikeAnimation {
         return Color.argb(255, r, g, b);
     }
 
+    private static float findCommentsTitleY(View v, float maxY, float minY, int[] loc, int depth) {
+        if (depth > 18 || v == null || v.getVisibility() != View.VISIBLE) return -1f;
+        if (v instanceof android.widget.TextView) {
+            CharSequence t = ((android.widget.TextView) v).getText();
+            if (t != null && "comments".equalsIgnoreCase(t.toString().trim())) {
+                v.getLocationOnScreen(loc);
+                float cy = loc[1] + v.getHeight() * 0.5f;
+                if (cy >= minY && cy <= maxY) return cy;
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                float found = findCommentsTitleY(g.getChildAt(i), maxY, minY, loc, depth + 1);
+                if (found > 0f) return found;
+            }
+        }
+        return -1f;
+    }
+
     private static float findCommentSheetTopRawY(Activity activity, View likeBtn, float startRawY) {
         float d = activity.getResources().getDisplayMetrics().density;
         float vh = activity.getResources().getDisplayMetrics().heightPixels;
-        float bestTop = Float.MAX_VALUE;
         int[] loc = new int[2];
+
+        float listTop = -1f;
+        float sheetTop = -1f;
+        View sheetRoot = null;
+
         View cur = likeBtn;
-        for (int up = 0; up < 28 && cur != null; up++) {
+        for (int up = 0; up < 30 && cur != null; up++) {
             int id = cur.getId();
             if (id == android.R.id.content) break;
-            if (cur.getHeight() >= Math.round(160f * d)) {
-                boolean isSheet = false;
-                if (id != View.NO_ID && id > 0) {
-                    try {
-                        String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
-                        if (name.contains("bottom_sheet") || name.contains("comment_thread")
-                                || name.contains("layout_comment") || name.contains("comments_sheet")
-                                || name.contains("comment_list") || name.contains("sheet_container")) {
-                            isSheet = true;
-                        }
-                    } catch (Throwable ignored) {}
+
+            String name = "";
+            if (id != View.NO_ID && id > 0) {
+                try {
+                    name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                } catch (Throwable ignored) {}
+            }
+            String cn = cur.getClass().getName();
+            int ch = cur.getHeight();
+
+            if (ch >= Math.round(140f * d)) {
+                cur.getLocationOnScreen(loc);
+                float topY = loc[1];
+
+                // Track the enclosing comment list (RecyclerView / ListView / comment_list)
+                if (listTop < 0f && topY >= vh * 0.08f && topY < startRawY
+                        && (cn.contains("RecyclerView") || cn.contains("ListView")
+                        || name.contains("comment_list") || name.contains("recycler_view"))) {
+                    listTop = topY;
                 }
-                String cn = cur.getClass().getName();
-                if (cn.contains("BottomSheet") || cn.contains("CommentSheet")
-                        || cn.contains("CommentThread")) {
-                    isSheet = true;
-                }
+
+                // Track the nearest non-fullscreen sheet root for header title lookup
+                boolean isSheet = name.contains("bottom_sheet") || name.contains("comment_thread")
+                        || name.contains("layout_comment") || name.contains("comments_sheet")
+                        || name.contains("sheet_container") || name.contains("modal_sheet")
+                        || cn.contains("BottomSheet") || cn.contains("CommentSheet")
+                        || cn.contains("CommentThread");
                 if (isSheet) {
-                    cur.getLocationOnScreen(loc);
-                    if (loc[1] >= 0 && loc[1] < startRawY - 40f * d && loc[1] < bestTop) {
-                        bestTop = loc[1];
+                    if (topY >= vh * 0.10f && topY < startRawY - 12f * d) {
+                        // Prefer the deepest (closest to button, highest Y) actual rounded sheet card
+                        if (topY > sheetTop) {
+                            sheetTop = topY;
+                        }
+                    }
+                    if (sheetRoot == null && topY <= vh * 0.55f) {
+                        sheetRoot = cur;
                     }
                 }
             }
+
             android.view.ViewParent p = cur.getParent();
             cur = (p instanceof View) ? (View) p : null;
         }
-        if (bestTop != Float.MAX_VALUE) {
-            return Math.max(48f * d, bestTop + 26f * d);
+
+        // Priority 1: exact "Comments" header text center inside the sheet
+        View searchRoot = sheetRoot != null ? sheetRoot : activity.findViewById(android.R.id.content);
+        if (searchRoot != null) {
+            float titleY = findCommentsTitleY(searchRoot, Math.max(vh * 0.65f, startRawY), vh * 0.08f, loc, 0);
+            if (titleY > 0f) {
+                return titleY;
+            }
         }
-        return Math.max(48f * d, startRawY - vh * 0.42f);
+
+        // Priority 2: actual rounded sheet container top + header offset
+        if (sheetTop > 0f) {
+            return sheetTop + 26f * d;
+        }
+
+        // Priority 3: top of comment list minus header height
+        if (listTop > 0f) {
+            return Math.max(vh * 0.12f, listTop - 28f * d);
+        }
+
+        // Priority 4: safe mid-upper fallback (never top of screen)
+        return Math.max(vh * 0.34f, startRawY - vh * 0.25f);
     }
 
     private static void spawnCommentHearts(Activity activity, TouchState state,
