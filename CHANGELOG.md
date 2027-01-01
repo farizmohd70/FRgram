@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.97] - 2027-01-01
+
+### Fixed
+- **FRgram menu theme on Feed Tag, Mute & Seekbar toggle**: Added a Foreground `ToggleOverlayDrawable` drawn cleanly on top of HushGram's `FeedSeekBar$Toggle.onDraw()` hardcoded dark circle (reacting live to `barShown()` with accent fill), added `ThemedPillDrawable` checks so Instagram resetting backgrounds never wipes the theme, and added a standalone pass for Feed photo/carousel Tag & Mute buttons.
+- **Reels Play & Mute menu theme**: Extended the standalone pass inside `clips_viewer_view_pager` to apply the active FRgram menu theme circular pill + border + contrasting icon tint to Play/Pause and Mute/Unmute buttons in Reels.
+
 ## [0.1.96] - 2026-12-31
 
 ### Fixed
