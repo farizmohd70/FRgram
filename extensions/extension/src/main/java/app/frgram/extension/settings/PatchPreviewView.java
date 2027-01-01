@@ -1197,55 +1197,36 @@ final class PatchPreviewView extends View {
         c.drawPath(iconPath, p);
 
         if (on) {
-            // Trailing mini-bubbles flying up along curve
-            float[] bx = {btnX - 3f * d, btnX - 9f * d, x + w * 0.62f};
-            float[] bby = {by - 16f * d, by - 32f * d, by - 48f * d};
-            float[] br = {2.1f * d, 3.0f * d, 3.7f * d};
+            // Straight vertical climbing hearts growing slowly from button X position
+            float[] gy = {by - 18f * d, by - 36f * d, by - 55f * d};
+            float[] gs = {2.9f * d, 4.3f * d, 6.0f * d};
+            int[] ga = {0x66, 0x99, 0xCC};
             for (int i = 0; i < 3; i++) {
-                p.setColor(0x28FFFFFF);
-                c.drawCircle(bx[i], bby[i], br[i], p);
-                st.setStrokeWidth(0.8f * d);
-                st.setColor(0xAAFFFFFF);
-                c.drawCircle(bx[i], bby[i], br[i], st);
+                drawHeartPath(btnX, gy[i], gs[i]);
+                p.setColor((accent & 0x00FFFFFF) | (ga[i] << 24));
+                c.drawPath(iconPath, p);
             }
 
-            // Center popping bubble + ripple ring + glowing heart
-            float cx = x + w * 0.50f;
-            float cy = y + h * 0.45f;
-            float bubR = 17.5f * d;
-
-            // Outer pop ripple
-            st.setStrokeWidth(0.95f * d);
+            // Pop burst right at vertical center in button's X column (no bubble shell)
+            float cy = y + h * 0.44f;
+            st.setStrokeWidth(1.0f * d);
+            st.setColor((accent & 0x00FFFFFF) | 0xAA000000);
+            c.drawCircle(btnX, cy, 13.5f * d, st);
+            st.setStrokeWidth(0.8f * d);
             st.setColor(0x88FFFFFF);
-            c.drawCircle(cx, cy, bubR + 5.5f * d, st);
+            c.drawCircle(btnX, cy, 10.2f * d, st);
 
-            // Translucent bubble shell
-            p.setShader(new RadialGradient(cx - 5f * d, cy - 5f * d, bubR * 1.2f,
-                    new int[]{0x4DFFFFFF, (accent & 0x00FFFFFF) | 0x33000000, 0x10FFFFFF},
-                    new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
-            c.drawCircle(cx, cy, bubR, p);
-            p.setShader(null);
-            st.setStrokeWidth(1.25f * d);
-            st.setColor(0xDDFFFFFF);
-            c.drawCircle(cx, cy, bubR, st);
-
-            // Specular highlight arc
-            arcRect.set(cx - bubR * 0.68f, cy - bubR * 0.68f, cx + bubR * 0.68f, cy + bubR * 0.68f);
-            st.setStrokeWidth(1.3f * d);
-            st.setColor(0xB3FFFFFF);
-            c.drawArc(arcRect, 208f, 52f, false, st);
-
-            // Sparkling droplets around pop
+            // Sparkling burst droplets
             p.setColor(0xEEFFFFFF);
-            c.drawCircle(cx - 21f * d, cy - 11f * d, 1.4f * d, p);
-            c.drawCircle(cx + 22f * d, cy + 8f * d, 1.5f * d, p);
+            c.drawCircle(btnX - 11.5f * d, cy - 10f * d, 1.3f * d, p);
+            c.drawCircle(btnX + 10.5f * d, cy + 9f * d, 1.3f * d, p);
             p.setColor(accent);
-            c.drawCircle(cx + 18f * d, cy - 16f * d, 1.7f * d, p);
-            c.drawCircle(cx - 19f * d, cy + 14f * d, 1.3f * d, p);
+            c.drawCircle(btnX + 11.5f * d, cy - 11f * d, 1.5f * d, p);
+            c.drawCircle(btnX - 10.5f * d, cy + 10f * d, 1.2f * d, p);
 
-            // Gradient heart inside center bubble
-            drawHeartPath(cx, cy, 9.6f * d);
-            p.setShader(new LinearGradient(cx - 7f * d, cy - 7f * d, cx + 7f * d, cy + 7f * d,
+            // Popping gradient heart itself
+            drawHeartPath(btnX, cy, 8.6f * d);
+            p.setShader(new LinearGradient(btnX - 7f * d, cy - 7f * d, btnX + 7f * d, cy + 7f * d,
                     new int[]{0xFFFF755E, 0xFFFF2E63, 0xFFD62976},
                     new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
             c.drawPath(iconPath, p);

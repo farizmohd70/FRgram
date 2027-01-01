@@ -457,14 +457,10 @@ public final class StoryLikeAnimation {
     private static final class StoryBubbleOverlayView extends View {
 
         private static final int DROPLET_COUNT = 10;
-        private static final int TRAIL_COUNT = 4;
 
         private static final class BubbleBurst {
             final float startX;
             final float startY;
-            final float ctrlX;
-            final float ctrlY;
-            final float endX;
             final float endY;
             final int[] colors;
             final float[] dropAngles = new float[DROPLET_COUNT];
@@ -472,20 +468,17 @@ public final class StoryLikeAnimation {
             final float[] dropRadii = new float[DROPLET_COUNT];
             float progress;
 
-            BubbleBurst(float startX, float startY, float endX, float endY, int[] colors, float d) {
+            BubbleBurst(float startX, float startY, float endY, int[] colors, float d) {
                 this.startX = startX;
                 this.startY = startY;
-                this.endX = endX;
                 this.endY = endY;
-                this.ctrlX = endX + (startX - endX) * 0.65f + (startX >= endX ? 28f * d : -28f * d);
-                this.ctrlY = startY - (startY - endY) * 0.56f;
                 this.colors = colors;
                 for (int i = 0; i < DROPLET_COUNT; i++) {
                     float baseAngle = (float) ((Math.PI * 2.0 * i) / DROPLET_COUNT);
                     float jitter = ((i % 2 == 0) ? 0.14f : -0.14f);
                     dropAngles[i] = baseAngle + jitter;
-                    dropSpeeds[i] = (54f + (i % 3) * 18f) * d;
-                    dropRadii[i] = (3.4f + (i % 3) * 1.35f) * d;
+                    dropSpeeds[i] = (46f + (i % 3) * 16f) * d;
+                    dropRadii[i] = (3.2f + (i % 3) * 1.25f) * d;
                 }
             }
         }
@@ -493,29 +486,23 @@ public final class StoryLikeAnimation {
         private final float d;
         private final float heartSize;
         private final Paint heartPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint bubblePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint shinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path heartPath = new Path();
-        private final RectF arcRect = new RectF();
         private final List<BubbleBurst> active = new ArrayList<>(3);
-        private final DecelerateInterpolator decel = new DecelerateInterpolator(1.9f);
-        private final OvershootInterpolator pop = new OvershootInterpolator(2.1f);
+        private final DecelerateInterpolator decel = new DecelerateInterpolator(1.7f);
+        private final OvershootInterpolator pop = new OvershootInterpolator(2.2f);
 
         StoryBubbleOverlayView(Context context) {
             super(context);
             this.d = context.getResources().getDisplayMetrics().density;
-            this.heartSize = 62f * d;
+            this.heartSize = 68f * d;
             setClickable(false);
             setFocusable(false);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
 
             heartPaint.setStyle(Paint.Style.FILL);
-            bubblePaint.setStyle(Paint.Style.FILL);
-            rimPaint.setStyle(Paint.Style.STROKE);
-            shinePaint.setStyle(Paint.Style.STROKE);
-            shinePaint.setStrokeCap(Paint.Cap.ROUND);
+            ringPaint.setStyle(Paint.Style.STROKE);
             fxPaint.setStyle(Paint.Style.FILL);
 
             buildHeartPath(heartSize);
@@ -536,15 +523,13 @@ public final class StoryLikeAnimation {
             while (active.size() >= 3) {
                 active.remove(0);
             }
-            float vw = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
             float vh = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
-            float endX = vw * 0.5f;
-            float endY = vh * 0.46f;
-            final BubbleBurst b = new BubbleBurst(startX, startY, endX, endY, colors, d);
+            float endY = vh * 0.50f;
+            final BubbleBurst b = new BubbleBurst(startX, startY, endY, colors, d);
             active.add(b);
 
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
-            anim.setDuration(1180L);
+            anim.setDuration(1150L);
             anim.addUpdateListener(a -> {
                 b.progress = (float) a.getAnimatedValue();
                 invalidate();
@@ -559,11 +544,6 @@ public final class StoryLikeAnimation {
             anim.start();
         }
 
-        private float bezier(float p0, float p1, float p2, float t) {
-            float u = 1f - t;
-            return u * u * p0 + 2f * u * t * p1 + t * t * p2;
-        }
-
         @Override
         protected void onDraw(Canvas canvas) {
             if (active.isEmpty()) return;
@@ -575,6 +555,7 @@ public final class StoryLikeAnimation {
         private void drawBurst(Canvas canvas, BubbleBurst b) {
             float t = b.progress;
             int accent = b.colors[1];
+            float cx = b.startX;
 
             heartPaint.setShader(new LinearGradient(
                     -heartSize * 0.45f, -heartSize * 0.5f,
@@ -583,89 +564,49 @@ public final class StoryLikeAnimation {
                     new float[]{0f, 0.52f, 1f},
                     Shader.TileMode.CLAMP));
 
-            if (t < 0.52f) {
-                // Phase 1: launch from Story like button & curve smoothly up to screen center
-                float p = t / 0.52f;
-                float ep = decel.getInterpolation(p);
-                float cx = bezier(b.startX, b.ctrlX, b.endX, ep);
-                float cy = bezier(b.startY, b.ctrlY, b.endY, ep);
+            if (t < 0.68f) {
+                // Phase 1: fly straight vertically at the button's X position,
+                // starting small and growing slowly until reaching vertical center.
+                float p = t / 0.68f;
+                float moveP = p * (1.22f - 0.22f * p); // gentle smooth climb
+                float cy = b.startY + (b.endY - b.startY) * Math.min(1f, moveP);
+                float scale = 0.28f + 0.94f * p;
+                float alpha = Math.min(1f, p * 5.0f);
 
-                // Trailing mini-bubbles along the flight curve
-                for (int k = 1; k <= TRAIL_COUNT; k++) {
-                    float tp = ep - k * 0.09f;
-                    if (tp <= 0.02f) continue;
-                    float tx = bezier(b.startX, b.ctrlX, b.endX, tp)
-                            + (k % 2 == 0 ? 5f : -5f) * d * (float) Math.sin(p * Math.PI * 2.0 + k);
-                    float ty = bezier(b.startY, b.ctrlY, b.endY, tp);
-                    float tr = (7.2f - k * 1.25f) * d * (0.6f + 0.4f * (1f - p * 0.4f));
-                    float ta = (1f - p * 0.45f) * (0.58f - k * 0.11f);
-                    if (ta <= 0f) continue;
-                    int a = Math.round(ta * 255f);
-                    bubblePaint.setShader(null);
-                    bubblePaint.setColor((accent & 0x00FFFFFF) | (Math.round(a * 0.28f) << 24));
-                    canvas.drawCircle(tx, ty, tr, bubblePaint);
-                    rimPaint.setStrokeWidth(1.0f * d);
-                    rimPaint.setColor((0x00FFFFFF) | (a << 24));
-                    canvas.drawCircle(tx, ty, tr, rimPaint);
-                }
-
-                float scale = 0.36f + 0.76f * ep;
-                float wobble = (float) Math.sin(p * Math.PI * 3.0) * 0.045f * (1f - p * 0.5f);
-                float scaleX = scale * (1f + wobble);
-                float scaleY = scale * (1f - wobble);
-                float bubbleR = heartSize * 0.82f * scale;
-                float alpha = Math.min(1f, p * 4.5f);
-                float tilt = (1f - ep) * -18f;
-
-                drawBubbleWithHeart(canvas, cx, cy, bubbleR, scaleX, scaleY, tilt, alpha, accent, 1f);
-            } else if (t < 0.68f) {
-                // Phase 2: arrive at center, gently bob & swell right before popping
-                float p = (t - 0.52f) / 0.16f;
-                float swell = 1.12f + 0.26f * (float) Math.sin(p * Math.PI * 0.5);
-                float wobble = (float) Math.sin(p * Math.PI * 2.0) * 0.03f;
-                float cx = b.endX;
-                float cy = b.endY - 4f * d * p;
-                float bubbleR = heartSize * 0.82f * swell;
-                drawBubbleWithHeart(canvas, cx, cy, bubbleR, swell * (1f + wobble), swell * (1f - wobble),
-                        0f, 1f, accent, 1f + 0.25f * p);
+                heartPaint.setShadowLayer(10f * d * Math.min(1f, p * 1.4f), 0f, 4f * d, 0x3F000000);
+                int saved = canvas.save();
+                canvas.translate(cx, cy);
+                canvas.scale(scale, scale);
+                heartPaint.setAlpha(Math.round(alpha * 255f));
+                canvas.drawPath(heartPath, heartPaint);
+                canvas.restoreToCount(saved);
             } else {
-                // Phase 3: bubble pops at center! Expanding ripple ring + sparkling droplets + heart pop fade
+                // Phase 2: the heart itself pops at vertical center with ripple rings & droplets.
                 float p = (t - 0.68f) / 0.32f;
                 float ep = decel.getInterpolation(p);
-                float cx = b.endX;
-                float cy = b.endY - 4f * d;
-                float startR = heartSize * 0.82f * 1.38f;
+                float cy = b.endY;
+                float baseR = heartSize * 0.48f;
 
-                // Soft glowing pop halo
-                float haloAlpha = Math.max(0f, 1f - p * 1.6f) * 0.34f;
-                if (haloAlpha > 0.01f) {
-                    bubblePaint.setShader(new RadialGradient(cx, cy, startR * (1f + 0.45f * ep),
-                            new int[]{(accent & 0x00FFFFFF) | (Math.round(haloAlpha * 255f) << 24), 0x00000000},
-                            new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(cx, cy, startR * (1f + 0.45f * ep), bubblePaint);
-                    bubblePaint.setShader(null);
-                }
-
-                // Expanding crisp bubble pop ring
+                // Crisp expanding pop ring
                 float ringAlpha = Math.max(0f, 1f - p);
-                rimPaint.setStrokeWidth(Math.max(0.8f * d, (3.6f * d) * (1f - ep)));
-                rimPaint.setColor((0x00FFFFFF) | (Math.round(ringAlpha * 225f) << 24));
-                canvas.drawCircle(cx, cy, startR * (1f + 0.62f * ep), rimPaint);
+                ringPaint.setStrokeWidth(Math.max(0.8f * d, (3.2f * d) * (1f - ep)));
+                ringPaint.setColor((accent & 0x00FFFFFF) | (Math.round(ringAlpha * 230f) << 24));
+                canvas.drawCircle(cx, cy, baseR * (0.95f + 1.05f * ep), ringPaint);
 
-                // Inner accent echo ring
-                float innerAlpha = Math.max(0f, 1f - p * 1.25f);
+                // Subtle white inner echo ring
+                float innerAlpha = Math.max(0f, 1f - p * 1.3f);
                 if (innerAlpha > 0.01f) {
-                    rimPaint.setStrokeWidth(Math.max(0.6f * d, (2.2f * d) * (1f - ep)));
-                    rimPaint.setColor((accent & 0x00FFFFFF) | (Math.round(innerAlpha * 200f) << 24));
-                    canvas.drawCircle(cx, cy, startR * (0.94f + 0.42f * ep), rimPaint);
+                    ringPaint.setStrokeWidth(Math.max(0.6f * d, (2.0f * d) * (1f - ep)));
+                    ringPaint.setColor(0x00FFFFFF | (Math.round(innerAlpha * 210f) << 24));
+                    canvas.drawCircle(cx, cy, baseR * (0.85f + 0.72f * ep), ringPaint);
                 }
 
-                // Radial sparkling bubble droplets
+                // Radial popping burst droplets
                 float dropAlpha = Math.max(0f, 1f - (float) Math.pow(p, 1.35));
                 for (int k = 0; k < DROPLET_COUNT; k++) {
-                    float dist = startR * 0.72f + b.dropSpeeds[k] * ep;
+                    float dist = baseR * 0.68f + b.dropSpeeds[k] * ep;
                     float dx = (float) Math.cos(b.dropAngles[k]) * dist;
-                    float dy = (float) Math.sin(b.dropAngles[k]) * dist - 10f * d * p * p;
+                    float dy = (float) Math.sin(b.dropAngles[k]) * dist;
                     float dr = b.dropRadii[k] * (1f - 0.55f * ep);
                     int a = Math.round(dropAlpha * 240f);
                     fxPaint.setColor((k % 2 == 0)
@@ -674,58 +615,19 @@ public final class StoryLikeAnimation {
                     canvas.drawCircle(cx + dx, cy + dy, dr, fxPaint);
                 }
 
-                // Center heart springs slightly bigger then dissolves cleanly
-                float heartPop = p < 0.32f
-                        ? (1.38f + 0.22f * pop.getInterpolation(p / 0.32f))
-                        : (1.60f - 0.42f * ((p - 0.32f) / 0.68f));
-                float heartAlpha = p < 0.22f ? 1f : Math.max(0f, 1f - ((p - 0.22f) / 0.78f));
+                // Heart itself snaps bigger then bursts & fades away
+                float heartScale = p < 0.28f
+                        ? (1.22f + 0.34f * pop.getInterpolation(p / 0.28f))
+                        : (1.56f + 0.26f * ((p - 0.28f) / 0.72f));
+                float heartAlpha = p < 0.20f ? 1f : Math.max(0f, 1f - ((p - 0.20f) / 0.80f));
+                heartPaint.clearShadowLayer();
                 int saved = canvas.save();
                 canvas.translate(cx, cy);
-                canvas.scale(heartPop, heartPop);
+                canvas.scale(heartScale, heartScale);
                 heartPaint.setAlpha(Math.round(heartAlpha * 255f));
                 canvas.drawPath(heartPath, heartPaint);
                 canvas.restoreToCount(saved);
             }
-        }
-
-        private void drawBubbleWithHeart(Canvas canvas, float cx, float cy, float bubbleR,
-                                         float scaleX, float scaleY, float tiltDeg,
-                                         float alpha, int accent, float rimBoost) {
-            int a = Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f);
-
-            // Translucent soap-bubble fill with gentle radial glow
-            bubblePaint.setShader(new RadialGradient(
-                    cx - bubbleR * 0.26f, cy - bubbleR * 0.28f, bubbleR * 1.15f,
-                    new int[]{
-                            0x00FFFFFF | (Math.round(a * 0.34f) << 24),
-                            (accent & 0x00FFFFFF) | (Math.round(a * 0.22f) << 24),
-                            (accent & 0x00FFFFFF) | (Math.round(a * 0.08f) << 24)
-                    },
-                    new float[]{0f, 0.58f, 1f},
-                    Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, cy, bubbleR, bubblePaint);
-            bubblePaint.setShader(null);
-
-            // Gradient heart inside the bubble
-            int saved = canvas.save();
-            canvas.translate(cx, cy);
-            canvas.rotate(tiltDeg);
-            canvas.scale(scaleX, scaleY);
-            heartPaint.setAlpha(a);
-            canvas.drawPath(heartPath, heartPaint);
-            canvas.restoreToCount(saved);
-
-            // Glossy bubble rim
-            rimPaint.setStrokeWidth(Math.min(2.6f * d, 1.55f * d * rimBoost));
-            rimPaint.setColor(0x00FFFFFF | (Math.round(a * 0.80f) << 24));
-            canvas.drawCircle(cx, cy, bubbleR, rimPaint);
-
-            // Top-left specular highlight arc on the bubble
-            shinePaint.setStrokeWidth(Math.max(1.2f * d, bubbleR * 0.085f));
-            shinePaint.setColor(0x00FFFFFF | (Math.round(a * 0.72f) << 24));
-            float arcR = bubbleR * 0.72f;
-            arcRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR);
-            canvas.drawArc(arcRect, 208f, 54f, false, shinePaint);
         }
     }
 

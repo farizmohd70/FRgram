@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.106] - 2027-01-01
+
+### Changed
+- **Story like animation**: Removed the bubble shell and trailing mini-bubbles. The heart now rises straight vertically from the Story like button's exact X position, starts small (`0.28x`), grows slowly as it climbs, and pops itself at the vertical center with expanding ripple rings and sparkling droplets. Updated its preview canvas in FRgram settings to match.
+
 ## [0.1.105] - 2027-01-01
 
 ### Added
