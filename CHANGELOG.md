@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.102] - 2027-01-01
+
+### Performance
+- **Faster `FRgram settings` & ported hooks**: Added a `WeakHashMap`-cached string-pool table (`Map<Int, String>`) with O(1) `HashMap` address lookups inside `HushPortUtils`, eliminating repeated full re-parses and linear `address.indexOf()` scans on giant switch methods. Reused `code` lists inside `FrgramSettingsPatch` instead of allocating twice per method.
+
 ## [0.1.101] - 2027-01-01
 
 ### Fixed

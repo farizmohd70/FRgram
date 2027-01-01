@@ -67,9 +67,22 @@ internal object HushPortUtils {
         else -> emptyList()
     }
 
+    private val poolCaches =
+        java.util.WeakHashMap<BytecodePatchContext, MutableMap<String, Map<Int, String>>>()
+
+    private fun BytecodePatchContext.poolCache(): MutableMap<String, Map<Int, String>> =
+        synchronized(poolCaches) { poolCaches.getOrPut(this) { HashMap() } }
+
     fun BytecodePatchContext.loadsString(method: Method, value: String): Boolean {
         val code = method.code()
-        if (code.any { it.stringLoaded() == value }) return true
+        return loadsString(code, value)
+    }
+
+    fun BytecodePatchContext.loadsString(code: List<Instruction>, value: String): Boolean {
+        if (code.isEmpty()) return false
+        for (i in code.indices) {
+            if (code[i].stringLoaded() == value) return true
+        }
         return poolAsks(code).any { (at, number) ->
             val pool = code[at].methodRef() ?: return@any false
             pooledString(pool, number) == value
@@ -92,7 +105,8 @@ internal object HushPortUtils {
         classDefForEach { cls ->
             if (isExtensionType(cls.type)) return@classDefForEach
             val hits = cls.methods.any { m ->
-                m.code().any { ins ->
+                val impl = m.implementation ?: return@any false
+                impl.instructions.any { ins ->
                     when (val ref = (ins as? ReferenceInstruction)?.reference) {
                         is MethodReference -> ref.definingClass == targetType
                         is FieldReference -> ref.definingClass == targetType
@@ -106,32 +120,47 @@ internal object HushPortUtils {
     }
 
     private fun poolAsks(code: List<Instruction>): List<Pair<Int, Int>> {
-        val calls = code.indices.filter { at ->
-            val pool = code[at].methodRef()
-            code[at].opcode == Opcode.INVOKE_STATIC &&
-                pool != null &&
-                pool.returnType == "Ljava/lang/String;" &&
-                pool.parameterTypes.map(Any::toString) == listOf("I")
+        var calls: MutableList<Int>? = null
+        for (at in code.indices) {
+            val ins = code[at]
+            if (ins.opcode != Opcode.INVOKE_STATIC) continue
+            val pool = ins.methodRef() ?: continue
+            if (pool.returnType != "Ljava/lang/String;") continue
+            val params = pool.parameterTypes
+            if (params.size != 1 || params[0].toString() != "I") continue
+            if (calls == null) calls = ArrayList(4)
+            calls.add(at)
         }
-        if (calls.isEmpty()) return emptyList()
+        if (calls == null) return emptyList()
 
         fun number(load: Int, call: Int): Int? {
-            val literal = code.getOrNull(load) as? NarrowLiteralInstruction ?: return null
+            if (load < 0 || load >= code.size) return null
+            val literal = code[load] as? NarrowLiteralInstruction ?: return null
             val target = (code[call] as? Instruction35c)?.registerC ?: return null
             return literal.narrowLiteral.takeIf {
                 (literal as? OneRegisterInstruction)?.registerA == target
             }
         }
 
-        val asks = calls.mapNotNullTo(mutableListOf()) { at -> number(at - 1, at)?.let { at to it } }
-        val gotos = code.indices.filter {
-            code[it].opcode == Opcode.GOTO || code[it].opcode == Opcode.GOTO_16 || code[it].opcode == Opcode.GOTO_32
+        val asks = ArrayList<Pair<Int, Int>>(calls.size)
+        for (at in calls) {
+            number(at - 1, at)?.let { asks += at to it }
         }
-        if (gotos.isEmpty()) return asks
+
+        var gotos: MutableList<Int>? = null
+        for (i in code.indices) {
+            val op = code[i].opcode
+            if (op == Opcode.GOTO || op == Opcode.GOTO_16 || op == Opcode.GOTO_32) {
+                if (gotos == null) gotos = ArrayList(4)
+                gotos.add(i)
+            }
+        }
+        if (gotos == null) return asks
 
         val address = IntArray(code.size + 1)
-        code.forEachIndexed { i, ins -> address[i + 1] = address[i] + ins.codeUnits }
-        val callAt = calls.associateBy { address[it] }
+        for (i in code.indices) address[i + 1] = address[i] + code[i].codeUnits
+        val callAt = HashMap<Int, Int>(calls.size * 2)
+        for (at in calls) callAt[address[at]] = at
         for (jump in gotos) {
             val call = callAt[address[jump] + (code[jump] as OffsetInstruction).codeOffset] ?: continue
             number(jump - 1, call)?.let { asks += call to it }
@@ -140,24 +169,52 @@ internal object HushPortUtils {
     }
 
     private fun BytecodePatchContext.pooledString(pool: MethodReference, number: Int): String? {
+        val key = "${pool.definingClass}->${pool.name}"
+        val cache = poolCache()
+        val table = cache.getOrPut(key) { buildPoolTable(pool) }
+        return table[number]
+    }
+
+    private fun BytecodePatchContext.buildPoolTable(pool: MethodReference): Map<Int, String> {
         val method = classDefByOrNull(pool.definingClass)?.methods?.singleOrNull {
             it.name == pool.name &&
-                it.parameterTypes.map(Any::toString) == listOf("I") &&
+                it.parameterTypes.size == 1 &&
+                it.parameterTypes[0].toString() == "I" &&
                 it.returnType == pool.returnType
-        } ?: return null
+        } ?: return emptyMap()
         val code = method.code()
-        val address = IntArray(code.size + 1)
-        code.forEachIndexed { i, ins -> address[i + 1] = address[i] + ins.codeUnits }
-        code.indices.filter {
-            code[it].opcode == Opcode.PACKED_SWITCH || code[it].opcode == Opcode.SPARSE_SWITCH
-        }.forEach { sw ->
-            val payload = code.getOrNull(address.indexOf(address[sw] + (code[sw] as OffsetInstruction).codeOffset)) as? SwitchPayload
-                ?: return@forEach
-            val case = payload.switchElements.firstOrNull { it.key == number } ?: return@forEach
-            val load = code.getOrNull(address.indexOf(address[sw] + case.offset)) ?: return@forEach
-            load.stringLoaded()?.let { return it }
+        if (code.isEmpty()) return emptyMap()
+
+        var hasSwitch = false
+        for (i in code.indices) {
+            val op = code[i].opcode
+            if (op == Opcode.PACKED_SWITCH || op == Opcode.SPARSE_SWITCH) {
+                hasSwitch = true
+                break
+            }
         }
-        return null
+        if (!hasSwitch) return emptyMap()
+
+        val address = IntArray(code.size + 1)
+        val indexByAddr = HashMap<Int, Int>(code.size * 2)
+        for (i in code.indices) {
+            indexByAddr[address[i]] = i
+            address[i + 1] = address[i] + code[i].codeUnits
+        }
+
+        val map = HashMap<Int, String>()
+        for (sw in code.indices) {
+            val op = code[sw].opcode
+            if (op != Opcode.PACKED_SWITCH && op != Opcode.SPARSE_SWITCH) continue
+            val payloadIdx = indexByAddr[address[sw] + (code[sw] as OffsetInstruction).codeOffset] ?: continue
+            val payload = code.getOrNull(payloadIdx) as? SwitchPayload ?: continue
+            for (elem in payload.switchElements) {
+                val loadIdx = indexByAddr[address[sw] + elem.offset] ?: continue
+                val str = code.getOrNull(loadIdx)?.stringLoaded() ?: continue
+                map[elem.key] = str
+            }
+        }
+        return if (map.isEmpty()) emptyMap() else map
     }
 
     fun Method.jumpTargets(): Set<Int> {

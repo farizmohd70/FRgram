@@ -2,6 +2,8 @@ package app.frgram.patches.settings
 
 import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.frgram.patches.shared.Constants.hookInstagramOnCreate
+import app.frgram.patches.shared.HushPortUtils.isExtensionType
+import app.frgram.patches.shared.HushPortUtils.loadsString
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
@@ -11,14 +13,9 @@ import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
-import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.SwitchPayload
-import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
-import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 private const val SETTINGS_ROW_CLASS = "Lapp/frgram/extension/settings/FrgramSettingsRow;"
 private const val CREATE_VIEW_PARAMS = "Landroid/view/LayoutInflater;Landroid/view/ViewGroup;Landroid/os/Bundle;"
@@ -55,15 +52,24 @@ private fun Method.isCreateView(): Boolean =
 /**
  * Finds Instagram's Settings and activity fragment by locating the factory method(s) that
  * instantiate a fragment with `"screen_id"` and `"new_settings_session"` arguments.
+ * Uses cached string-pool lookups and single-pass instruction lists for fast execution.
  */
 private fun BytecodePatchContext.settingsScreenType(): String {
     val makers = mutableListOf<Method>()
     classDefForEach { classDef ->
-        if (classDef.type.startsWith("Lapp/frgram/")) return@classDefForEach
+        if (isExtensionType(classDef.type)) return@classDefForEach
         for (method in classDef.methods) {
-            val code = method.implementation?.instructions?.toList() ?: continue
-            if (code.none { it.opcode == Opcode.NEW_INSTANCE }) continue
-            if (loadsString(method, NEW_SETTINGS_SESSION) && loadsString(method, SCREEN_ID)) {
+            val impl = method.implementation ?: continue
+            val code = impl.instructions.toList()
+            var hasNew = false
+            for (i in code.indices) {
+                if (code[i].opcode == Opcode.NEW_INSTANCE) {
+                    hasNew = true
+                    break
+                }
+            }
+            if (!hasNew) continue
+            if (loadsString(code, NEW_SETTINGS_SESSION) && loadsString(code, SCREEN_ID)) {
                 makers += method
             }
         }
@@ -75,7 +81,7 @@ private fun BytecodePatchContext.settingsScreenType(): String {
     val screens = makers.flatMap { method ->
         method.implementation!!.instructions
             .filter { it.opcode == Opcode.NEW_INSTANCE }
-            .mapNotNull { ((it as? ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.TypeReference)?.type }
+            .mapNotNull { ((it as? ReferenceInstruction)?.reference as? TypeReference)?.type }
     }.distinct().filter { type ->
         classDefByOrNull(type)?.methods?.any { it.isCreateView() } == true
     }
@@ -134,71 +140,4 @@ internal fun BytecodePatchContext.addSettingsRow() {
             """
         )
     }
-}
-
-private fun BytecodePatchContext.loadsString(method: Method, value: String): Boolean {
-    val code = method.implementation?.instructions?.toList() ?: return false
-    for (ins in code) {
-        if ((ins.opcode == Opcode.CONST_STRING || ins.opcode == Opcode.CONST_STRING_JUMBO) &&
-            ((ins as ReferenceInstruction).reference as? StringReference)?.string == value
-        ) {
-            return true
-        }
-    }
-    return poolAsks(code).any { (at, number) ->
-        val pool = (code[at] as ReferenceInstruction).reference as MethodReference
-        pooledString(pool, number) == value
-    }
-}
-
-private fun poolAsks(code: List<com.android.tools.smali.dexlib2.iface.instruction.Instruction>): List<Pair<Int, Int>> {
-    val calls = code.indices.filter { at ->
-        val pool = (code[at] as? ReferenceInstruction)?.reference as? MethodReference
-        code[at].opcode == Opcode.INVOKE_STATIC &&
-            pool != null &&
-            pool.returnType == "Ljava/lang/String;" &&
-            pool.parameterTypes.map(Any::toString) == listOf("I")
-    }
-    if (calls.isEmpty()) return emptyList()
-
-    fun number(load: Int, call: Int): Int? {
-        val literal = code.getOrNull(load) as? NarrowLiteralInstruction ?: return null
-        return literal.narrowLiteral.takeIf {
-            (literal as OneRegisterInstruction).registerA == (code[call] as Instruction35c).registerC
-        }
-    }
-
-    val asks = calls.mapNotNullTo(mutableListOf()) { at -> number(at - 1, at)?.let { at to it } }
-    val gotos = code.indices.filter {
-        code[it].opcode == Opcode.GOTO || code[it].opcode == Opcode.GOTO_16 || code[it].opcode == Opcode.GOTO_32
-    }
-    if (gotos.isEmpty()) return asks
-
-    val address = IntArray(code.size + 1)
-    code.forEachIndexed { i, ins -> address[i + 1] = address[i] + ins.codeUnits }
-    val callAt = calls.associateBy { address[it] }
-    for (jump in gotos) {
-        val call = callAt[address[jump] + (code[jump] as OffsetInstruction).codeOffset] ?: continue
-        number(jump - 1, call)?.let { asks += call to it }
-    }
-    return asks
-}
-
-private fun BytecodePatchContext.pooledString(pool: MethodReference, number: Int): String? {
-    val method = classDefByOrNull(pool.definingClass)?.methods?.singleOrNull {
-        it.name == pool.name && it.parameterTypes.map(Any::toString) == listOf("I") && it.returnType == pool.returnType
-    } ?: return null
-    val code = method.implementation?.instructions?.toList() ?: return null
-    val address = IntArray(code.size + 1)
-    code.forEachIndexed { i, ins -> address[i + 1] = address[i] + ins.codeUnits }
-    code.indices.filter { code[it].opcode == Opcode.PACKED_SWITCH || code[it].opcode == Opcode.SPARSE_SWITCH }.forEach { sw ->
-        val payload = code.getOrNull(address.indexOf(address[sw] + (code[sw] as OffsetInstruction).codeOffset)) as? SwitchPayload
-            ?: return@forEach
-        val case = payload.switchElements.firstOrNull { it.key == number } ?: return@forEach
-        val load = code.getOrNull(address.indexOf(address[sw] + case.offset)) ?: return@forEach
-        if (load.opcode == Opcode.CONST_STRING || load.opcode == Opcode.CONST_STRING_JUMBO) {
-            return ((load as ReferenceInstruction).reference as StringReference).string
-        }
-    }
-    return null
 }
