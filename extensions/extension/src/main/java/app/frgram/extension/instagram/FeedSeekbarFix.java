@@ -3,16 +3,6 @@ package app.frgram.extension.instagram;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
-import android.content.res.ColorStateList;
-import android.graphics.Canvas;
-import android.graphics.ColorFilter;
-import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -20,21 +10,23 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
-import android.widget.AbsSeekBar;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.WeakHashMap;
 
 /**
- * Fixes HushGram's Feed seekbar toggle button position and size, and styles the
- * Feed Tag button, Mute/Unmute button, Seekbar toggle, Seekbar track, and Reels
- * Play/Pause & Mute/Unmute buttons to match the active FRgram menu theme.
+ * Fixes HushGram's Feed seekbar toggle button position and size:
+ * - Matches the Feed tag/mute button size.
+ * - Sits in the bottom-left corner when there is no tag button (even when activity bubbles are present).
+ * - Sits to the right of the tag button when a tag button is present.
+ * - Moves upward when the seekbar is toggled on.
+ * - Lifts Feed activity/repost bubbles (including their heart/repost badge icons) above the
+ *   tag + seekbar buttons so they move up together and never overlap.
  */
 public final class FeedSeekbarFix {
 
@@ -48,17 +40,13 @@ public final class FeedSeekbarFix {
     private static int cachedPagerId = -1;
     private static int cachedSheetId = -1;
     private static long lastScanMs;
-    private static boolean toggleBarShownResolved;
-    private static Method toggleBarShownMethod;
     private static final int[] ROOT_LOC = new int[2];
     private static final List<WeakReference<View>> activeToggles = new ArrayList<>(4);
     private static final List<View> togglesBuf = new ArrayList<>(4);
     private static final List<View> tagBuf = new ArrayList<>(2);
     private static final List<View> muteBuf = new ArrayList<>(2);
     private static final List<View> bubbleBuf = new ArrayList<>(6);
-    private static final List<View> extraThemedBuf = new ArrayList<>(8);
     private static final WeakHashMap<View, Boolean> adjustedRows = new WeakHashMap<>();
-    private static final WeakHashMap<View, String> themedViews = new WeakHashMap<>();
     private static final WeakHashMap<Activity, ViewTreeObserver.OnPreDrawListener> watchers =
             new WeakHashMap<>();
 
@@ -157,7 +145,6 @@ public final class FeedSeekbarFix {
             for (int i = 0; i < togglesBuf.size(); i++) {
                 activeToggles.add(new WeakReference<>(togglesBuf.get(i)));
             }
-            themeStandaloneMediaControls(activity, scanRoot);
         }
         // Update known visible toggles every frame (<0.05ms, zero allocations) so HushGram's
         // FeedSeekBar ticker never overrides position/scale between discovery scans.
@@ -449,346 +436,6 @@ public final class FeedSeekbarFix {
                 }
             }
         }
-
-        // 6. Theme Tag, Mute/Unmute, Seekbar toggle, and Seekbar with the FRgram menu theme.
-        applyMenuThemeToControls(activity, tagBtn, muteBtn, toggle, seekBar, d);
-    }
-
-    private static void applyMenuThemeToControls(Activity activity, View tagBtn, View muteBtn,
-                                                 View toggle, View seekBar, float d) {
-        try {
-            boolean dark = FrostedGlassMenus.resolveDarkFrost(activity, true);
-            boolean solid = FrostedGlassMenus.isSolidTheme(activity);
-            boolean amoled = FrostedGlassMenus.isAmoledTheme(activity);
-            int accent = IosLikeAnimation.resolveHushGramAccentColor(activity);
-            String themeTag = (dark ? "D" : "L") + ":" + (solid ? "S" : "F")
-                    + ":" + (amoled ? "A" : "N") + ":" + Integer.toHexString(accent);
-
-            int bgFill = resolveMenuBgFill(activity, dark, solid);
-            int strokeColor = resolveMenuStroke(dark, solid);
-            int iconColor = resolveMenuIconColor(dark, solid);
-
-            if (tagBtn != null) {
-                styleCircleControl(findCircleBackgroundView(tagBtn, d), tagBtn, bgFill, strokeColor, iconColor, themeTag, d);
-            }
-            if (muteBtn != null) {
-                styleCircleControl(findCircleBackgroundView(muteBtn, d), muteBtn, bgFill, strokeColor, iconColor, themeTag, d);
-            }
-            if (toggle != null) {
-                styleSeekbarToggle(toggle, bgFill, strokeColor, iconColor, accent, themeTag, d);
-            }
-            if (seekBar instanceof AbsSeekBar) {
-                styleSeekBar((AbsSeekBar) seekBar, dark, accent, themeTag);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static int resolveMenuBgFill(Activity activity, boolean dark, boolean solid) {
-        if (solid) return FrostedGlassMenus.resolveSolidColor(activity, dark);
-        return dark ? 0xB81D232B : 0xD4F4F6FA;
-    }
-
-    private static int resolveMenuStroke(boolean dark, boolean solid) {
-        if (solid) return dark ? 0x3DFFFFFF : 0x29000000;
-        return dark ? 0x59FFFFFF : 0x80FFFFFF;
-    }
-
-    private static int resolveMenuIconColor(boolean dark, boolean solid) {
-        if (solid) return dark ? 0xFFFFFFFF : 0xFF14171A;
-        return dark ? 0xFFFFFFFF : 0xFF111418;
-    }
-
-    private static void themeStandaloneMediaControls(Activity activity, View scanRoot) {
-        if (scanRoot == null) return;
-        try {
-            boolean dark = FrostedGlassMenus.resolveDarkFrost(activity, true);
-            boolean solid = FrostedGlassMenus.isSolidTheme(activity);
-            boolean amoled = FrostedGlassMenus.isAmoledTheme(activity);
-            int accent = IosLikeAnimation.resolveHushGramAccentColor(activity);
-            String themeTag = (dark ? "D" : "L") + ":" + (solid ? "S" : "F")
-                    + ":" + (amoled ? "A" : "N") + ":" + Integer.toHexString(accent);
-
-            int bgFill = resolveMenuBgFill(activity, dark, solid);
-            int strokeColor = resolveMenuStroke(dark, solid);
-            int iconColor = resolveMenuIconColor(dark, solid);
-            float d = activity.getResources().getDisplayMetrics().density;
-
-            extraThemedBuf.clear();
-            findStandaloneMediaButtons(activity, scanRoot, d, false, extraThemedBuf, 0);
-            for (int i = 0; i < extraThemedBuf.size(); i++) {
-                View btn = extraThemedBuf.get(i);
-                View bgTarget = findCircleBackgroundView(btn, d);
-                styleCircleControl(bgTarget, btn, bgFill, strokeColor, iconColor, themeTag, d);
-            }
-            extraThemedBuf.clear();
-        } catch (Throwable ignored) {}
-    }
-
-    private static void findStandaloneMediaButtons(Activity activity, View v, float d,
-                                                   boolean insideReels, List<View> out, int depth) {
-        if (depth > 34 || v == null || v.getVisibility() != View.VISIBLE) return;
-        int id = v.getId();
-        if (id != View.NO_ID && id == cachedSheetId) return;
-        if (id != View.NO_ID && id == cachedPagerId) {
-            insideReels = true;
-        }
-        String cn = v.getClass().getName();
-        if (TOGGLE_CLASS.equals(cn)) return;
-
-        if (depth > 0) {
-            int vw = v.getWidth();
-            int vh = v.getHeight();
-            int minPx = Math.round(18f * d);
-            int maxPx = insideReels ? Math.round(84f * d) : Math.round(52f * d);
-            if (vw >= minPx && vh >= minPx && vw <= maxPx && vh <= maxPx) {
-                boolean match = insideReels
-                        ? isReelsPlayOrMuteButton(activity, v)
-                        : (hasOwnTagIdOrDesc(activity, v) || hasOwnMuteIdOrDesc(activity, v));
-                if (match) {
-                    out.add(v);
-                    return;
-                }
-            }
-        }
-
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                findStandaloneMediaButtons(activity, g.getChildAt(i), d, insideReels, out, depth + 1);
-            }
-        }
-    }
-
-    private static boolean isReelsPlayOrMuteButton(Activity activity, View v) {
-        int id = v.getId();
-        if (id != View.NO_ID && id > 0) {
-            try {
-                String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
-                if (name.contains("like") || name.contains("comment") || name.contains("share")
-                        || name.contains("save") || name.contains("repost") || name.contains("follow")) {
-                    return false;
-                }
-                if (name.contains("mute")
-                        || name.contains("sound_button")
-                        || name.contains("audio_indicator")
-                        || name.contains("volume")
-                        || name.contains("slideout_iconview_icon")
-                        || name.contains("play_button")
-                        || name.contains("pause_button")
-                        || name.contains("play_icon")
-                        || name.contains("pause_icon")
-                        || name.contains("clips_pause")
-                        || name.contains("clips_play")
-                        || name.contains("video_play_button")
-                        || name.contains("playback_control")) {
-                    return true;
-                }
-            } catch (Throwable ignored) {}
-        }
-        CharSequence desc = v.getContentDescription();
-        if (desc != null && desc.length() > 0 && desc.length() <= 36) {
-            String low = desc.toString().trim().toLowerCase(Locale.US);
-            if (low.equals("mute") || low.equals("unmute")
-                    || low.equals("turn sound on") || low.equals("turn sound off")
-                    || low.equals("sound on") || low.equals("sound off")
-                    || low.equals("audio is muted") || low.equals("audio is on")
-                    || low.equals("play") || low.equals("pause")
-                    || low.equals("play video") || low.equals("pause video")
-                    || low.equals("play reel") || low.equals("pause reel")
-                    || low.equals("resume")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static View findCircleBackgroundView(View btn, float d) {
-        if (btn == null) return null;
-        int minPx = Math.round(16f * d);
-        int maxPx = Math.round(80f * d);
-        int sqTol = Math.round(8f * d);
-        View cur = btn;
-        for (int up = 0; up <= 2 && cur != null; up++) {
-            int cw = cur.getWidth();
-            int ch = cur.getHeight();
-            if (cur.getVisibility() == View.VISIBLE && cw >= minPx && ch >= minPx
-                    && cw <= maxPx && ch <= maxPx && Math.abs(cw - ch) <= sqTol
-                    && cur.getBackground() != null) {
-                return cur;
-            }
-            ViewParent p = cur.getParent();
-            cur = p instanceof View ? (View) p : null;
-        }
-        return btn;
-    }
-
-    private static void styleSeekbarToggle(View toggle, int bgFill, int strokeColor,
-                                           int iconColor, int accentColor, String themeTag, float d) {
-        if (toggle == null) return;
-        String prev = themedViews.get(toggle);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Drawable fg = toggle.getForeground();
-            if (themeTag.equals(prev) && fg instanceof ToggleOverlayDrawable) {
-                return;
-            }
-            themedViews.put(toggle, themeTag);
-            toggle.setBackground(null);
-            toggle.setForeground(new ToggleOverlayDrawable(toggle, bgFill, strokeColor, iconColor, accentColor, d));
-        } else {
-            if (themeTag.equals(prev) && toggle.getBackground() instanceof ThemedPillDrawable) {
-                return;
-            }
-            themedViews.put(toggle, themeTag);
-            toggle.setBackground(new ThemedPillDrawable(bgFill, strokeColor, d));
-        }
-    }
-
-    private static void styleCircleControl(View bgTarget, View iconRoot, int bgFill,
-                                           int strokeColor, int iconColor, String themeTag, float d) {
-        if (bgTarget == null) return;
-        String prev = themedViews.get(bgTarget);
-        if (themeTag.equals(prev) && bgTarget.getBackground() instanceof ThemedPillDrawable) {
-            return;
-        }
-        themedViews.put(bgTarget, themeTag);
-        bgTarget.setBackground(new ThemedPillDrawable(bgFill, strokeColor, d));
-
-        PorterDuffColorFilter cf = new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
-        tintIconTree(iconRoot, cf, 0);
-    }
-
-    private static void tintIconTree(View v, PorterDuffColorFilter cf, int depth) {
-        if (v == null || depth > 3) return;
-        if (v instanceof ImageView) {
-            ImageView iv = (ImageView) v;
-            Drawable dr = iv.getDrawable();
-            if (dr != null) {
-                iv.setColorFilter(cf);
-            }
-            return;
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                tintIconTree(g.getChildAt(i), cf, depth + 1);
-            }
-        }
-    }
-
-    private static void styleSeekBar(AbsSeekBar sb, boolean dark, int accentColor, String themeTag) {
-        String prev = themedViews.get(sb);
-        if (themeTag.equals(prev) && sb.getProgressTintList() != null
-                && sb.getProgressTintList().getDefaultColor() == accentColor) {
-            return;
-        }
-        themedViews.put(sb, themeTag);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            int trackBg = dark ? 0x59FFFFFF : 0x40000000;
-            sb.setProgressTintList(ColorStateList.valueOf(accentColor));
-            sb.setProgressBackgroundTintList(ColorStateList.valueOf(trackBg));
-            sb.setThumbTintList(ColorStateList.valueOf(accentColor));
-        }
-    }
-
-    private static final class ThemedPillDrawable extends GradientDrawable {
-        ThemedPillDrawable(int fill, int stroke, float d) {
-            setShape(OVAL);
-            setColor(fill);
-            setStroke(Math.max(1, Math.round(1f * d)), stroke);
-        }
-    }
-
-    /**
-     * Draws cleanly ON TOP of HushGram's FeedSeekBar$Toggle.onDraw() circle (which otherwise
-     * covers setBackground()) using the active FRgram menu theme and a crisp seekbar glyph.
-     */
-    private static final class ToggleOverlayDrawable extends Drawable {
-        private final WeakReference<View> owner;
-        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint knobPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int iconColor;
-        private final int accentColor;
-        private final float d;
-
-        ToggleOverlayDrawable(View owner, int bgFill, int strokeColor,
-                              int iconColor, int accentColor, float d) {
-            this.owner = new WeakReference<>(owner);
-            this.iconColor = iconColor;
-            this.accentColor = accentColor;
-            this.d = d;
-
-            fillPaint.setStyle(Paint.Style.FILL);
-            fillPaint.setColor(bgFill);
-
-            strokePaint.setStyle(Paint.Style.STROKE);
-            strokePaint.setStrokeWidth(Math.max(1f, 1f * d));
-            strokePaint.setColor(strokeColor);
-
-            trackPaint.setStyle(Paint.Style.STROKE);
-            trackPaint.setStrokeCap(Paint.Cap.ROUND);
-            trackPaint.setStrokeWidth(Math.max(1.5f, 1.8f * d));
-
-            knobPaint.setStyle(Paint.Style.FILL);
-        }
-
-        private boolean isBarShown() {
-            View v = owner.get();
-            if (v == null) return false;
-            try {
-                if (!toggleBarShownResolved) {
-                    toggleBarShownResolved = true;
-                    toggleBarShownMethod = v.getClass().getDeclaredMethod("barShown");
-                    toggleBarShownMethod.setAccessible(true);
-                }
-                if (toggleBarShownMethod != null) {
-                    return Boolean.TRUE.equals(toggleBarShownMethod.invoke(v));
-                }
-            } catch (Throwable ignored) {}
-            return false;
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            android.graphics.Rect b = getBounds();
-            if (b.width() <= 0 || b.height() <= 0) return;
-            float cx = b.exactCenterX();
-            float cy = b.exactCenterY();
-            float radius = Math.min(b.width(), b.height()) * 0.5f;
-            float strokeHalf = strokePaint.getStrokeWidth() * 0.5f;
-
-            canvas.drawCircle(cx, cy, Math.max(0f, radius - strokeHalf), fillPaint);
-            canvas.drawCircle(cx, cy, Math.max(0f, radius - strokeHalf), strokePaint);
-
-            boolean shown = isBarShown();
-            float halfW = radius * 0.52f;
-            float knobX = shown ? (cx + halfW * 0.42f) : (cx - halfW * 0.25f);
-
-            // Track background
-            trackPaint.setColor(shown ? (iconColor & 0x00FFFFFF) | 0x59000000 : (iconColor & 0x00FFFFFF) | 0x99000000);
-            canvas.drawLine(cx - halfW, cy, cx + halfW, cy, trackPaint);
-
-            // Active accent fill when seekbar is toggled on
-            if (shown) {
-                trackPaint.setColor(accentColor);
-                canvas.drawLine(cx - halfW, cy, knobX, cy, trackPaint);
-            }
-
-            // Crisp knob dot
-            knobPaint.setColor(shown ? accentColor : iconColor);
-            canvas.drawCircle(knobX, cy, Math.max(2f, radius * 0.16f), knobPaint);
-        }
-
-        @Override public void setAlpha(int alpha) {
-            fillPaint.setAlpha(alpha);
-            strokePaint.setAlpha(alpha);
-            trackPaint.setAlpha(alpha);
-            knobPaint.setAlpha(alpha);
-        }
-        @Override public void setColorFilter(ColorFilter colorFilter) {}
-        @Override @SuppressWarnings("deprecation") public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     private static void findSpecialButtons(Activity activity, View v, View toggle, View seekBar,

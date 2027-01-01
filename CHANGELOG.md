@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.98] - 2027-01-01
+
+### Reverted
+- **Removed menu theme from media buttons**: Reverted FRgram menu theme styling from Feed Tag, Mute/Unmute, Seekbar toggle, Seekbar track, and Reels Play/Pause & Mute/Unmute buttons back to their original default appearance.
+
 ## [0.1.97] - 2027-01-01
 
 ### Fixed
