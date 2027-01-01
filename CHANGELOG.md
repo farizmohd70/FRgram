@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.103] - 2027-01-01
+
+### Fixed
+- **Ask before refresh pill size & position**: Fixed `showRefreshPillDialog` using a frameless `Theme_Translucent_NoTitleBar` dialog, zeroing decor padding, passing explicit `(widthPx, heightPx)` to `setContentView`, and re-applying `WindowManager.LayoutParams` + `setLayout` after `dialog.show()` so the pill matches the full navbar width, restores its exact `45dp` height, and sits right above the navbar with a small gap.
+
 ## [0.1.102] - 2027-01-01
 
 ### Performance

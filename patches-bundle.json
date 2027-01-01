@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T04:54:00+00:00",
-  "description": "## [0.1.102] - 2027-01-01\n\n### Performance\n- **Dramatically faster patching**: Cached string-pool switch tables per `BytecodePatchContext` with O(1) `HashMap` address lookups in `HushPortUtils` (replacing repeated O(N) `address.indexOf()` re-parses) and reused `code` lists in `FrgramSettingsPatch` so `FRgram settings` no longer takes 75+ seconds.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.102/patches-0.1.102.mpp",
+  "created_at": "2027-01-01T05:07:00+00:00",
+  "description": "## [0.1.103] - 2027-01-01\n\n### Fixed\n- **Ask before refresh pill size & position**: Switched `showRefreshPillDialog` to a frameless translucent dialog window with zero decor padding, exact `LayoutParams(widthPx, heightPx)`, and re-applied `width`/`height`/`y` after `dialog.show()` so the pill matches the full navbar width, keeps its original 45dp height, and sits cleanly right above the navbar with a small gap.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.103/patches-0.1.103.mpp",
   "signature_download_url": "",
-  "version": "0.1.102"
+  "version": "0.1.103"
 }

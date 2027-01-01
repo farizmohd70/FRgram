@@ -492,7 +492,7 @@ public final class HushGramRowFix {
                                                final DialogListener onDismiss) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
         try {
-            final Dialog dialog = new Dialog(activity);
+            final Dialog dialog = new Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             dialog.setCancelable(true);
             dialog.setCanceledOnTouchOutside(true);
@@ -524,14 +524,10 @@ public final class HushGramRowFix {
             float cornerRadius = Math.min(24f * density, heightPx / 2f);
 
             w.setBackgroundDrawable(new ColorDrawable(0));
-
-            WindowManager.LayoutParams lp = w.getAttributes();
-            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            lp.y = topY;
-            lp.width = widthPx;
-            lp.height = heightPx;
-            lp.dimAmount = 0f;
-            w.setAttributes(lp);
+            View dDecor = w.getDecorView();
+            if (dDecor != null) {
+                dDecor.setPadding(0, 0, 0, 0);
+            }
 
             LinearLayout pill = new LinearLayout(activity);
             pill.setOrientation(LinearLayout.HORIZONTAL);
@@ -604,10 +600,33 @@ public final class HushGramRowFix {
             });
             pill.addView(refreshBtn, new LinearLayout.LayoutParams(refBtnW, btnH));
 
-            dialog.setContentView(pill, new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            dialog.setContentView(pill, new ViewGroup.LayoutParams(widthPx, heightPx));
+
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.y = topY;
+            lp.width = widthPx;
+            lp.height = heightPx;
+            lp.dimAmount = 0f;
+            w.setAttributes(lp);
+            w.setLayout(widthPx, heightPx);
+
             attachBackdropTint(activity, w, pill, frostedBg, heightPx, density);
             dialog.show();
+
+            // Re-apply exact window bounds after show() so Android's Dialog layout pass
+            // never shrinks the pill to WRAP_CONTENT or shifts its gap above the navbar.
+            WindowManager.LayoutParams lpAfter = w.getAttributes();
+            lpAfter.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lpAfter.y = topY;
+            lpAfter.width = widthPx;
+            lpAfter.height = heightPx;
+            lpAfter.dimAmount = 0f;
+            w.setAttributes(lpAfter);
+            w.setLayout(widthPx, heightPx);
+            if (dDecor != null) {
+                dDecor.setPadding(0, 0, 0, 0);
+            }
             return dialog;
         } catch (Throwable ignored) {
             return null;
