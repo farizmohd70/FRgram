@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T04:22:00+00:00",
-  "description": "## [0.1.99] - 2027-01-01\n\n### Added\n- **Standalone Ask before refresh**: Ported HushGram's Ask before a refresh hooks (nested pull, SwipeRefreshLayout, and bottom tab re-tap) directly into FRgram using our floating frosted pill UI above the nav bar with zero default dialog flash. Replaced the separate frosted pill option with a single `Ask before refresh` toggle in FRgram settings.\n- **Standalone Reels long-press floating buttons**: Ported HushGram's floating Reels long-press buttons and pause/resume controller capture directly into FRgram with all MyInsta-style fan-out, radial drag-to-highlight, haptics, speed choices, and stay-paused-until-lift improvements so you can unselect the patch in HushGram.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.99/patches-0.1.99.mpp",
+  "created_at": "2027-01-01T04:43:00+00:00",
+  "description": "## [0.1.100] - 2027-01-01\n\n### Fixed\n- **Blank Instagram default like animation**: Hooked `draw(Canvas)V` directly on both Instagram's plain heart Drawable (used on Feed & Reels without `LikeActionView`) and custom/Keyframes heart Drawables so the default heart renders completely blank/transparent whenever `iOS like animation` is enabled (and automatically returns when disabled).",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.100/patches-0.1.100.mpp",
   "signature_download_url": "",
-  "version": "0.1.99"
+  "version": "0.1.100"
 }

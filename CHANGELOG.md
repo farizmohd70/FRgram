@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.100] - 2027-01-01
+
+### Fixed
+- **Blank Instagram default like animation**: Added `draw(Canvas)V` blanking hooks on both Instagram's plain heart `Drawable` (used directly on Feed & Reels without `LikeActionView`) and custom/Keyframes heart `Drawable`s, gated by `IosLikeAnimation.shouldBlankDefaultHeart()`. Default Instagram heart renders completely blank/transparent while `iOS like animation` is on.
+
 ## [0.1.99] - 2027-01-01
 
 ### Added

@@ -259,6 +259,11 @@ public final class IosLikeAnimation {
         return c == null ? null : c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
     }
 
+    /** Used by injected Drawable.draw(Canvas) hooks to blank Instagram's default heart when iOS animation is active. */
+    public static boolean shouldBlankDefaultHeart() {
+        return patchInstalled && isEnabled(appContext);
+    }
+
     public static boolean isEnabled(Context context) {
         Boolean cached = cachedEnabled;
         if (cached != null) return cached;
