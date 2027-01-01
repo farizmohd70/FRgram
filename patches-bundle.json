@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T13:12:26Z",
-  "description": "## [0.1.113](https://github.com/farizmohd70/FRgram/compare/v0.1.112...v0.1.113) (2027-01-01)\n\n### Fixed\n- **Comment sheet top-right corner target**: Updated `findCommentSheetTopRightRaw()` so the heart flies all the way to the **top-right corner** of the rounded comment sheet card (above the `\"Comments\"` title text and aligned to the right corner edge) instead of stopping at the `\"Comments\"` row inside the sheet. Both like burst and unlike reform/split use that corner target, and unlike split halves continue falling to the bottom of the screen.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.113/patches-0.1.113.mpp",
+  "created_at": "2027-01-01T13:18:41Z",
+  "description": "## [0.1.114](https://github.com/farizmohd70/FRgram/compare/v0.1.113...v0.1.114) (2027-01-01)\n\n### Fixed\n- **Post & Reels double-tap animation strictly on media**: Added `isBlockedOverlayAt()` in `IosLikeAnimation.isTapOnMedia()` so double-tapping or combo-tapping on top of a visible Comments sheet, Share sheet, Story, DM, or dialog overlay no longer fires the post/Reels heart animation on the underlying media behind it.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.114/patches-0.1.114.mpp",
   "signature_download_url": "",
-  "version": "0.1.113"
+  "version": "0.1.114"
 }

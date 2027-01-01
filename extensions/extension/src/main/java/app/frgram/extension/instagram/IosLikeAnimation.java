@@ -1304,11 +1304,89 @@ public final class IosLikeAnimation {
             if (!(content instanceof ViewGroup)) return false;
             int[] loc = new int[2];
             float d = activity.getResources().getDisplayMetrics().density;
+            int vh = activity.getResources().getDisplayMetrics().heightPixels;
+            if (isBlockedOverlayAt(activity, content, rawX, rawY, loc, d, vh, 0)) {
+                return false;
+            }
             int minMedia = Math.round(180f * d);
             return findMediaViewAt(activity, content, rawX, rawY, loc, minMedia, 0) != null;
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private static boolean isBlockedOverlayAt(Activity activity, View v, float rawX, float rawY,
+                                              int[] loc, float d, int vh, int depth) {
+        if (depth > 28 || v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.05f) {
+            return false;
+        }
+        int w = v.getWidth();
+        int h = v.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        v.getLocationOnScreen(loc);
+        int left = loc[0];
+        int top = loc[1];
+        if (rawX < left || rawX > left + w || rawY < top || rawY > top + h) {
+            return false;
+        }
+
+        // Check if this view itself is a visible blocked overlay (comment sheet, share sheet, etc.)
+        if (h >= Math.round(80f * d)) {
+            boolean isFullTransparentWrapper = top <= vh * 0.05f
+                    && (top + h) >= vh * 0.95f
+                    && v.getBackground() == null;
+            boolean matchesBlocked = false;
+            int id = v.getId();
+            if (id != View.NO_ID && id > 0) {
+                try {
+                    String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                    if (name.contains("comment_thread")
+                            || name.contains("comments_sheet")
+                            || name.contains("comment_list")
+                            || name.contains("layout_comment")
+                            || name.contains("comment_composer")
+                            || name.contains("bottom_sheet")
+                            || name.contains("sheet_container")
+                            || name.contains("modal_sheet")
+                            || name.contains("share_sheet")
+                            || name.contains("action_sheet")
+                            || name.contains("direct_")
+                            || name.contains("inbox")
+                            || name.contains("story_viewer")
+                            || name.contains("story_reply")
+                            || name.contains("reel_viewer")
+                            || name.contains("dialog")) {
+                        matchesBlocked = true;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            if (!matchesBlocked) {
+                String cn = v.getClass().getName();
+                if (cn.contains("CommentSheet")
+                        || cn.contains("CommentThread")
+                        || cn.contains("CommentsList")
+                        || cn.contains("BottomSheet")
+                        || cn.contains("StoryViewer")
+                        || cn.contains("ReelViewer")
+                        || cn.contains("Direct")
+                        || cn.contains("Dialog")) {
+                    matchesBlocked = true;
+                }
+            }
+            if (matchesBlocked && !isFullTransparentWrapper) {
+                return true;
+            }
+        }
+
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                if (isBlockedOverlayAt(activity, g.getChildAt(i), rawX, rawY, loc, d, vh, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static View findMediaViewAt(Activity activity, View v, float rawX, float rawY,

@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.114] - 2027-01-01
+
+### Fixed
+- **Post & Reels double-tap animation strictly on media**: Added `isBlockedOverlayAt()` in `IosLikeAnimation.isTapOnMedia()` so double-tapping or combo-tapping on top of a visible Comments sheet, Share sheet, Story, DM, or dialog overlay no longer fires the post/Reels heart animation on the underlying media behind it.
+
 ## [0.1.113] - 2027-01-01
 
 ### Fixed

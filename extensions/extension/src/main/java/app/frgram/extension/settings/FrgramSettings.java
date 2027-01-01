@@ -62,7 +62,7 @@ import app.frgram.extension.instagram.StoryLikeAnimation;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.113  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.114  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
