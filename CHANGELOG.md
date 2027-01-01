@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.115] - 2027-01-01
+
+### Changed
+- **Comment like & unlike target author PFP**: `CommentLikeAnimation` now locks strictly to the tapped comment's own row container (`findCommentRowContainer()`) and finds that exact comment author's PFP center (`findBestPfpInRow()`). Liking glides the small heart in a gentle arc to the middle of that author's PFP and pops with the hollow liquid burst; unliking reforms from the reverse burst on that same PFP, splits into 2 halves, and falls down.
+
 ## [0.1.114] - 2027-01-01
 
 ### Fixed

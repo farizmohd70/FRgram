@@ -443,107 +443,163 @@ public final class CommentLikeAnimation {
         return Color.argb(255, r, g, b);
     }
 
-    private static float findCommentsTitleY(View v, float maxY, float minY, int[] loc, int depth) {
-        if (depth > 18 || v == null || v.getVisibility() != View.VISIBLE) return -1f;
-        if (v instanceof android.widget.TextView) {
-            CharSequence t = ((android.widget.TextView) v).getText();
-            if (t != null && "comments".equalsIgnoreCase(t.toString().trim())) {
-                v.getLocationOnScreen(loc);
-                float cy = loc[1] + v.getHeight() * 0.5f;
-                if (cy >= minY && cy <= maxY) return cy;
-            }
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                float found = findCommentsTitleY(g.getChildAt(i), maxY, minY, loc, depth + 1);
-                if (found > 0f) return found;
-            }
-        }
-        return -1f;
-    }
-
-    private static float[] findCommentSheetTopRightRaw(Activity activity, View likeBtn,
-                                                     float startRawX, float startRawY) {
+    private static View findCommentRowContainer(Activity activity, View likeBtn) {
         android.util.DisplayMetrics dm = activity.getResources().getDisplayMetrics();
         float d = dm.density;
-        float vw = dm.widthPixels;
-        float vh = dm.heightPixels;
-        int[] loc = new int[2];
+        int minW = Math.round(dm.widthPixels * 0.65f);
+        int minH = Math.round(34f * d);
+        int maxH = Math.round(360f * d);
 
-        float listTop = -1f;
-        float sheetTop = -1f;
-        float sheetRight = vw;
-        View sheetRoot = null;
-
+        View bestRow = null;
         View cur = likeBtn;
-        for (int up = 0; up < 30 && cur != null; up++) {
+        for (int up = 0; up < 16 && cur != null; up++) {
+            android.view.ViewParent parentObj = cur.getParent();
+            if (!(parentObj instanceof View)) break;
+            View parent = (View) parentObj;
+
             int id = cur.getId();
             if (id == android.R.id.content) break;
 
-            String name = "";
-            if (id != View.NO_ID && id > 0) {
+            String pClass = parent.getClass().getName();
+            int pId = parent.getId();
+            String pName = "";
+            if (pId != View.NO_ID && pId > 0) {
                 try {
-                    name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                    pName = activity.getResources().getResourceEntryName(pId).toLowerCase(Locale.US);
                 } catch (Throwable ignored) {}
             }
-            String cn = cur.getClass().getName();
-            int ch = cur.getHeight();
+
             int cw = cur.getWidth();
-
-            if (ch >= Math.round(140f * d)) {
-                cur.getLocationOnScreen(loc);
-                float topY = loc[1];
-
-                // Track the enclosing comment list (RecyclerView / ListView / comment_list)
-                if (listTop < 0f && topY >= vh * 0.08f && topY < startRawY
-                        && (cn.contains("RecyclerView") || cn.contains("ListView")
-                        || name.contains("comment_list") || name.contains("recycler_view"))) {
-                    listTop = topY;
-                }
-
-                boolean isSheet = name.contains("bottom_sheet") || name.contains("comment_thread")
-                        || name.contains("layout_comment") || name.contains("comments_sheet")
-                        || name.contains("sheet_container") || name.contains("modal_sheet")
-                        || cn.contains("BottomSheet") || cn.contains("CommentSheet")
-                        || cn.contains("CommentThread");
-                if (isSheet) {
-                    if (topY >= vh * 0.10f && topY < startRawY - 12f * d && topY > sheetTop) {
-                        sheetTop = topY;
-                        if (cw >= Math.round(vw * 0.7f)) {
-                            sheetRight = loc[0] + cw;
-                        }
-                    }
-                    if (sheetRoot == null && topY <= vh * 0.55f) {
-                        sheetRoot = cur;
-                    }
+            int ch = cur.getHeight();
+            if (cw >= minW && ch >= minH && ch <= maxH) {
+                bestRow = cur;
+                // Direct child of the comment RecyclerView/ListView is the exact single comment row.
+                if (pClass.contains("RecyclerView") || pClass.contains("ListView")
+                        || pName.contains("comment_list") || pName.contains("recycler_view")) {
+                    return cur;
                 }
             }
 
-            android.view.ViewParent p = cur.getParent();
-            cur = (p instanceof View) ? (View) p : null;
+            // Never escape past the comment list or bottom sheet into other comments.
+            if (pClass.contains("RecyclerView") || pClass.contains("ListView")
+                    || pClass.contains("ScrollView")
+                    || pName.contains("comment_list") || pName.contains("bottom_sheet")
+                    || pName.contains("sheet_container")) {
+                break;
+            }
+            cur = parent;
+        }
+        return bestRow;
+    }
+
+    private static final class PfpCandidate {
+        float cx;
+        float cy;
+        float topY;
+        int score;
+    }
+
+    private static void findBestPfpInRow(Activity activity, View v, View likeBtn,
+                                         int rowLeft, int rowWidth, float likeLeft,
+                                         float d, int[] loc, int depth, PfpCandidate best) {
+        if (depth > 16 || v == null || v == likeBtn || v.getVisibility() != View.VISIBLE) return;
+        int w = v.getWidth();
+        int h = v.getHeight();
+        if (w <= 0 || h <= 0) return;
+
+        int minAvatar = Math.round(18f * d);
+        int maxAvatar = Math.round(58f * d);
+        if (w >= minAvatar && w <= maxAvatar && h >= minAvatar && h <= maxAvatar) {
+            int diff = Math.abs(w - h);
+            float maxDiff = Math.max(8f * d, Math.max(w, h) * 0.28f);
+            if (diff <= maxDiff) {
+                v.getLocationOnScreen(loc);
+                float cx = loc[0] + w * 0.5f;
+                float cy = loc[1] + h * 0.5f;
+                if (cx < rowLeft + rowWidth * 0.42f && loc[0] + w < likeLeft) {
+                    int score = 0;
+                    int id = v.getId();
+                    if (id != View.NO_ID && id > 0) {
+                        try {
+                            String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                            if (name.contains("avatar") || name.contains("profile_pic")
+                                    || name.contains("profile_image") || name.contains("pfp")
+                                    || name.contains("row_comment_imageview") || name.contains("user_pic")) {
+                                score += 10;
+                            }
+                            if (name.contains("badge") || name.contains("verified")
+                                    || name.contains("like") || name.contains("heart")) {
+                                score -= 20;
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    String cn = v.getClass().getName();
+                    if (cn.contains("CircularImageView") || cn.contains("Avatar")) {
+                        score += 8;
+                    } else if (v instanceof ImageView || cn.contains("IgImageView")) {
+                        score += 5;
+                    } else if (cn.contains("ComponentHost")) {
+                        score += 2;
+                    }
+                    // Prefer clearly sized PFPs (~28–44dp) over tiny icons/badges
+                    if (w >= Math.round(24f * d) && w <= Math.round(48f * d)) {
+                        score += 4;
+                    }
+                    // Strongly prefer topmost view inside this comment row (author PFP, not attachments below)
+                    float topY = loc[1];
+                    boolean better = false;
+                    if (score > best.score) {
+                        better = true;
+                    } else if (score == best.score && topY < best.topY - 2f * d) {
+                        better = true;
+                    }
+                    if (score > 0 && better) {
+                        best.score = score;
+                        best.cx = cx;
+                        best.cy = cy;
+                        best.topY = topY;
+                    }
+                }
+            }
         }
 
-        float targetX = Math.max(startRawX, sheetRight - 28f * d);
-        float targetY = -1f;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                findBestPfpInRow(activity, g.getChildAt(i), likeBtn, rowLeft, rowWidth,
+                        likeLeft, d, loc, depth + 1, best);
+            }
+        }
+    }
 
-        // Priority 1: top edge of the rounded sheet card (above the "Comments" header text)
-        View searchRoot = sheetRoot != null ? sheetRoot : activity.findViewById(android.R.id.content);
-        float titleY = searchRoot != null
-                ? findCommentsTitleY(searchRoot, Math.max(vh * 0.65f, startRawY), vh * 0.08f, loc, 0)
-                : -1f;
+    private static float[] findCorrespondingCommentPfpRaw(Activity activity, View likeBtn,
+                                                          float startRawX, float startRawY) {
+        float d = activity.getResources().getDisplayMetrics().density;
+        int[] loc = new int[2];
+        likeBtn.getLocationOnScreen(loc);
+        float likeLeft = loc[0];
 
-        if (sheetTop > 0f && (titleY <= 0f || sheetTop <= titleY)) {
-            targetY = sheetTop + 20f * d;
-        } else if (titleY > 0f) {
-            targetY = Math.max(vh * 0.08f, titleY - 18f * d);
-        } else if (listTop > 0f) {
-            targetY = Math.max(vh * 0.10f, listTop - 48f * d);
-        } else {
-            targetY = Math.max(vh * 0.30f, startRawY - vh * 0.30f);
+        View row = findCommentRowContainer(activity, likeBtn);
+        if (row != null) {
+            row.getLocationOnScreen(loc);
+            int rowLeft = loc[0];
+            int rowTop = loc[1];
+            int rowWidth = row.getWidth();
+
+            PfpCandidate best = new PfpCandidate();
+            best.score = 0;
+            best.topY = Float.MAX_VALUE;
+            findBestPfpInRow(activity, row, likeBtn, rowLeft, rowWidth, likeLeft, d, new int[2], 0, best);
+            if (best.score > 0) {
+                return new float[]{best.cx, best.cy};
+            }
+
+            // Geometric fallback strictly inside this exact comment row
+            return new float[]{rowLeft + 29f * d, Math.min(rowTop + 26f * d, startRawY)};
         }
 
-        return new float[]{targetX, targetY};
+        // Last-resort fallback stays on the same comment's horizontal row
+        return new float[]{Math.max(29f * d, startRawX * 0.12f), startRawY};
     }
 
     private static void spawnCommentHearts(Activity activity, TouchState state,
@@ -566,12 +622,11 @@ public final class CommentLikeAnimation {
 
             int[] ovLoc = new int[2];
             ov.getLocationOnScreen(ovLoc);
-            float d = activity.getResources().getDisplayMetrics().density;
             float sx = startRawX - ovLoc[0];
             float sy = startRawY - ovLoc[1];
-            float[] targetRaw = findCommentSheetTopRightRaw(activity, likeBtn, startRawX, startRawY);
+            float[] targetRaw = findCorrespondingCommentPfpRaw(activity, likeBtn, startRawX, startRawY);
             float burstX = targetRaw[0] - ovLoc[0];
-            float burstY = Math.max(24f * d, targetRaw[1] - ovLoc[1]);
+            float burstY = targetRaw[1] - ovLoc[1];
             if (likeBtn != null) {
                 try {
                     likeBtn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -773,12 +828,13 @@ public final class CommentLikeAnimation {
             float t = b.progress;
 
             if (t < 0.64f) {
-                // Phase 1: fly smoothly to the top-right corner of the comment sheet, growing slowly
+                // Phase 1: fly gracefully across from the comment heart to the author's PFP middle
                 float p = t / 0.64f;
                 float moveP = Math.min(1f, p * (1.22f - 0.22f * p));
                 float cx = b.startX + (b.burstX - b.startX) * moveP;
-                float cy = b.startY + (b.burstY - b.startY) * moveP;
-                float scale = 0.58f + 0.78f * p;
+                float arcY = -(float) Math.sin(moveP * Math.PI) * 22f * d;
+                float cy = b.startY + (b.burstY - b.startY) * moveP + arcY;
+                float scale = 0.58f + 0.76f * p;
                 float alpha = Math.min(1f, p * 4.5f);
 
                 heartPaint.setShadowLayer(4f * d * Math.min(1f, p * 1.4f), 0f, 1.5f * d, 0x33000000);
@@ -789,9 +845,9 @@ public final class CommentLikeAnimation {
                 canvas.drawPath(heartPath, heartPaint);
                 canvas.restoreToCount(saved);
             } else {
-                // Phase 2: hollow liquid burst straight out of the heart at top-right corner of comment sheet
+                // Phase 2: hollow liquid burst straight out of the heart on the author's PFP middle
                 float p = (t - 0.64f) / 0.36f;
-                float scale = 1.36f + 0.16f * decel.getInterpolation(p);
+                float scale = 1.34f + 0.16f * decel.getInterpolation(p);
                 float alpha = p < 0.72f ? 1f : Math.max(0f, 1f - ((p - 0.72f) / 0.28f));
                 drawHollowHeart(canvas, b.burstX, b.burstY, scale, p, alpha);
             }
@@ -803,7 +859,7 @@ public final class CommentLikeAnimation {
             float cy = b.burstY;
 
             if (t < 0.28f) {
-                // Phase 1: exact reverse hollow burst to reform the heart at top of comment sheet
+                // Phase 1: exact reverse hollow burst to reform the heart on the author's PFP middle
                 float p = t / 0.28f;
                 float burstP = 1f - p;
                 float heartScale = 1.42f - 0.18f * decel.getInterpolation(p);
