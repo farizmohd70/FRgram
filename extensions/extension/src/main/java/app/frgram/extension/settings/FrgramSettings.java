@@ -54,13 +54,14 @@ import app.frgram.extension.instagram.ProfileMenuCleanup;
 import app.frgram.extension.instagram.ReelsLongPressFix;
 import app.frgram.extension.instagram.ReelsOverlayPositionFix;
 import app.frgram.extension.instagram.StoryFlyoutMenu;
+import app.frgram.extension.instagram.StoryLikeAnimation;
 
 /**
  * Full-screen, HushGram-inspired FRgram settings screen.
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.104  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.105  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -172,6 +173,17 @@ public final class FrgramSettings {
                     ICON_STORY_MENU,
                     false,
                     "0.1.14"
+            ),
+            new Entry(
+                    "Stories",
+                    "Likes",
+                    "story_like_animation",
+                    "Story like animation",
+                    "Heart flies up from the Story like button and pops like a bubble in the center",
+                    "When you like a Story, a gradient heart launches inside a glossy translucent bubble from the like button, arcs up to the middle of the screen with trailing mini-bubbles, and pops with expanding ripple rings and sparkling droplets. Stories only.",
+                    ICON_HEART,
+                    false,
+                    "0.1.105"
             ),
             new Entry(
                     "Feed",
@@ -314,6 +326,9 @@ public final class FrgramSettings {
         }
         if ("story_flyout_menu".equals(e.key)) {
             return StoryFlyoutMenu.isPatchInstalled();
+        }
+        if ("story_like_animation".equals(e.key)) {
+            return StoryLikeAnimation.isPatchInstalled();
         }
         if ("post_flyout_menu".equals(e.key)) {
             return StoryFlyoutMenu.isPostPatchInstalled();
@@ -1025,6 +1040,8 @@ public final class FrgramSettings {
                 checked = ExploreSearchBarFix.isEnabled(context);
             } else if ("story_flyout_menu".equals(e.key)) {
                 checked = StoryFlyoutMenu.isEnabled(context);
+            } else if ("story_like_animation".equals(e.key)) {
+                checked = StoryLikeAnimation.isEnabled(context);
             } else if ("post_flyout_menu".equals(e.key)) {
                 checked = StoryFlyoutMenu.isPostEnabled(context);
             } else if ("profile_follow_flyout_menu".equals(e.key)) {
@@ -1058,6 +1075,8 @@ public final class FrgramSettings {
                     HushGramRowFix.setStoryMinimalReply(context, isChecked);
                 } else if ("story_flyout_menu".equals(e.key)) {
                     StoryFlyoutMenu.setEnabled(context, isChecked);
+                } else if ("story_like_animation".equals(e.key)) {
+                    StoryLikeAnimation.setEnabled(context, isChecked);
                 } else if ("post_flyout_menu".equals(e.key)) {
                     StoryFlyoutMenu.setPostEnabled(context, isChecked);
                 } else if ("profile_follow_flyout_menu".equals(e.key)) {

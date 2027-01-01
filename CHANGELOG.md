@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.105] - 2027-01-01
+
+### Added
+- **Story like animation**: Added a dedicated Story-only bubble-pop like animation (`StoryLikeAnimation` / `StoryLikeAnimationPatch`). Tapping the Story like button launches a gradient heart inside a glossy translucent bubble that curves smoothly up to the middle of the screen with trailing mini-bubbles, swells, and pops with expanding ripple rings and sparkling droplets. Strictly scoped to Stories only without touching Feed/Reels animations or any existing features. Includes a `Story like animation` toggle and preview in FRgram settings.
+
 ## [0.1.104] - 2027-01-01
 
 ### Changed

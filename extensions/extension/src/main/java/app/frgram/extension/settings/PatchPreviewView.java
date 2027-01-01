@@ -61,6 +61,7 @@ final class PatchPreviewView extends View {
             case "reels_fullscreen_exit_fix":
             case "reels_speed_hint_fix":
             case "ios_like_animation":
+            case "story_like_animation":
                 return ACCENT_PINK;
             case "story_minimal_reply":
             case "story_flyout_menu":
@@ -402,6 +403,9 @@ final class PatchPreviewView extends View {
                 break;
             case "story_flyout_menu":
                 drawStoryFlyoutScreen(c, x, y, w, h, on, accent);
+                break;
+            case "story_like_animation":
+                drawStoryLikeAnimationScreen(c, x, y, w, h, on, accent);
                 break;
             case "post_flyout_menu":
                 drawPostFlyoutScreen(c, x, y, w, h, on, accent);
@@ -1159,6 +1163,93 @@ final class PatchPreviewView extends View {
             tx.setTextAlign(Paint.Align.CENTER);
             c.drawText("Watch again", cx, cy + 2f * d, tx);
             tx.setTextAlign(Paint.Align.LEFT);
+        }
+    }
+
+    private void drawStoryLikeAnimationScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        drawMediaBackdrop(c, x, y, w, h, 0xFF7D3456, 0xFF3E2252, 0xFF141524);
+
+        // Segmented story progress bars
+        p.setColor(0x55FFFFFF);
+        r.set(x + 6f * d, y + 14.5f * d, x + w * 0.48f, y + 16.3f * d);
+        c.drawRoundRect(r, 1f * d, 1f * d, p);
+        r.set(x + w * 0.51f, y + 14.5f * d, x + w - 6f * d, y + 16.3f * d);
+        c.drawRoundRect(r, 1f * d, 1f * d, p);
+        p.setColor(0xFFFFFFFF);
+        r.set(x + 6f * d, y + 14.5f * d, x + w * 0.36f, y + 16.3f * d);
+        c.drawRoundRect(r, 1f * d, 1f * d, p);
+
+        // Story header avatar + name
+        p.setColor(0xF0FFFFFF);
+        c.drawCircle(x + 12f * d, y + 25f * d, 4f * d, p);
+        r.set(x + 19f * d, y + 23.6f * d, x + 43f * d, y + 26.4f * d);
+        c.drawRoundRect(r, 1.4f * d, 1.4f * d, p);
+
+        // Bottom reply bar & Story like button
+        float by = y + h - 19f * d;
+        st.setStrokeWidth(1.1f * d);
+        st.setColor(0x80FFFFFF);
+        r.set(x + 6f * d, by - 6.2f * d, x + w - 26f * d, by + 6.2f * d);
+        c.drawRoundRect(r, 6.2f * d, 6.2f * d, st);
+        float btnX = x + w - 16f * d;
+        drawHeartPath(btnX, by, 3.6f * d);
+        p.setColor(on ? accent : 0xCCFFFFFF);
+        c.drawPath(iconPath, p);
+
+        if (on) {
+            // Trailing mini-bubbles flying up along curve
+            float[] bx = {btnX - 3f * d, btnX - 9f * d, x + w * 0.62f};
+            float[] bby = {by - 16f * d, by - 32f * d, by - 48f * d};
+            float[] br = {2.1f * d, 3.0f * d, 3.7f * d};
+            for (int i = 0; i < 3; i++) {
+                p.setColor(0x28FFFFFF);
+                c.drawCircle(bx[i], bby[i], br[i], p);
+                st.setStrokeWidth(0.8f * d);
+                st.setColor(0xAAFFFFFF);
+                c.drawCircle(bx[i], bby[i], br[i], st);
+            }
+
+            // Center popping bubble + ripple ring + glowing heart
+            float cx = x + w * 0.50f;
+            float cy = y + h * 0.45f;
+            float bubR = 17.5f * d;
+
+            // Outer pop ripple
+            st.setStrokeWidth(0.95f * d);
+            st.setColor(0x88FFFFFF);
+            c.drawCircle(cx, cy, bubR + 5.5f * d, st);
+
+            // Translucent bubble shell
+            p.setShader(new RadialGradient(cx - 5f * d, cy - 5f * d, bubR * 1.2f,
+                    new int[]{0x4DFFFFFF, (accent & 0x00FFFFFF) | 0x33000000, 0x10FFFFFF},
+                    new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+            c.drawCircle(cx, cy, bubR, p);
+            p.setShader(null);
+            st.setStrokeWidth(1.25f * d);
+            st.setColor(0xDDFFFFFF);
+            c.drawCircle(cx, cy, bubR, st);
+
+            // Specular highlight arc
+            arcRect.set(cx - bubR * 0.68f, cy - bubR * 0.68f, cx + bubR * 0.68f, cy + bubR * 0.68f);
+            st.setStrokeWidth(1.3f * d);
+            st.setColor(0xB3FFFFFF);
+            c.drawArc(arcRect, 208f, 52f, false, st);
+
+            // Sparkling droplets around pop
+            p.setColor(0xEEFFFFFF);
+            c.drawCircle(cx - 21f * d, cy - 11f * d, 1.4f * d, p);
+            c.drawCircle(cx + 22f * d, cy + 8f * d, 1.5f * d, p);
+            p.setColor(accent);
+            c.drawCircle(cx + 18f * d, cy - 16f * d, 1.7f * d, p);
+            c.drawCircle(cx - 19f * d, cy + 14f * d, 1.3f * d, p);
+
+            // Gradient heart inside center bubble
+            drawHeartPath(cx, cy, 9.6f * d);
+            p.setShader(new LinearGradient(cx - 7f * d, cy - 7f * d, cx + 7f * d, cy + 7f * d,
+                    new int[]{0xFFFF755E, 0xFFFF2E63, 0xFFD62976},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            c.drawPath(iconPath, p);
+            p.setShader(null);
         }
     }
 }
