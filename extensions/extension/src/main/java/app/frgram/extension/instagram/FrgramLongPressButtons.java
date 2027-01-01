@@ -100,7 +100,7 @@ public final class FrgramLongPressButtons {
     static final String PAUSE_ICON = "clips_pause_button";
     static final String MUTE_ICON = "clips_mute_button";
     private static final String[] ICONS = {PAUSE_AND_MUTE, PAUSE_ICON, MUTE_ICON};
-    private static final ResourceIdCache iconIds = new ResourceIdCache();
+    private static final Map<String, Integer> iconIds = new HashMap<>();
     /** The clip an icon gets while the buttons show: nothing of it is drawn. */
     private static final Rect NOTHING = new Rect();
     /** How much bigger the button under a sliding finger grows. */

@@ -326,7 +326,7 @@ private fun BytecodePatchContext.toggleRow(code: List<Instruction>, where: Strin
     val puts = code.puts(type).map { code[it].fieldRef()!! }
     val listener = puts.filter { it.type == CHECKED_LISTENER }.distinctBy { it.name }.singleOrNull()
         ?: missing("toggle row listener")
-    val on = code.puts(type).filter { it.opcode == Opcode.IPUT_BOOLEAN }.map { it.fieldRef()!! }
+    val on = code.puts(type).filter { code[it].opcode == Opcode.IPUT_BOOLEAN }.map { code[it].fieldRef()!! }
         .distinctBy { it.name }.singleOrNull() ?: missing("toggle row flag")
     val (icon, title) = iconAndOther(code, type, where)
     return ToggleRow(type, publicField(listener), publicField(on), title, icon)
