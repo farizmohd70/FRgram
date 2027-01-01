@@ -4,21 +4,23 @@ import app.frgram.patches.settings.frgramSettingsPatch
 import app.frgram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import app.frgram.patches.shared.Constants.hookInstagramOnCreate
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.mutableClassDefByOrNull
+import app.morphe.patcher.patch.patch
+import app.morphe.patches.instagram.feed.watchagain.watchAgainInFeedPatch
+import app.morphe.patches.instagram.misc.extension.instagramExtensionPatch
 
 private const val OVERLAY_BLUR_FIX_CLASS = "Lapp/frgram/extension/instagram/OverlayBlurFix;"
 private const val HUSHGRAM_WATCH_AGAIN_CLASS = "Lapp/hushgram/extension/instagram/feed/WatchAgain;"
 
 @Suppress("unused")
-val overlayBlurFixPatch = bytecodePatch(
+val overlayBlurFixPatch = patch(
     name = "Watch again & feedback blur",
     description = "Styles the Watch again button as a centered themed pill with subtle post blur, keeps Watch again replaying inside the feed instead of opening Reels, and adds frosted background blur with bright readable text to Not interested and Don't suggest feedback screens.",
     default = true
 ) {
     category("Feed")
     compatibleWith(COMPATIBILITY_INSTAGRAM)
-    dependsOn(frgramSettingsPatch)
-    extendWith("extensions/extension.mpe")
+    dependsOn(instagramExtensionPatch, frgramSettingsPatch, watchAgainInFeedPatch)
 
     execute {
         hookInstagramOnCreate(

@@ -1,28 +1,19 @@
 package app.frgram.patches.shared
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.ApkFileType
-import app.morphe.patcher.patch.AppTarget
-import app.morphe.patcher.patch.BytecodePatchContext
-import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.mutableClassDefByOrNull
+import app.morphe.patches.shared.compat.AppCompatibilities
 import com.android.tools.smali.dexlib2.Opcode
 
 object Constants {
     private const val INSTAGRAM_APPLICATION = "Lcom/instagram/app/InstagramAppShell;"
     private const val FIX_CLASS = "Lapp/frgram/extension/instagram/HushGramRowFix;"
 
-    val COMPATIBILITY_INSTAGRAM = Compatibility(
-        name = "Instagram",
-        packageName = "com.instagram.android",
-        apkFileType = ApkFileType.APK,
-        appIconColor = 0xE1306C,
-        targets = listOf(
-            AppTarget(version = "460.0.0.45.74")
-        )
-    )
+    val COMPATIBILITY_INSTAGRAM = AppCompatibilities.instagram().single()
 
-    internal fun BytecodePatchContext.hookInstagramOnCreate(
+    internal fun hookInstagramOnCreate(
         patchName: String,
         methodName: String,
         targetClass: String = FIX_CLASS
