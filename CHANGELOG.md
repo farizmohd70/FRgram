@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.110] - 2027-01-01
+
+### Fixed
+- **Comment like button detection**: Fixed comment hearts on Instagram 460 (including Reel comments) being missed by checking explicit `comment`+`like` IDs before `clips` exclusions, widening touch-target bounds to `76dp`, and supporting longer Litho/accessibility labels.
+
+### Changed
+- **Comment like & unlike animation**: Removed the bloom flower animation. Now uses the same heart-only hollow liquid burst as Stories scaled down to comment-heart size (`18dp`): liking flies straight vertically ~1 inch above the button, grows smoothly, and bursts; unliking reverses the hollow burst, cracks into 2 tiny halves, and drops them gently only near the button. Updated its preview canvas in FRgram settings.
+
 ## [0.1.109] - 2027-01-01
 
 ### Added

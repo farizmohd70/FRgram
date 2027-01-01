@@ -62,7 +62,7 @@ import app.frgram.extension.instagram.StoryLikeAnimation;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.109  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.110  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -191,8 +191,8 @@ public final class FrgramSettings {
                     "Likes",
                     "comment_like_animation",
                     "Comment like animation",
-                    "Tiny hearts bloom like a flower on like; split near button on unlike",
-                    "Liking a comment blooms 5 tiny hearts like a flower right above the button. Unliking pulls a tiny heart back, splits it into 2 pieces, and drops them gently only near the button. Comments only.",
+                    "Small heart flies ~1 inch up and bursts; reverses & splits near button",
+                    "Liking a comment sends a small heart straight up ~1 inch from the button and pops it with the same hollow liquid burst as Stories. Unliking reverses the burst, cracks into 2 tiny halves, and drops them gently only near the button. Comments only.",
                     ICON_HEART,
                     false,
                     "0.1.109"

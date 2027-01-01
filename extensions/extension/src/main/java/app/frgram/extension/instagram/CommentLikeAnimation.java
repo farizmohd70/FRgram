@@ -12,6 +12,8 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -32,7 +34,6 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
@@ -47,9 +48,10 @@ import java.util.WeakHashMap;
  * Dedicated Comment-only like & unlike animation:
  * - Strictly triggers on Comment like buttons (never Feed, Reels, Stories, or DMs).
  * - Never consumes touch events and never modifies IosLikeAnimation or StoryLikeAnimation.
- * - Like: 5 tiny hearts (comment-heart size) bloom upward like a flower right above the button.
- * - Unlike: a tiny heart pulls back above the button, cracks into 2 pieces, and falls only a
- *   short distance right near the like button (never down to the bottom of the screen).
+ * - Like: small heart (comment-heart size) rises straight vertically ~1 inch from the button,
+ *   growing smoothly, then pops via the same hollow liquid crescent burst as StoryLikeAnimation.
+ * - Unlike: reverses the hollow burst above the button to reform the small heart, then cracks
+ *   and splits into 2 tiny halves that fall briefly near the button.
  */
 public final class CommentLikeAnimation {
 
@@ -206,7 +208,7 @@ public final class CommentLikeAnimation {
             View content = activity.findViewById(android.R.id.content);
             if (!(content instanceof ViewGroup)) return null;
             int[] loc = new int[2];
-            float slop = 8f * activity.getResources().getDisplayMetrics().density;
+            float slop = 10f * activity.getResources().getDisplayMetrics().density;
             return findCommentLikeRecursive(activity, content, rawX, rawY, loc, slop, 0);
         } catch (Throwable ignored) {
             return null;
@@ -215,7 +217,7 @@ public final class CommentLikeAnimation {
 
     private static View findCommentLikeRecursive(Activity activity, View v, float rawX, float rawY,
                                                  int[] loc, float slop, int depth) {
-        if (depth > 38 || v == null || v.getVisibility() != View.VISIBLE) return null;
+        if (depth > 40 || v == null || v.getVisibility() != View.VISIBLE) return null;
         if (v.getWidth() <= 0 || v.getHeight() <= 0) return null;
         v.getLocationOnScreen(loc);
         if (rawX < loc[0] - slop || rawX > loc[0] + v.getWidth() + slop
@@ -236,7 +238,7 @@ public final class CommentLikeAnimation {
     private static boolean isCommentLikeButtonCandidate(Activity activity, View v) {
         float d = activity.getResources().getDisplayMetrics().density;
         int minPx = Math.round(12f * d);
-        int maxPx = Math.round(54f * d);
+        int maxPx = Math.round(76f * d);
         if (v.getWidth() < minPx || v.getHeight() < minPx) return false;
         if (v.getWidth() > maxPx || v.getHeight() > maxPx) return false;
 
@@ -246,11 +248,15 @@ public final class CommentLikeAnimation {
                 String name = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
                 if (name.contains("count") || name.contains("number") || name.contains("label")
                         || name.contains("reply") || name.contains("share") || name.contains("send")
-                        || name.contains("composer") || name.contains("story") || name.contains("clips")) {
+                        || name.contains("composer")) {
                     return false;
                 }
+                // Match explicit comment like button IDs first (including Reel comments)
                 if (name.contains("comment") && name.contains("like")) {
                     return true;
+                }
+                if (name.contains("story") || name.contains("clips")) {
+                    return false;
                 }
                 if (name.equals("like_button") || name.contains("like_button")) {
                     return isInsideCommentSurface(activity, v);
@@ -284,7 +290,7 @@ public final class CommentLikeAnimation {
     }
 
     private static boolean matchesCommentLikeDesc(CharSequence desc) {
-        if (desc == null || desc.length() == 0 || desc.length() > 48) return false;
+        if (desc == null || desc.length() == 0 || desc.length() > 96) return false;
         String low = desc.toString().trim().toLowerCase(Locale.US);
         if (low.contains("count") || low.contains("number") || low.startsWith("liked by")
                 || low.equals("likes") || low.contains("reply") || low.contains("share")
@@ -295,6 +301,8 @@ public final class CommentLikeAnimation {
                 || low.equals("like comment") || low.equals("unlike comment")
                 || low.equals("liked comment") || low.equals("like button")
                 || low.contains("remove like")
+                || low.contains("like comment") || low.contains("unlike comment")
+                || low.contains("liked comment")
                 || low.startsWith("like,") || low.startsWith("like ")
                 || low.startsWith("liked,") || low.startsWith("liked ")
                 || low.startsWith("liked:")
@@ -308,7 +316,7 @@ public final class CommentLikeAnimation {
     private static boolean isInsideCommentSurface(Activity activity, View v) {
         if (v == null) return false;
         View cur = v;
-        for (int up = 0; up < 34 && cur != null; up++) {
+        for (int up = 0; up < 36 && cur != null; up++) {
             int id = cur.getId();
             if (id == android.R.id.content) break;
             if (id != View.NO_ID && id > 0) {
@@ -362,8 +370,8 @@ public final class CommentLikeAnimation {
 
     private static boolean isLikedDesc(CharSequence desc) {
         String low = desc.toString().trim().toLowerCase(Locale.US);
-        return low.equals("liked") || low.equals("unlike") || low.equals("unlike comment")
-                || low.equals("liked comment") || low.contains("remove like")
+        return low.equals("liked") || low.equals("unlike") || low.contains("unlike comment")
+                || low.contains("liked comment") || low.contains("remove like")
                 || low.startsWith("liked ") || low.startsWith("liked,") || low.startsWith("liked:")
                 || low.startsWith("unlike ") || low.startsWith("unlike,");
     }
@@ -441,23 +449,21 @@ public final class CommentLikeAnimation {
 
     private static final class CommentHeartOverlayView extends View {
 
-        // 5 tiny hearts arranged symmetrically like a blooming flower above the comment like button
-        private static final float[] PETAL_DX_DP = {0f, -13f, 13f, -23f, 23f};
-        private static final float[] PETAL_DY_DP = {-34f, -27f, -27f, -18f, -18f};
-        private static final float[] PETAL_ROT_DEG = {0f, -18f, 18f, -34f, 34f};
-        private static final float[] PETAL_DELAY = {0f, 0.05f, 0.05f, 0.11f, 0.11f};
-        private static final float[] PETAL_SCALE = {1.05f, 0.90f, 0.90f, 0.78f, 0.78f};
+        private static final int HOLE_POINTS = 40;
+        private static final int GAP_WEDGES = 12;
 
         private static final class Burst {
             final float startX;
             final float startY;
+            final float burstY;
             final int[] colors;
             final boolean unlike;
             float progress;
 
-            Burst(float startX, float startY, int[] colors, boolean unlike) {
+            Burst(float startX, float startY, float burstY, int[] colors, boolean unlike) {
                 this.startX = startX;
                 this.startY = startY;
+                this.burstY = burstY;
                 this.colors = colors;
                 this.unlike = unlike;
             }
@@ -465,22 +471,33 @@ public final class CommentLikeAnimation {
 
         private final float d;
         private final float heartSize;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float travelPx;
+        private final Paint heartPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint cutPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path heartPath = new Path();
         private final Path leftHalfPath = new Path();
         private final Path rightHalfPath = new Path();
+        private final Path cutPath = new Path();
         private final List<Burst> active = new ArrayList<>(4);
-        private final DecelerateInterpolator decel = new DecelerateInterpolator(1.8f);
-        private final OvershootInterpolator pop = new OvershootInterpolator(2.0f);
+        private final DecelerateInterpolator decel = new DecelerateInterpolator(1.65f);
 
         CommentHeartOverlayView(Context context) {
             super(context);
-            this.d = context.getResources().getDisplayMetrics().density;
-            this.heartSize = 14.5f * d; // Matches the tiny comment heart size
+            android.util.DisplayMetrics dm = context.getResources().getDisplayMetrics();
+            this.d = dm.density;
+            this.heartSize = 18f * d; // Small scale matching comment heart size
+            // ~1 inch vertical travel above the comment like button (capped for compact screens)
+            float oneInch = dm.ydpi > 100f ? dm.ydpi : 120f * d;
+            this.travelPx = Math.min(oneInch * 0.78f, 112f * d);
             setClickable(false);
             setFocusable(false);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            paint.setStyle(Paint.Style.FILL);
+
+            heartPaint.setStyle(Paint.Style.FILL);
+            cutPaint.setStyle(Paint.Style.FILL);
+            cutPaint.setColor(0xFF000000);
+            cutPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+
             buildPaths(heartSize);
         }
 
@@ -521,11 +538,12 @@ public final class CommentLikeAnimation {
             while (active.size() >= 4) {
                 active.remove(0);
             }
-            final Burst b = new Burst(startX, startY, colors, unlike);
+            float burstY = Math.max(24f * d, startY - travelPx);
+            final Burst b = new Burst(startX, startY, burstY, colors, unlike);
             active.add(b);
 
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
-            anim.setDuration(unlike ? 780L : 760L);
+            anim.setDuration(unlike ? 1080L : 1020L);
             anim.addUpdateListener(a -> {
                 b.progress = (float) a.getAnimatedValue();
                 invalidate();
@@ -545,71 +563,125 @@ public final class CommentLikeAnimation {
             if (active.isEmpty()) return;
             for (int i = 0; i < active.size(); i++) {
                 Burst b = active.get(i);
-                paint.setShader(new LinearGradient(
-                        -heartSize * 0.5f, -heartSize * 0.5f,
-                        heartSize * 0.5f, heartSize * 0.5f,
+                heartPaint.setShader(new LinearGradient(
+                        -heartSize * 0.45f, -heartSize * 0.5f,
+                        heartSize * 0.45f, heartSize * 0.5f,
                         b.colors,
                         new float[]{0f, 0.52f, 1f},
                         Shader.TileMode.CLAMP));
                 if (b.unlike) {
-                    drawUnlikeSplitNearButton(canvas, b);
+                    drawUnlikeReformAndSplit(canvas, b);
                 } else {
-                    drawFlowerBurst(canvas, b);
+                    drawLikeClimbAndBurst(canvas, b);
                 }
             }
         }
 
-        private void drawFlowerBurst(Canvas canvas, Burst b) {
-            float t = b.progress;
-            for (int i = 0; i < PETAL_DX_DP.length; i++) {
-                float delay = PETAL_DELAY[i];
-                if (t < delay) continue;
-                float p = Math.min(1f, (t - delay) / (1f - delay));
-                float ep = decel.getInterpolation(p);
+        /**
+         * Same heart-only hollow liquid burst as StoryLikeAnimation, scaled down for comments.
+         */
+        private void drawHollowHeart(Canvas canvas, float cx, float cy, float scale, float burstP, float alpha) {
+            float s = heartSize * 0.5f;
+            float pad = heartSize * Math.max(scale, 1.0f) * 1.25f;
+            int layer = canvas.saveLayer(cx - pad, cy - pad, cx + pad, cy + pad, null);
 
-                float px = b.startX + PETAL_DX_DP[i] * d * ep;
-                float py = b.startY + PETAL_DY_DP[i] * d * ep;
-                float rot = PETAL_ROT_DEG[i] * ep;
+            canvas.translate(cx, cy);
+            canvas.scale(scale, scale);
 
-                float scale;
-                if (p < 0.30f) {
-                    scale = Math.max(0.15f, pop.getInterpolation(p / 0.30f)) * PETAL_SCALE[i];
-                } else {
-                    scale = (1.0f - 0.22f * ((p - 0.30f) / 0.70f)) * PETAL_SCALE[i];
+            heartPaint.clearShadowLayer();
+            heartPaint.setAlpha(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f));
+            canvas.drawPath(heartPath, heartPaint);
+
+            if (burstP > 0.005f) {
+                float ep = decel.getInterpolation(Math.min(1f, burstP));
+                float holeR = s * (0.04f + 1.06f * ep);
+                float ox = s * 0.22f * (1f - ep * 0.72f);
+                float oy = -s * 0.05f * (1f - ep * 0.65f);
+
+                cutPath.reset();
+                for (int i = 0; i <= HOLE_POINTS; i++) {
+                    double ang = (Math.PI * 2.0 * i) / HOLE_POINTS;
+                    float wave = 1f
+                            + 0.09f * (float) Math.sin(ang * 3.0 + 0.6)
+                            + 0.06f * (float) Math.cos(ang * 5.0 - 0.9)
+                            + 0.04f * (float) Math.sin(ang * 7.0 + burstP * 2.4);
+                    float rx = ox + (float) Math.cos(ang) * holeR * wave;
+                    float ry = oy + (float) Math.sin(ang) * holeR * wave;
+                    if (i == 0) {
+                        cutPath.moveTo(rx, ry);
+                    } else {
+                        cutPath.lineTo(rx, ry);
+                    }
                 }
-                float alpha = p < 0.45f ? 1f : Math.max(0f, 1f - ((p - 0.45f) / 0.55f));
+                cutPath.close();
+                canvas.drawPath(cutPath, cutPaint);
 
-                int saved = canvas.save();
-                canvas.translate(px, py);
-                canvas.rotate(rot);
-                canvas.scale(scale, scale);
-                paint.setAlpha(Math.round(alpha * 255f));
-                canvas.drawPath(heartPath, paint);
-                canvas.restoreToCount(saved);
+                if (burstP > 0.36f) {
+                    float gp = (burstP - 0.36f) / 0.64f;
+                    float outerR = s * 1.45f;
+                    float wedgeHalfSpan = (float) ((Math.PI / GAP_WEDGES) * Math.min(0.96f, 0.16f + 0.84f * gp));
+                    for (int k = 0; k < GAP_WEDGES; k++) {
+                        float base = (float) ((Math.PI * 2.0 * k) / GAP_WEDGES);
+                        float jitter = (k % 3 == 0) ? 0.12f : ((k % 3 == 1) ? -0.10f : 0.04f);
+                        float mid = base + jitter;
+                        float span = wedgeHalfSpan * (0.72f + (k % 3) * 0.18f);
+                        cutPath.reset();
+                        cutPath.moveTo(0f, 0f);
+                        cutPath.lineTo((float) Math.cos(mid - span) * outerR, (float) Math.sin(mid - span) * outerR);
+                        cutPath.lineTo((float) Math.cos(mid) * outerR * 1.08f, (float) Math.sin(mid) * outerR * 1.08f);
+                        cutPath.lineTo((float) Math.cos(mid + span) * outerR, (float) Math.sin(mid + span) * outerR);
+                        cutPath.close();
+                        canvas.drawPath(cutPath, cutPaint);
+                    }
+                }
             }
+
+            canvas.restoreToCount(layer);
         }
 
-        private void drawUnlikeSplitNearButton(Canvas canvas, Burst b) {
+        private void drawLikeClimbAndBurst(Canvas canvas, Burst b) {
             float t = b.progress;
             float cx = b.startX;
-            float baseY = b.startY - 12f * d;
 
-            if (t < 0.28f) {
-                // Phase 1: tiny heart comes back right above the comment like button
-                float p = t / 0.28f;
-                float ep = decel.getInterpolation(p);
-                float py = (b.startY - 26f * d) + 14f * d * ep;
-                float scale = 0.55f + 0.58f * ep;
-                float alpha = Math.min(1f, p * 2.2f);
+            if (t < 0.62f) {
+                // Phase 1: fly straight vertically ~1 inch from the button, growing slowly
+                float p = t / 0.62f;
+                float moveP = p * (1.22f - 0.22f * p);
+                float cy = b.startY + (b.burstY - b.startY) * Math.min(1f, moveP);
+                float scale = 0.58f + 0.74f * p;
+                float alpha = Math.min(1f, p * 4.5f);
+
+                heartPaint.setShadowLayer(4f * d * Math.min(1f, p * 1.4f), 0f, 1.5f * d, 0x33000000);
                 int saved = canvas.save();
-                canvas.translate(cx, py);
+                canvas.translate(cx, cy);
                 canvas.scale(scale, scale);
-                paint.setAlpha(Math.round(alpha * 255f));
-                canvas.drawPath(heartPath, paint);
+                heartPaint.setAlpha(Math.round(alpha * 255f));
+                canvas.drawPath(heartPath, heartPaint);
                 canvas.restoreToCount(saved);
             } else {
-                // Phase 2 & 3: crack open & split into 2 tiny halves falling ONLY near the button
-                float sp = (t - 0.28f) / 0.72f;
+                // Phase 2: hollow liquid burst straight out of the heart itself
+                float p = (t - 0.62f) / 0.38f;
+                float scale = 1.32f + 0.16f * decel.getInterpolation(p);
+                float alpha = p < 0.72f ? 1f : Math.max(0f, 1f - ((p - 0.72f) / 0.28f));
+                drawHollowHeart(canvas, cx, b.burstY, scale, p, alpha);
+            }
+        }
+
+        private void drawUnlikeReformAndSplit(Canvas canvas, Burst b) {
+            float t = b.progress;
+            float cx = b.startX;
+            float cy = b.startY - (b.startY - b.burstY) * 0.48f;
+
+            if (t < 0.36f) {
+                // Phase 1: exact reverse hollow burst to reform the tiny heart near the button
+                float p = t / 0.36f;
+                float burstP = 1f - p;
+                float heartScale = 1.38f - 0.18f * decel.getInterpolation(p);
+                float heartAlpha = Math.min(1f, 0.15f + p * 1.25f);
+                drawHollowHeart(canvas, cx, cy, heartScale, burstP, heartAlpha);
+            } else {
+                // Phase 2 & 3: crack open & split into 2 tiny halves falling only near the button
+                float sp = (t - 0.36f) / 0.64f;
                 float sepL;
                 float sepR;
                 float dropL;
@@ -619,44 +691,46 @@ public final class CommentLikeAnimation {
                 float scale;
                 float alpha;
 
-                if (sp < 0.22f) {
-                    float cp = sp / 0.22f;
-                    scale = 1.13f - 0.05f * cp;
-                    sepL = 2.4f * d * cp;
-                    sepR = 2.4f * d * cp;
-                    dropL = 1.5f * d * cp;
+                if (sp < 0.20f) {
+                    float cp = sp / 0.20f;
+                    scale = 1.20f - 0.04f * cp;
+                    sepL = 2.6f * d * cp;
+                    sepR = 2.6f * d * cp;
+                    dropL = 1.6f * d * cp;
                     dropR = 1.0f * d * cp;
                     rotL = -6f * cp;
                     rotR = 6f * cp;
                     alpha = 1f;
                 } else {
-                    float fp = (sp - 0.22f) / 0.78f;
-                    float grav = fp * fp;
-                    scale = 1.08f - 0.28f * fp;
-                    sepL = 2.4f * d + 10.5f * d * fp;
-                    sepR = 2.4f * d + 9.0f * d * fp;
-                    // Short fall (~22dp total) so it stays strictly near the comment like button
-                    dropL = 1.5f * d + 22f * d * grav;
-                    dropR = 1.0f * d + 19f * d * grav;
-                    rotL = -6f - 32f * fp;
-                    rotR = 6f + 36f * fp;
-                    alpha = fp < 0.42f ? 1f : Math.max(0f, 1f - ((fp - 0.42f) / 0.58f));
+                    float fp = (sp - 0.20f) / 0.80f;
+                    float gravL = fp * fp * (0.90f + 0.10f * fp);
+                    float gravR = fp * fp * (1.04f + 0.12f * fp);
+                    scale = 1.16f - 0.28f * fp;
+                    sepL = 2.6f * d + 13f * d * (float) Math.pow(fp, 0.75);
+                    sepR = 2.6f * d + 10f * d * (float) Math.pow(fp, 0.78);
+                    // Short fall strictly near the comment like button (~34dp)
+                    dropL = 1.6f * d + 34f * d * gravL;
+                    dropR = 1.0f * d + 29f * d * gravR;
+                    rotL = -6f - 38f * fp;
+                    rotR = 6f + 42f * fp;
+                    alpha = fp < 0.50f ? 1f : Math.max(0f, 1f - ((fp - 0.50f) / 0.50f));
                 }
 
-                paint.setAlpha(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f));
+                heartPaint.setShadowLayer(4f * d, 0f, 1.5f * d, 0x33000000);
+                heartPaint.setAlpha(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f));
 
                 int sL = canvas.save();
-                canvas.translate(cx - sepL, baseY + dropL);
+                canvas.translate(cx - sepL, cy + dropL);
                 canvas.rotate(rotL);
                 canvas.scale(scale, scale);
-                canvas.drawPath(leftHalfPath, paint);
+                canvas.drawPath(leftHalfPath, heartPaint);
                 canvas.restoreToCount(sL);
 
                 int sR = canvas.save();
-                canvas.translate(cx + sepR, baseY + dropR);
+                canvas.translate(cx + sepR, cy + dropR);
                 canvas.rotate(rotR);
                 canvas.scale(scale, scale);
-                canvas.drawPath(rightHalfPath, paint);
+                canvas.drawPath(rightHalfPath, heartPaint);
                 canvas.restoreToCount(sR);
             }
         }

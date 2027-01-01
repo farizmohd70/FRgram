@@ -1270,16 +1270,22 @@ final class PatchPreviewView extends View {
         }
 
         if (on) {
-            // 5 tiny hearts blooming like a flower above the middle comment's like button
+            // Short vertical climb from the middle comment's like button + tiny hollow burst
             float by = rows[1];
-            float[] pdx = {0f, -6.5f, 6.5f, -11.5f, 11.5f};
-            float[] pdy = {-17f, -13.5f, -13.5f, -9f, -9f};
-            float[] ps = {3.1f, 2.6f, 2.6f, 2.2f, 2.2f};
-            for (int i = 0; i < pdx.length; i++) {
-                drawHeartPath(heartX + pdx[i] * d, by + pdy[i] * d, ps[i] * d);
-                p.setColor((accent & 0x00FFFFFF) | (i == 0 ? 0xFF000000 : 0xCC000000));
-                c.drawPath(iconPath, p);
-            }
+            drawHeartPath(heartX, by - 10f * d, 2.8f * d);
+            p.setColor((accent & 0x00FFFFFF) | 0x88000000);
+            c.drawPath(iconPath, p);
+            drawHeartPath(heartX, by - 21f * d, 3.8f * d);
+            p.setColor((accent & 0x00FFFFFF) | 0xCC000000);
+            c.drawPath(iconPath, p);
+
+            // Hollow liquid burst at short distance above the button
+            float popY = by - 34f * d;
+            drawHeartPath(heartX, popY, 5.2f * d);
+            p.setColor(accent);
+            c.drawPath(iconPath, p);
+            p.setColor(SHEET_BG);
+            c.drawCircle(heartX + 0.8f * d, popY - 0.3f * d, 2.6f * d, p);
         }
     }
 }
