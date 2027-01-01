@@ -60,7 +60,7 @@ import app.frgram.extension.instagram.StoryFlyoutMenu;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.103  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.104  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -76,6 +76,9 @@ public final class FrgramSettings {
     private static final int ICON_POST_MENU = 12;
     private static final int ICON_FOLLOW_MENU = 13;
     private static final int ICON_CLEAN_MENU = 14;
+    private static final int ICON_BUBBLES = 15;
+    private static final int ICON_HEART = 16;
+    private static final int ICON_BLUR_REPLAY = 17;
 
     private static final class Entry {
         final String category;
@@ -199,7 +202,7 @@ public final class FrgramSettings {
                     "Activity bubble size",
                     "Resize like, repost & activity bubbles with a 4-size dropdown (1 bigger, 3 smaller)",
                     "Scales Feed activity bubbles (like, repost, and social context avatars) anchored cleanly at the bottom-left corner so they never drift or collide with FeedSeekbarFix. Choose from Large (118%), Compact (85%), Small (72%), or Mini (58%).",
-                    ICON_SLIDERS,
+                    ICON_BUBBLES,
                     false,
                     "0.1.72"
             ),
@@ -210,7 +213,7 @@ public final class FrgramSettings {
                     "iOS like animation",
                     "Tilted gradient spring heart on double-tap & snappy bounce on like button",
                     "Brings an authentic iPhone-style Instagram like animation: double-tapping a post or Reel pops a tilted coral-to-pink-to-magenta gradient heart at your exact tap spot with spring overshoot, brief hold, soft float-up fade-out, and crisp haptic tick. Tapping the Like button also gets a snappy spring bounce.",
-                    ICON_LONG_PRESS,
+                    ICON_HEART,
                     false,
                     "0.1.77"
             ),
@@ -221,7 +224,7 @@ public final class FrgramSettings {
                     "Watch again & feedback blur",
                     "Themed centered Watch again pill button + blurred Not interested & Don't suggest screens",
                     "Restyles HushGram's 'Watch again' feed button as a larger, dead-centered rounded pill following your FRgram menu theme with a replay icon and slight blur on the post behind it. Also brightens dimmed text and icons on Instagram's 'Not interested' and 'Don't suggest posts from this account' feedback screens with a smooth frosted blur background.",
-                    ICON_REFRESH,
+                    ICON_BLUR_REPLAY,
                     false,
                     "0.1.80"
             ),
@@ -1536,13 +1539,17 @@ public final class FrgramSettings {
 
     private static final class BrandBadgeDrawable extends Drawable {
         private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rect = new android.graphics.RectF();
 
         BrandBadgeDrawable() {
-            bg.setColor(0xFF0095F6);
+            rim.setStyle(Paint.Style.STROKE);
+            rim.setColor(0x55FFFFFF);
             fg.setColor(0xFFFFFFFF);
             fg.setTextAlign(Paint.Align.CENTER);
-            fg.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            fg.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         }
 
         @Override
@@ -1550,14 +1557,36 @@ public final class FrgramSettings {
             Rect b = getBounds();
             if (b.isEmpty()) return;
             float r = b.width() * 0.28f;
-            c.drawRoundRect(b.left, b.top, b.right, b.bottom, r, r, bg);
-            fg.setTextSize(b.height() * 0.44f);
+            rect.set(b.left, b.top, b.right, b.bottom);
+
+            bg.setShader(new android.graphics.LinearGradient(
+                    b.left, b.top, b.right, b.bottom,
+                    new int[]{0xFF6366F1, 0xFFEC4899, 0xFFF59E0B},
+                    new float[]{0f, 0.56f, 1f},
+                    android.graphics.Shader.TileMode.CLAMP));
+            c.drawRoundRect(rect, r, r, bg);
+            bg.setShader(null);
+
+            sheen.setShader(new android.graphics.LinearGradient(
+                    b.left, b.top, b.left, b.top + b.height() * 0.52f,
+                    0x44FFFFFF, 0x00FFFFFF,
+                    android.graphics.Shader.TileMode.CLAMP));
+            c.drawRoundRect(rect, r, r, sheen);
+            sheen.setShader(null);
+
+            float sw = Math.max(1.2f, b.width() * 0.025f);
+            rim.setStrokeWidth(sw);
+            rect.inset(sw * 0.5f, sw * 0.5f);
+            c.drawRoundRect(rect, r - sw * 0.5f, r - sw * 0.5f, rim);
+
+            fg.setTextSize(b.height() * 0.42f);
+            fg.setShadowLayer(b.width() * 0.08f, 0f, b.height() * 0.03f, 0x55000000);
             Paint.FontMetrics fm = fg.getFontMetrics();
             float y = b.exactCenterY() - (fm.ascent + fm.descent) / 2f;
             c.drawText("FR", b.exactCenterX(), y, fg);
         }
 
-        @Override public void setAlpha(int alpha) { bg.setAlpha(alpha); fg.setAlpha(alpha); }
+        @Override public void setAlpha(int alpha) { bg.setAlpha(alpha); sheen.setAlpha(alpha); rim.setAlpha(alpha); fg.setAlpha(alpha); }
         @Override public void setColorFilter(ColorFilter cf) { bg.setColorFilter(cf); fg.setColorFilter(cf); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
@@ -1580,13 +1609,13 @@ public final class FrgramSettings {
             if (b.isEmpty()) return;
             float cx = b.exactCenterX();
             float cy = b.exactCenterY();
-            float s = b.width() * 0.22f;
+            float s = b.width() * 0.21f;
             path.reset();
-            path.moveTo(cx + s, cy);
-            path.lineTo(cx - s, cy);
-            path.moveTo(cx - s * 0.2f, cy - s * 0.8f);
-            path.lineTo(cx - s, cy);
-            path.lineTo(cx - s * 0.2f, cy + s * 0.8f);
+            path.moveTo(cx + s * 0.9f, cy);
+            path.lineTo(cx - s * 0.9f, cy);
+            path.moveTo(cx - s * 0.15f, cy - s * 0.78f);
+            path.lineTo(cx - s * 0.92f, cy);
+            path.lineTo(cx - s * 0.15f, cy + s * 0.78f);
             c.drawPath(path, paint);
         }
 
@@ -1597,15 +1626,24 @@ public final class FrgramSettings {
 
     private static final class RowIconDrawable extends Drawable {
         private final int kind;
+        private final int color;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF rect = new android.graphics.RectF();
+        private final Path path = new Path();
 
         RowIconDrawable(int kind, int color) {
             this.kind = kind;
+            this.color = color;
             paint.setColor(color);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
+            fill.setStyle(Paint.Style.FILL);
+        }
+
+        private int soft(int alpha) {
+            return (color & 0x00FFFFFF) | (alpha << 24);
         }
 
         @Override
@@ -1615,112 +1653,219 @@ public final class FrgramSettings {
             float s = b.width() / 24f;
             float ox = b.left;
             float oy = b.top;
-            paint.setStrokeWidth(1.9f * s);
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.85f * s);
+            fill.setColor(soft(0x38));
+
             if (kind == ICON_LOCK) {
-                rect.set(ox + 5f * s, oy + 11f * s, ox + 19f * s, oy + 21f * s);
-                c.drawRoundRect(rect, 2.5f * s, 2.5f * s, paint);
-                rect.set(ox + 8f * s, oy + 4f * s, ox + 16f * s, oy + 15f * s);
-                c.drawArc(rect, 180f, 180f, false, paint);
-                c.drawLine(ox + 8f * s, oy + 9.5f * s, ox + 8f * s, oy + 11f * s, paint);
-                c.drawLine(ox + 16f * s, oy + 9.5f * s, ox + 16f * s, oy + 11f * s, paint);
-            } else if (kind == ICON_SLIDERS) {
-                float[] ys = {6f, 12f, 18f};
-                float[] ks = {9f, 16f, 11f};
-                for (int i = 0; i < 3; i++) {
-                    float y = oy + ys[i] * s;
-                    float kx = ox + ks[i] * s;
-                    c.drawLine(ox + 3f * s, y, kx - 2.5f * s, y, paint);
-                    c.drawLine(kx + 2.5f * s, y, ox + 21f * s, y, paint);
-                    c.drawCircle(kx, y, 2.3f * s, paint);
-                }
-            } else if (kind == ICON_REFRESH) {
-                rect.set(ox + 4.5f * s, oy + 4.5f * s, ox + 19.5f * s, oy + 19.5f * s);
-                c.drawArc(rect, 40f, 275f, false, paint);
-                // Tip at -45 deg (17.30, 6.70) with crisp arrowhead wings
-                c.drawLine(ox + 17.3f * s, oy + 6.7f * s, ox + 13.5f * s, oy + 6.9f * s, paint);
-                c.drawLine(ox + 17.3f * s, oy + 6.7f * s, ox + 17.1f * s, oy + 2.9f * s, paint);
-            } else if (kind == ICON_REELS_ROW) {
-                // Horizontal row of action dots + bottom alignment bar
-                for (int i = 0; i < 3; i++) {
-                    c.drawCircle(ox + (6f + i * 6f) * s, oy + 9.5f * s, 1.9f * s, paint);
-                }
-                c.drawLine(ox + 4f * s, oy + 16.5f * s, ox + 20f * s, oy + 16.5f * s, paint);
-            } else if (kind == ICON_LONG_PRESS) {
-                // 4 floating buttons in an arch
-                double[] deg = {-52.0, -18.0, 18.0, 52.0};
-                for (double a : deg) {
-                    double rad = Math.toRadians(a);
-                    float cx = ox + 12f * s + (float) (Math.sin(rad) * 7.8f * s);
-                    float cy = oy + 16.5f * s - (float) (Math.cos(rad) * 7.8f * s);
-                    c.drawCircle(cx, cy, 1.7f * s, paint);
-                }
-            } else if (kind == ICON_FULLSCREEN_EXIT) {
-                // 4 inward-pointing fullscreen-exit corners
-                c.drawLine(ox + 5f * s, oy + 9f * s, ox + 9f * s, oy + 9f * s, paint);
-                c.drawLine(ox + 9f * s, oy + 5f * s, ox + 9f * s, oy + 9f * s, paint);
-                c.drawLine(ox + 15f * s, oy + 9f * s, ox + 19f * s, oy + 9f * s, paint);
-                c.drawLine(ox + 15f * s, oy + 5f * s, ox + 15f * s, oy + 9f * s, paint);
-                c.drawLine(ox + 5f * s, oy + 15f * s, ox + 9f * s, oy + 15f * s, paint);
-                c.drawLine(ox + 9f * s, oy + 15f * s, ox + 9f * s, oy + 19f * s, paint);
-                c.drawLine(ox + 15f * s, oy + 15f * s, ox + 19f * s, oy + 15f * s, paint);
-                c.drawLine(ox + 15f * s, oy + 15f * s, ox + 15f * s, oy + 19f * s, paint);
-            } else if (kind == ICON_SPEED_2X) {
-                // Fast-forward double chevrons
-                c.drawLine(ox + 4.5f * s, oy + 7.5f * s, ox + 10.5f * s, oy + 12f * s, paint);
-                c.drawLine(ox + 4.5f * s, oy + 16.5f * s, ox + 10.5f * s, oy + 12f * s, paint);
-                c.drawLine(ox + 12.5f * s, oy + 7.5f * s, ox + 18.5f * s, oy + 12f * s, paint);
-                c.drawLine(ox + 12.5f * s, oy + 16.5f * s, ox + 18.5f * s, oy + 12f * s, paint);
-            } else if (kind == ICON_STORY_MENU) {
-                // Story ring + floating menu lines
-                c.drawCircle(ox + 7.5f * s, oy + 8.5f * s, 3.3f * s, paint);
-                rect.set(ox + 11.5f * s, oy + 10f * s, ox + 20.5f * s, oy + 20f * s);
-                c.drawRoundRect(rect, 2.2f * s, 2.2f * s, paint);
-                c.drawLine(ox + 14f * s, oy + 13.5f * s, ox + 18f * s, oy + 13.5f * s, paint);
-                c.drawLine(ox + 14f * s, oy + 16.5f * s, ox + 18f * s, oy + 16.5f * s, paint);
-            } else if (kind == ICON_SEARCH_USER) {
-                // Magnifying glass + user head inside
-                c.drawCircle(ox + 10.5f * s, oy + 10.5f * s, 6.2f * s, paint);
-                c.drawLine(ox + 15.2f * s, oy + 15.2f * s, ox + 20f * s, oy + 20f * s, paint);
-                c.drawCircle(ox + 10.5f * s, oy + 9.2f * s, 1.8f * s, paint);
-                rect.set(ox + 7.3f * s, oy + 12.2f * s, ox + 13.7f * s, oy + 16.5f * s);
-                c.drawArc(rect, 190f, 160f, false, paint);
-            } else if (kind == ICON_THEME) {
-                // Layered theme cards / contrast square
-                rect.set(ox + 4f * s, oy + 4f * s, ox + 15f * s, oy + 15f * s);
-                c.drawRoundRect(rect, 2.8f * s, 2.8f * s, paint);
-                rect.set(ox + 9f * s, oy + 9f * s, ox + 20f * s, oy + 20f * s);
-                c.drawRoundRect(rect, 2.8f * s, 2.8f * s, paint);
-            } else if (kind == ICON_POST_MENU) {
-                // Post frame + top-right menu flyout
-                rect.set(ox + 4f * s, oy + 4.5f * s, ox + 20f * s, oy + 19.5f * s);
+                rect.set(ox + 5f * s, oy + 10.5f * s, ox + 19f * s, oy + 20.5f * s);
+                c.drawRoundRect(rect, 3f * s, 3f * s, fill);
                 c.drawRoundRect(rect, 3f * s, 3f * s, paint);
-                c.drawLine(ox + 7.5f * s, oy + 9.5f * s, ox + 16.5f * s, oy + 9.5f * s, paint);
-                c.drawLine(ox + 7.5f * s, oy + 13.5f * s, ox + 16.5f * s, oy + 13.5f * s, paint);
-                c.drawLine(ox + 7.5f * s, oy + 17.5f * s, ox + 13.5f * s, oy + 17.5f * s, paint);
+                rect.set(ox + 8f * s, oy + 4f * s, ox + 16f * s, oy + 14.5f * s);
+                c.drawArc(rect, 180f, 180f, false, paint);
+                c.drawLine(ox + 8f * s, oy + 9.2f * s, ox + 8f * s, oy + 10.5f * s, paint);
+                c.drawLine(ox + 16f * s, oy + 9.2f * s, ox + 16f * s, oy + 10.5f * s, paint);
+                fill.setColor(color);
+                c.drawCircle(ox + 12f * s, oy + 15.5f * s, 1.3f * s, fill);
+            } else if (kind == ICON_SLIDERS) {
+                // Media seekbar track + glowing thumb + bottom toggle circle
+                c.drawLine(ox + 4f * s, oy + 13.5f * s, ox + 20f * s, oy + 13.5f * s, paint);
+                paint.setColor(soft(0x55));
+                c.drawLine(ox + 12f * s, oy + 13.5f * s, ox + 20f * s, oy + 13.5f * s, paint);
+                paint.setColor(color);
+                fill.setColor(color);
+                c.drawCircle(ox + 11.5f * s, oy + 13.5f * s, 2.7f * s, fill);
+                // Top seekbar toggle button pill + mini handle lines
+                rect.set(ox + 4f * s, oy + 4.5f * s, ox + 11f * s, oy + 9.5f * s);
+                fill.setColor(soft(0x38));
+                c.drawRoundRect(rect, 2.5f * s, 2.5f * s, fill);
+                c.drawRoundRect(rect, 2.5f * s, 2.5f * s, paint);
+                fill.setColor(color);
+                c.drawCircle(ox + 17.5f * s, oy + 7f * s, 2.1f * s, fill);
+                c.drawLine(ox + 6f * s, oy + 18.2f * s, ox + 18f * s, oy + 18.2f * s, paint);
+            } else if (kind == ICON_BUBBLES) {
+                // Layered activity bubbles: large, medium, small dot
+                fill.setColor(soft(0x3A));
+                c.drawCircle(ox + 8.5f * s, oy + 13.5f * s, 4.8f * s, fill);
+                c.drawCircle(ox + 8.5f * s, oy + 13.5f * s, 4.8f * s, paint);
+                c.drawCircle(ox + 16.5f * s, oy + 8.2f * s, 3.3f * s, fill);
+                c.drawCircle(ox + 16.5f * s, oy + 8.2f * s, 3.3f * s, paint);
+                fill.setColor(color);
+                c.drawCircle(ox + 17.8f * s, oy + 16.8f * s, 1.9f * s, fill);
+            } else if (kind == ICON_HEART) {
+                // Crisp smooth heart with subtle tinted fill + sparkle dot
+                path.reset();
+                path.moveTo(ox + 12f * s, oy + 19.6f * s);
+                path.cubicTo(ox + 12f * s, oy + 19.6f * s, ox + 4.2f * s, oy + 14.3f * s, ox + 4.2f * s, oy + 9.2f * s);
+                path.cubicTo(ox + 4.2f * s, oy + 6.4f * s, ox + 6.4f * s, oy + 4.5f * s, ox + 8.8f * s, oy + 4.5f * s);
+                path.cubicTo(ox + 10.4f * s, oy + 4.5f * s, ox + 11.4f * s, oy + 5.4f * s, ox + 12f * s, oy + 6.6f * s);
+                path.cubicTo(ox + 12.6f * s, oy + 5.4f * s, ox + 13.6f * s, oy + 4.5f * s, ox + 15.2f * s, oy + 4.5f * s);
+                path.cubicTo(ox + 17.6f * s, oy + 4.5f * s, ox + 19.8f * s, oy + 6.4f * s, ox + 19.8f * s, oy + 9.2f * s);
+                path.cubicTo(ox + 19.8f * s, oy + 14.3f * s, ox + 12f * s, oy + 19.6f * s, ox + 12f * s, oy + 19.6f * s);
+                path.close();
+                fill.setColor(soft(0x4A));
+                c.drawPath(path, fill);
+                c.drawPath(path, paint);
+                fill.setColor(color);
+                c.drawCircle(ox + 19.6f * s, oy + 4.6f * s, 1.3f * s, fill);
+            } else if (kind == ICON_BLUR_REPLAY) {
+                // Rounded replay pill + circular arc + crisp centered play triangle
+                rect.set(ox + 3.8f * s, oy + 4.5f * s, ox + 20.2f * s, oy + 19.5f * s);
+                fill.setColor(soft(0x2E));
+                c.drawRoundRect(rect, 5.5f * s, 5.5f * s, fill);
+                rect.set(ox + 6.8f * s, oy + 6.8f * s, ox + 17.2f * s, oy + 17.2f * s);
+                c.drawArc(rect, -60f, 290f, false, paint);
+                path.reset();
+                path.moveTo(ox + 10.6f * s, oy + 9.8f * s);
+                path.lineTo(ox + 14.6f * s, oy + 12f * s);
+                path.lineTo(ox + 10.6f * s, oy + 14.2f * s);
+                path.close();
+                fill.setColor(color);
+                c.drawPath(path, fill);
+            } else if (kind == ICON_REFRESH) {
+                // Frosted pill refresh arc + crisp arrow + mini pill base
+                rect.set(ox + 3.5f * s, oy + 4.2f * s, ox + 20.5f * s, oy + 19.8f * s);
+                fill.setColor(soft(0x28));
+                c.drawRoundRect(rect, 7.8f * s, 7.8f * s, fill);
+                rect.set(ox + 7.2f * s, oy + 7.2f * s, ox + 16.8f * s, oy + 16.8f * s);
+                c.drawArc(rect, 35f, 275f, false, paint);
+                c.drawLine(ox + 15.6f * s, oy + 8.6f * s, ox + 12.6f * s, oy + 8.8f * s, paint);
+                c.drawLine(ox + 15.6f * s, oy + 8.6f * s, ox + 15.4f * s, oy + 5.6f * s, paint);
+            } else if (kind == ICON_REELS_ROW) {
+                // 3 action circles + solid alignment pill bar underneath
+                fill.setColor(soft(0x38));
+                for (int i = 0; i < 3; i++) {
+                    float cx = ox + (6f + i * 6f) * s;
+                    c.drawCircle(cx, oy + 9.2f * s, 2.3f * s, fill);
+                    c.drawCircle(cx, oy + 9.2f * s, 2.3f * s, paint);
+                }
+                rect.set(ox + 3.5f * s, oy + 15.5f * s, ox + 20.5f * s, oy + 18.8f * s);
+                fill.setColor(color);
+                c.drawRoundRect(rect, 1.6f * s, 1.6f * s, fill);
+            } else if (kind == ICON_LONG_PRESS) {
+                // Fan-out arch of 4 discs around a central touch ring
+                double[] deg = {-52.0, -18.0, 18.0, 52.0};
+                fill.setColor(soft(0x38));
+                for (int i = 0; i < deg.length; i++) {
+                    double rad = Math.toRadians(deg[i]);
+                    float cx = ox + 12f * s + (float) (Math.sin(rad) * 8.1f * s);
+                    float cy = oy + 15.8f * s - (float) (Math.cos(rad) * 8.1f * s);
+                    c.drawCircle(cx, cy, (i == 1 ? 2.4f : 1.9f) * s, fill);
+                    c.drawCircle(cx, cy, (i == 1 ? 2.4f : 1.9f) * s, paint);
+                }
+                fill.setColor(color);
+                c.drawCircle(ox + 12f * s, oy + 16.5f * s, 2.2f * s, fill);
+            } else if (kind == ICON_FULLSCREEN_EXIT) {
+                // Soft inner frame + 4 crisp inward corner brackets
+                rect.set(ox + 7.5f * s, oy + 7.5f * s, ox + 16.5f * s, oy + 16.5f * s);
+                fill.setColor(soft(0x2B));
+                c.drawRoundRect(rect, 2f * s, 2f * s, fill);
+                c.drawLine(ox + 4.5f * s, oy + 9f * s, ox + 9f * s, oy + 9f * s, paint);
+                c.drawLine(ox + 9f * s, oy + 4.5f * s, ox + 9f * s, oy + 9f * s, paint);
+                c.drawLine(ox + 15f * s, oy + 9f * s, ox + 19.5f * s, oy + 9f * s, paint);
+                c.drawLine(ox + 15f * s, oy + 4.5f * s, ox + 15f * s, oy + 9f * s, paint);
+                c.drawLine(ox + 4.5f * s, oy + 15f * s, ox + 9f * s, oy + 15f * s, paint);
+                c.drawLine(ox + 9f * s, oy + 15f * s, ox + 9f * s, oy + 19.5f * s, paint);
+                c.drawLine(ox + 15f * s, oy + 15f * s, ox + 19.5f * s, oy + 15f * s, paint);
+                c.drawLine(ox + 15f * s, oy + 15f * s, ox + 15f * s, oy + 19.5f * s, paint);
+            } else if (kind == ICON_SPEED_2X) {
+                // Fast-forward double triangles with tinted fill
+                fill.setColor(soft(0x3D));
+                path.reset();
+                path.moveTo(ox + 4.2f * s, oy + 7.5f * s);
+                path.lineTo(ox + 10.8f * s, oy + 12f * s);
+                path.lineTo(ox + 4.2f * s, oy + 16.5f * s);
+                path.close();
+                c.drawPath(path, fill);
+                c.drawPath(path, paint);
+
+                path.reset();
+                path.moveTo(ox + 12.2f * s, oy + 7.5f * s);
+                path.lineTo(ox + 18.8f * s, oy + 12f * s);
+                path.lineTo(ox + 12.2f * s, oy + 16.5f * s);
+                path.close();
+                c.drawPath(path, fill);
+                c.drawPath(path, paint);
+            } else if (kind == ICON_STORY_MSG) {
+                // Minimal story message bubble + subtle reply line
+                path.reset();
+                rect.set(ox + 4f * s, oy + 5f * s, ox + 20f * s, oy + 16.8f * s);
+                fill.setColor(soft(0x35));
+                c.drawRoundRect(rect, 3.8f * s, 3.8f * s, fill);
+                c.drawRoundRect(rect, 3.8f * s, 3.8f * s, paint);
+                c.drawLine(ox + 8f * s, oy + 10.9f * s, ox + 16f * s, oy + 10.9f * s, paint);
+                c.drawLine(ox + 8.5f * s, oy + 16.8f * s, ox + 6f * s, oy + 19.6f * s, paint);
+                c.drawLine(ox + 6f * s, oy + 19.6f * s, ox + 11.2f * s, oy + 16.8f * s, paint);
+            } else if (kind == ICON_STORY_MENU) {
+                // Story ring + floating frosted flyout card
+                fill.setColor(soft(0x2E));
+                c.drawCircle(ox + 7.5f * s, oy + 8.5f * s, 3.5f * s, fill);
+                c.drawCircle(ox + 7.5f * s, oy + 8.5f * s, 3.5f * s, paint);
+                rect.set(ox + 11f * s, oy + 10f * s, ox + 20.5f * s, oy + 20f * s);
+                fill.setColor(soft(0x3B));
+                c.drawRoundRect(rect, 2.8f * s, 2.8f * s, fill);
+                c.drawRoundRect(rect, 2.8f * s, 2.8f * s, paint);
+                c.drawLine(ox + 13.8f * s, oy + 13.5f * s, ox + 17.8f * s, oy + 13.5f * s, paint);
+                c.drawLine(ox + 13.8f * s, oy + 16.7f * s, ox + 17.8f * s, oy + 16.7f * s, paint);
+            } else if (kind == ICON_SEARCH_USER) {
+                // Pill-shaped search bar containing magnifying glass
+                rect.set(ox + 2.8f * s, oy + 6.5f * s, ox + 21.2f * s, oy + 17.5f * s);
+                fill.setColor(soft(0x30));
+                c.drawRoundRect(rect, 5.5f * s, 5.5f * s, fill);
+                c.drawRoundRect(rect, 5.5f * s, 5.5f * s, paint);
+                c.drawCircle(ox + 9.2f * s, oy + 11.7f * s, 2.6f * s, paint);
+                c.drawLine(ox + 11.1f * s, oy + 13.6f * s, ox + 13.2f * s, oy + 15.6f * s, paint);
+                c.drawLine(ox + 15.5f * s, oy + 12f * s, ox + 18.2f * s, oy + 12f * s, paint);
+            } else if (kind == ICON_THEME) {
+                // Layered frosted glass cards with contrast tint
+                rect.set(ox + 3.8f * s, oy + 3.8f * s, ox + 14.8f * s, oy + 14.8f * s);
+                fill.setColor(soft(0x28));
+                c.drawRoundRect(rect, 3.2f * s, 3.2f * s, fill);
+                c.drawRoundRect(rect, 3.2f * s, 3.2f * s, paint);
+                rect.set(ox + 9.2f * s, oy + 9.2f * s, ox + 20.2f * s, oy + 20.2f * s);
+                fill.setColor(soft(0x52));
+                c.drawRoundRect(rect, 3.2f * s, 3.2f * s, fill);
+                c.drawRoundRect(rect, 3.2f * s, 3.2f * s, paint);
+            } else if (kind == ICON_POST_MENU) {
+                // Post card + anchored flyout card
+                rect.set(ox + 3.8f * s, oy + 4.5f * s, ox + 20.2f * s, oy + 19.5f * s);
+                fill.setColor(soft(0x2C));
+                c.drawRoundRect(rect, 3.4f * s, 3.4f * s, fill);
+                c.drawRoundRect(rect, 3.4f * s, 3.4f * s, paint);
+                c.drawLine(ox + 7.5f * s, oy + 9.2f * s, ox + 16.5f * s, oy + 9.2f * s, paint);
+                c.drawLine(ox + 7.5f * s, oy + 13f * s, ox + 16.5f * s, oy + 13f * s, paint);
+                c.drawLine(ox + 7.5f * s, oy + 16.8f * s, ox + 12.8f * s, oy + 16.8f * s, paint);
             } else if (kind == ICON_FOLLOW_MENU) {
                 // Person silhouette + dropdown chevron
-                c.drawCircle(ox + 9.5f * s, oy + 8.5f * s, 3.2f * s, paint);
-                rect.set(ox + 4.5f * s, oy + 14f * s, ox + 14.5f * s, oy + 21f * s);
+                fill.setColor(soft(0x3B));
+                c.drawCircle(ox + 9.2f * s, oy + 8.3f * s, 3.3f * s, fill);
+                c.drawCircle(ox + 9.2f * s, oy + 8.3f * s, 3.3f * s, paint);
+                rect.set(ox + 4.2f * s, oy + 14f * s, ox + 14.2f * s, oy + 21f * s);
                 c.drawArc(rect, 185f, 170f, false, paint);
-                c.drawLine(ox + 15.5f * s, oy + 11.5f * s, ox + 18f * s, oy + 14.2f * s, paint);
-                c.drawLine(ox + 18f * s, oy + 14.2f * s, ox + 20.5f * s, oy + 11.5f * s, paint);
+                c.drawLine(ox + 15.2f * s, oy + 11.4f * s, ox + 17.8f * s, oy + 14.2f * s, paint);
+                c.drawLine(ox + 17.8f * s, oy + 14.2f * s, ox + 20.4f * s, oy + 11.4f * s, paint);
             } else if (kind == ICON_CLEAN_MENU) {
-                // Menu lines + checkmark (cleaned duplicates)
-                c.drawLine(ox + 4.5f * s, oy + 7.5f * s, ox + 14.5f * s, oy + 7.5f * s, paint);
-                c.drawLine(ox + 4.5f * s, oy + 12f * s, ox + 12.5f * s, oy + 12f * s, paint);
-                c.drawLine(ox + 4.5f * s, oy + 16.5f * s, ox + 10.5f * s, oy + 16.5f * s, paint);
-                c.drawLine(ox + 14f * s, oy + 15.5f * s, ox + 16.5f * s, oy + 18f * s, paint);
-                c.drawLine(ox + 16.5f * s, oy + 18f * s, ox + 20.5f * s, oy + 13f * s, paint);
+                // Menu lines + tinted circular check badge
+                c.drawLine(ox + 4.2f * s, oy + 7.2f * s, ox + 15.5f * s, oy + 7.2f * s, paint);
+                c.drawLine(ox + 4.2f * s, oy + 12f * s, ox + 12.5f * s, oy + 12f * s, paint);
+                c.drawLine(ox + 4.2f * s, oy + 16.8f * s, ox + 10.2f * s, oy + 16.8f * s, paint);
+                fill.setColor(soft(0x42));
+                c.drawCircle(ox + 17.2f * s, oy + 15.8f * s, 4.1f * s, fill);
+                c.drawCircle(ox + 17.2f * s, oy + 15.8f * s, 4.1f * s, paint);
+                c.drawLine(ox + 15.2f * s, oy + 15.8f * s, ox + 16.6f * s, oy + 17.2f * s, paint);
+                c.drawLine(ox + 16.6f * s, oy + 17.2f * s, ox + 19.2f * s, oy + 14.4f * s, paint);
             } else {
                 rect.set(ox + 3f * s, oy + 3f * s, ox + 21f * s, oy + 21f * s);
+                c.drawRoundRect(rect, 4f * s, 4f * s, fill);
                 c.drawRoundRect(rect, 4f * s, 4f * s, paint);
                 c.drawLine(ox + 8f * s, oy + 10f * s, ox + 16f * s, oy + 10f * s, paint);
                 c.drawLine(ox + 8f * s, oy + 14f * s, ox + 13f * s, oy + 14f * s, paint);
             }
         }
 
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
-        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); fill.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); fill.setColorFilter(cf); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
@@ -1742,8 +1887,8 @@ public final class FrgramSettings {
             if (b.isEmpty()) return;
             float cx = b.exactCenterX();
             float cy = b.exactCenterY();
-            float dx = b.width() * 0.2f;
-            float dy = b.height() * 0.22f;
+            float dx = b.width() * 0.19f;
+            float dy = b.height() * 0.24f;
             path.reset();
             path.moveTo(cx - dx, cy - dy);
             path.lineTo(cx + dx, cy);
@@ -1778,21 +1923,24 @@ public final class FrgramSettings {
             float h = getHeight();
             if (w <= 0 || h <= 0) return;
             float d = getResources().getDisplayMetrics().density;
-            float r = 9f * d;
+            float r = 10f * d;
 
-            // Subtle backdrop dots/gradient behind frosted cards
             if (!"solid".equals(mode)) {
-                fill.setColor(0xFF1F2937);
+                fill.setShader(new android.graphics.LinearGradient(
+                        0, 0, w, h, 0xFF0F172A, 0xFF1E1B4B, android.graphics.Shader.TileMode.CLAMP));
                 rect.set(0, 0, w, h);
                 c.drawRoundRect(rect, r, r, fill);
-                fill.setColor(0xFF38BDF8);
-                c.drawCircle(w * 0.25f, h * 0.3f, 7f * d, fill);
-                fill.setColor(0xFFA855F7);
-                c.drawCircle(w * 0.78f, h * 0.75f, 8f * d, fill);
+                fill.setShader(null);
+
+                fill.setColor(0x9938BDF8);
+                c.drawCircle(w * 0.24f, h * 0.28f, 9f * d, fill);
+                fill.setColor(0x99EC4899);
+                c.drawCircle(w * 0.78f, h * 0.74f, 10f * d, fill);
+                fill.setColor(0x66A855F7);
+                c.drawCircle(w * 0.65f, h * 0.22f, 6.5f * d, fill);
             }
 
             if ("auto".equals(mode)) {
-                // Split preview: dark frosted left, light frosted right
                 c.save();
                 c.clipRect(0, 0, w * 0.5f, h);
                 drawCard(c, w, h, d, r, true, false);
@@ -1812,16 +1960,18 @@ public final class FrgramSettings {
             int bg;
             int rim;
             int rowColor;
+            int dotColor;
             int divColor;
             if (solid) {
                 bg = dark ? (amoled ? 0xFF000000 : 0xFF181B20) : 0xFFFFFFFF;
-                rim = dark ? 0x33FFFFFF : 0x22000000;
+                rim = dark ? 0x38FFFFFF : 0x24000000;
             } else {
-                bg = dark ? 0xCC1E222A : 0xDDF4F7FC;
-                rim = dark ? 0x55FFFFFF : 0x33000000;
+                bg = dark ? 0xB8181E2B : 0xCCF4F7FC;
+                rim = dark ? 0x60FFFFFF : 0x44000000;
             }
             rowColor = dark ? 0xFFE2E8F0 : 0xFF1E293B;
-            divColor = dark ? 0x24FFFFFF : 0x1A000000;
+            dotColor = dark ? 0xFF38BDF8 : 0xFF0284C7;
+            divColor = dark ? 0x28FFFFFF : 0x1A000000;
 
             fill.setColor(bg);
             rect.set(d, d, w - d, h - d);
@@ -1831,17 +1981,21 @@ public final class FrgramSettings {
             stroke.setColor(rim);
             c.drawRoundRect(rect, r, r, stroke);
 
-            // Mini flyout rows + divider
-            float padX = 8f * d;
+            float padX = 7.5f * d;
+            float dotR = 2.0f * d;
+            fill.setColor(dotColor);
+            c.drawCircle(padX + dotR, h * 0.315f, dotR, fill);
             fill.setColor(rowColor);
-            rect.set(padX, h * 0.27f, w - padX * 1.2f, h * 0.36f);
+            rect.set(padX + 6.5f * d, h * 0.27f, w - padX * 1.15f, h * 0.36f);
             c.drawRoundRect(rect, 1.5f * d, 1.5f * d, fill);
 
             fill.setColor(divColor);
-            c.drawRect(padX, h * 0.50f, w - padX, h * 0.50f + Math.max(1f, 0.8f * d), fill);
+            c.drawRect(padX, h * 0.50f, w - padX, h * 0.50f + Math.max(1f, 0.7f * d), fill);
 
+            fill.setColor(dotColor);
+            c.drawCircle(padX + dotR, h * 0.685f, dotR, fill);
             fill.setColor(rowColor);
-            rect.set(padX, h * 0.64f, w - padX * 1.6f, h * 0.73f);
+            rect.set(padX + 6.5f * d, h * 0.64f, w - padX * 1.55f, h * 0.73f);
             c.drawRoundRect(rect, 1.5f * d, 1.5f * d, fill);
         }
     }
@@ -1871,7 +2025,7 @@ public final class FrgramSettings {
             c.drawCircle(cx, cy, r, paint);
             if (selected) {
                 paint.setStyle(Paint.Style.FILL);
-                c.drawCircle(cx, cy, r * 0.52f, paint);
+                c.drawCircle(cx, cy, r * 0.54f, paint);
             }
         }
     }

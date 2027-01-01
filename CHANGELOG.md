@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.104] - 2027-01-01
+
+### Changed
+- **Redrawn settings icons & previews**: Redesigned the FRgram brand badge, navigation/chevron icons, and all 17 row icons with crisp dual-tone fills and balanced strokes, giving `Activity bubble size`, `iOS like animation`, and `Overlay blur fix` their own dedicated icons. Redrew all 16 side-by-side OFF/ON phone previews in `PatchPreviewView` with radial ON glows, richer gradients, specular glass rims, and refined hardware chrome.
+
+### Fixed
+- **Ask before refresh preview**: Fixed `PatchPreviewView` still matching the old `glass_refresh_pill` key instead of `ask_before_refresh`, restoring its live frosted refresh pill preview.
+
 ## [0.1.103] - 2027-01-01
 
 ### Fixed

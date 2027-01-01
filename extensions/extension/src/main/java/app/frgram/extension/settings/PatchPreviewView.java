@@ -5,23 +5,23 @@ import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.view.View;
 
 /**
- * High-craft side-by-side "Off" / "On" mini-phone vector previews
+ * High-craft side-by-side "OFF" / "ON" mini-phone vector previews
  * rendered inside each expandable patch card in FRgramSettings.
  */
 final class PatchPreviewView extends View {
 
-    private static final int PHONE_BG = 0xFF0E0F13;
-    private static final int PHONE_STROKE_OFF = 0xFF2E313B;
-    private static final int PHONE_STROKE_ON = 0xFF4F6BFF;
-    private static final int MUTED = 0xFF8C92A4;
-    private static final int DIM = 0xFF3E4250;
-    private static final int SHEET_BG = 0xFF22242C;
+    private static final int PHONE_BG = 0xFF0A0C12;
+    private static final int PHONE_STROKE_OFF = 0xFF2C3140;
+    private static final int MUTED = 0xFF8C96AD;
+    private static final int DIM = 0xFF363C4C;
+    private static final int SHEET_BG = 0xFF1E222E;
 
     private static final int ACCENT_BLUE = 0xFF38BDF8;
     private static final int ACCENT_CYAN = 0xFF22D3EE;
@@ -38,6 +38,7 @@ final class PatchPreviewView extends View {
     private final Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tx = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
+    private final RectF arcRect = new RectF();
     private final RectF clipRect = new RectF();
     private final Path clipPath = new Path();
     private final Path iconPath = new Path();
@@ -64,7 +65,9 @@ final class PatchPreviewView extends View {
             case "story_minimal_reply":
             case "story_flyout_menu":
                 return ACCENT_AMBER;
+            case "ask_before_refresh":
             case "glass_refresh_pill":
+                return ACCENT_CYAN;
             case "feed_seekbar_fix":
             case "activity_bubble_size":
             case "overlay_blur_fix":
@@ -79,7 +82,7 @@ final class PatchPreviewView extends View {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int w = MeasureSpec.getSize(widthMeasureSpec);
-        int h = Math.round(216f * d);
+        int h = Math.round(224f * d);
         setMeasuredDimension(w, h);
     }
 
@@ -90,56 +93,66 @@ final class PatchPreviewView extends View {
         if (w <= 0 || h <= 0) return;
 
         int accent = accentForKey();
-        float labelH = 26f * d;
-        float topY = 8f * d;
+        float labelH = 28f * d;
+        float topY = 10f * d;
         float phoneH = h - labelH - topY - 4f * d;
-        float phoneW = Math.min(w * 0.37f, phoneH * 0.52f);
-        float gap = Math.min(w * 0.12f, 34f * d);
+        float phoneW = Math.min(w * 0.375f, phoneH * 0.515f);
+        float gap = Math.min(w * 0.115f, 32f * d);
         float totalW = phoneW * 2f + gap;
         float leftX = (w - totalW) / 2f;
         float rightX = leftX + phoneW + gap;
-        float cr = 15f * d;
+        float cr = 16.5f * d;
 
-        // Subtle ambient glow behind the "On" phone
-        p.setShader(null);
+        // Ambient radial aura behind the "ON" phone
         p.setStyle(Paint.Style.FILL);
-        p.setColor((accent & 0x00FFFFFF) | 0x1E000000);
-        r.set(rightX - 4f * d, topY - 4f * d, rightX + phoneW + 4f * d, topY + phoneH + 4f * d);
-        c.drawRoundRect(r, cr + 4f * d, cr + 4f * d, p);
+        p.setShader(new RadialGradient(
+                rightX + phoneW * 0.5f,
+                topY + phoneH * 0.48f,
+                phoneH * 0.62f,
+                new int[]{(accent & 0x00FFFFFF) | 0x3A000000, 0x00000000},
+                new float[]{0f, 1f},
+                Shader.TileMode.CLAMP));
+        c.drawCircle(rightX + phoneW * 0.5f, topY + phoneH * 0.48f, phoneH * 0.62f, p);
+        p.setShader(null);
 
-        // Soft shadow behind the "Off" phone
-        p.setColor(0x28000000);
-        r.set(leftX - 2f * d, topY + 2f * d, leftX + phoneW + 2f * d, topY + phoneH + 5f * d);
-        c.drawRoundRect(r, cr + 2f * d, cr + 2f * d, p);
+        // Soft drop shadow behind both phones
+        p.setColor(0x36000000);
+        r.set(leftX - 1.5f * d, topY + 3f * d, leftX + phoneW + 1.5f * d, topY + phoneH + 5.5f * d);
+        c.drawRoundRect(r, cr + 1.5f * d, cr + 1.5f * d, p);
+        r.set(rightX - 1.5f * d, topY + 3f * d, rightX + phoneW + 1.5f * d, topY + phoneH + 5.5f * d);
+        c.drawRoundRect(r, cr + 1.5f * d, cr + 1.5f * d, p);
 
-        // Render left ("Off") clipped screen
+        // Clipped screen contents
         drawClippedPhoneScreen(c, leftX, topY, phoneW, phoneH, cr, false, accent);
-        // Render right ("On") clipped screen
         drawClippedPhoneScreen(c, rightX, topY, phoneW, phoneH, cr, true, accent);
 
-        // Frame borders + Dynamic Island + status bar + home bar
+        // Phone hardware chrome (specular sheen, bezel, Dynamic Island, status bar, home bar)
         drawPhoneChrome(c, leftX, topY, phoneW, phoneH, cr, false, accent);
         drawPhoneChrome(c, rightX, topY, phoneW, phoneH, cr, true, accent);
 
-        // Transition arrow between phones
+        // Center transition badge
         float midX = leftX + phoneW + gap / 2f;
-        float midY = topY + phoneH / 2f;
+        float midY = topY + phoneH * 0.5f;
         p.setShader(null);
-        p.setColor(darkFrost ? 0x22FFFFFF : 0x18000000);
-        c.drawCircle(midX, midY, 10f * d, p);
-        st.setStrokeWidth(1.6f * d);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(darkFrost ? 0xD91A1F2C : 0xEBFFFFFF);
+        c.drawCircle(midX, midY, 10.5f * d, p);
+        st.setStrokeWidth(1.0f * d);
+        st.setColor((accent & 0x00FFFFFF) | 0x80000000);
+        c.drawCircle(midX, midY, 10.5f * d, st);
+        st.setStrokeWidth(1.65f * d);
         st.setColor(accent);
         iconPath.reset();
-        iconPath.moveTo(midX - 3.2f * d, midY);
+        iconPath.moveTo(midX - 3.4f * d, midY);
         iconPath.lineTo(midX + 2.8f * d, midY);
-        iconPath.moveTo(midX + 0.4f * d, midY - 2.6f * d);
+        iconPath.moveTo(midX + 0.3f * d, midY - 2.7f * d);
         iconPath.lineTo(midX + 3.2f * d, midY);
-        iconPath.lineTo(midX + 0.4f * d, midY + 2.6f * d);
+        iconPath.lineTo(midX + 0.3f * d, midY + 2.7f * d);
         c.drawPath(iconPath, st);
 
-        // Pill badges below phones
+        // Bottom pill badges
         boolean splitTheme = "frost_theme".equals(key);
-        float badgeY = topY + phoneH + 9f * d;
+        float badgeY = topY + phoneH + 9.5f * d;
         drawBadgePill(c, leftX + phoneW / 2f, badgeY, splitTheme ? "FROSTED" : "OFF",
                 false, splitTheme ? ACCENT_BLUE : accent);
         drawBadgePill(c, rightX + phoneW / 2f, badgeY, splitTheme ? "SOLID" : "ON",
@@ -147,26 +160,41 @@ final class PatchPreviewView extends View {
     }
 
     private void drawBadgePill(Canvas c, float cx, float topY, String label, boolean active, int accent) {
-        tx.setTextSize(9.5f * d);
+        tx.setTextSize(9.2f * d);
         tx.setTextAlign(Paint.Align.CENTER);
         float tw = tx.measureText(label);
-        float pw = Math.max(36f * d, tw + 16f * d);
-        float ph = 17f * d;
+        float dotSpace = 8.5f * d;
+        float pw = Math.max(42f * d, tw + dotSpace + 18f * d);
+        float ph = 18f * d;
 
         r.set(cx - pw / 2f, topY, cx + pw / 2f, topY + ph);
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(active ? ((accent & 0x00FFFFFF) | 0x2E000000) : (darkFrost ? 0x1AFFFFFF : 0x12000000));
+        if (active) {
+            p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
+                    (accent & 0x00FFFFFF) | 0x38000000,
+                    (accent & 0x00FFFFFF) | 0x1E000000,
+                    Shader.TileMode.CLAMP));
+        } else {
+            p.setColor(darkFrost ? 0x18FFFFFF : 0x10000000);
+        }
         c.drawRoundRect(r, ph / 2f, ph / 2f, p);
+        p.setShader(null);
 
         st.setStrokeWidth(0.9f * d);
-        st.setColor(active ? ((accent & 0x00FFFFFF) | 0x99000000) : (darkFrost ? 0x28FFFFFF : 0x22000000));
+        st.setColor(active ? ((accent & 0x00FFFFFF) | 0xB3000000) : (darkFrost ? 0x2AFFFFFF : 0x22000000));
         c.drawRoundRect(r, ph / 2f, ph / 2f, st);
+
+        // Status indicator dot
+        float dotX = cx - (tw + dotSpace) / 2f + 2f * d;
+        p.setColor(active ? accent : (darkFrost ? 0x66FFFFFF : 0x55000000));
+        c.drawCircle(dotX, r.centerY(), 2.3f * d, p);
 
         Paint.FontMetrics fm = tx.getFontMetrics();
         float baseline = r.centerY() - (fm.ascent + fm.descent) / 2f;
-        tx.setColor(active ? (darkFrost ? 0xFFFFFFFF : accent) : (darkFrost ? 0xFFA1A1AA : 0xFF6B7280));
-        c.drawText(label, cx, baseline, tx);
+        tx.setColor(active ? (darkFrost ? 0xFFFFFFFF : accent) : (darkFrost ? 0xFFA5AEBF : 0xFF64748B));
+        c.drawText(label, cx + dotSpace * 0.42f, baseline, tx);
+        tx.setTextAlign(Paint.Align.LEFT);
     }
 
     private void drawClippedPhoneScreen(Canvas c, float x, float y, float w, float h,
@@ -190,76 +218,98 @@ final class PatchPreviewView extends View {
     private void drawPhoneChrome(Canvas c, float x, float y, float w, float h,
                                  float cr, boolean on, int accent) {
         p.setShader(null);
-        // Subtle inner top gloss
-        r.set(x + 1f * d, y + 1f * d, x + w - 1f * d, y + 26f * d);
-        p.setShader(new LinearGradient(x, y, x, y + 26f * d, 0x16FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        // Subtle inner top sheen
+        r.set(x + 1f * d, y + 1f * d, x + w - 1f * d, y + 28f * d);
+        p.setShader(new LinearGradient(x, y, x, y + 28f * d, 0x1AFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
         c.drawRoundRect(r, cr - 1f * d, cr - 1f * d, p);
         p.setShader(null);
 
-        // Phone bezel stroke
-        st.setStrokeWidth(on ? 1.7f * d : 1.3f * d);
-        st.setColor(on ? ((accent & 0x00FFFFFF) | 0xAA000000) : PHONE_STROKE_OFF);
+        // Phone outer bezel
+        st.setStrokeWidth(on ? 1.8f * d : 1.25f * d);
+        st.setColor(on ? ((accent & 0x00FFFFFF) | 0xC4000000) : PHONE_STROKE_OFF);
         r.set(x, y, x + w, y + h);
         c.drawRoundRect(r, cr, cr, st);
 
-        // Dynamic Island pill
+        // Subtle inner hairline frame
+        st.setStrokeWidth(0.55f * d);
+        st.setColor(on ? 0x33FFFFFF : 0x18FFFFFF);
+        r.set(x + 1.4f * d, y + 1.4f * d, x + w - 1.4f * d, y + h - 1.4f * d);
+        c.drawRoundRect(r, cr - 1.2f * d, cr - 1.2f * d, st);
+
+        // Dynamic Island pill + tiny lens glint
+        p.setStyle(Paint.Style.FILL);
         p.setColor(0xFF000000);
         float iw = w * 0.28f;
-        float ih = 5.2f * d;
-        r.set(x + (w - iw) / 2f, y + 5.2f * d, x + (w + iw) / 2f, y + 5.2f * d + ih);
+        float ih = 5.4f * d;
+        float ix = x + (w - iw) / 2f;
+        float iy = y + 5.2f * d;
+        r.set(ix, iy, ix + iw, iy + ih);
         c.drawRoundRect(r, ih / 2f, ih / 2f, p);
+        p.setColor(0xFF1F2937);
+        c.drawCircle(ix + iw - 3.6f * d, iy + ih * 0.5f, 1.3f * d, p);
+        p.setColor(0x8838BDF8);
+        c.drawCircle(ix + iw - 3.9f * d, iy + ih * 0.5f - 0.3f * d, 0.45f * d, p);
 
         // Tiny status bar time & battery
-        p.setColor(0x99FFFFFF);
-        r.set(x + 9f * d, y + 6.6f * d, x + 19f * d, y + 8.6f * d);
-        c.drawRoundRect(r, 1f * d, 1f * d, p);
-        r.set(x + w - 17f * d, y + 6.4f * d, x + w - 9f * d, y + 9f * d);
-        c.drawRoundRect(r, 1.2f * d, 1.2f * d, p);
+        p.setColor(0xA6FFFFFF);
+        r.set(x + 9.5f * d, y + 6.9f * d, x + 19f * d, y + 8.7f * d);
+        c.drawRoundRect(r, 0.9f * d, 0.9f * d, p);
+        r.set(x + w - 16.5f * d, y + 6.6f * d, x + w - 9f * d, y + 9.1f * d);
+        c.drawRoundRect(r, 1.1f * d, 1.1f * d, p);
+        p.setColor(0xFF34D399);
+        r.set(x + w - 15.6f * d, y + 7.2f * d, x + w - 10.6f * d, y + 8.5f * d);
+        c.drawRoundRect(r, 0.6f * d, 0.6f * d, p);
 
         // Gesture home bar
-        p.setColor(0x55FFFFFF);
-        r.set(x + w * 0.34f, y + h - 5.2f * d, x + w * 0.66f, y + h - 3.6f * d);
-        c.drawRoundRect(r, 0.8f * d, 0.8f * d, p);
+        p.setColor(0x66FFFFFF);
+        r.set(x + w * 0.34f, y + h - 5.2f * d, x + w * 0.66f, y + h - 3.5f * d);
+        c.drawRoundRect(r, 0.85f * d, 0.85f * d, p);
     }
 
     private void drawMediaBackdrop(Canvas c, float x, float y, float w, float h, int c1, int c2, int c3) {
         p.setStyle(Paint.Style.FILL);
         p.setShader(new LinearGradient(x, y, x + w, y + h,
-                new int[]{c1, c2, c3}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                new int[]{c1, c2, c3}, new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(x, y, x + w, y + h, p);
         p.setShader(null);
 
-        // Subtle bokeh highlights
-        p.setColor(0x16FFFFFF);
-        c.drawCircle(x + w * 0.72f, y + h * 0.28f, w * 0.26f, p);
-        p.setColor(0x10FFFFFF);
-        c.drawCircle(x + w * 0.25f, y + h * 0.52f, w * 0.32f, p);
+        // Dual soft bokeh light orbs
+        p.setShader(new RadialGradient(x + w * 0.78f, y + h * 0.25f, w * 0.42f,
+                new int[]{0x26FFFFFF, 0x00FFFFFF}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+        c.drawCircle(x + w * 0.78f, y + h * 0.25f, w * 0.42f, p);
+        p.setShader(new RadialGradient(x + w * 0.22f, y + h * 0.56f, w * 0.44f,
+                new int[]{0x18FFFFFF, 0x00FFFFFF}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+        c.drawCircle(x + w * 0.22f, y + h * 0.56f, w * 0.44f, p);
+        p.setShader(null);
 
         // Bottom readability vignette
-        p.setShader(new LinearGradient(x, y + h * 0.55f, x, y + h, 0x00000000, 0xAA000000, Shader.TileMode.CLAMP));
-        c.drawRect(x, y + h * 0.55f, x + w, y + h, p);
+        p.setShader(new LinearGradient(x, y + h * 0.52f, x, y + h, 0x00000000, 0xBA000000, Shader.TileMode.CLAMP));
+        c.drawRect(x, y + h * 0.52f, x + w, y + h, p);
         p.setShader(null);
     }
 
     private void drawMiniNavBar(Canvas c, float x, float y, float w, float h, int activeIdx, int accent) {
-        float ny = y + h - 20f * d;
+        float ny = y + h - 20.5f * d;
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xE80A0B0E);
+        p.setColor(0xE60B0D14);
         c.drawRect(x, ny, x + w, y + h, p);
 
-        p.setColor(0x22FFFFFF);
-        c.drawRect(x, ny, x + w, ny + 0.7f * d, p);
+        p.setColor(0x28FFFFFF);
+        c.drawRect(x, ny, x + w, ny + 0.65f * d, p);
 
-        float cy = ny + 7.2f * d;
+        float cy = ny + 7.4f * d;
         for (int i = 0; i < 5; i++) {
             float cx = x + w * (0.13f + i * 0.185f);
             boolean act = i == activeIdx;
-            p.setColor(act ? accent : 0x889CA3AF);
-            st.setColor(act ? accent : 0x889CA3AF);
+            if (act) {
+                p.setColor((accent & 0x00FFFFFF) | 0x26000000);
+                c.drawCircle(cx, cy, 4.8f * d, p);
+            }
+            p.setColor(act ? accent : 0x8094A3B8);
+            st.setColor(act ? accent : 0x8094A3B8);
             st.setStrokeWidth(1.1f * d);
             if (i == 0) {
-                // Home glyph
                 iconPath.reset();
                 iconPath.moveTo(cx - 2.6f * d, cy + 2.2f * d);
                 iconPath.lineTo(cx - 2.6f * d, cy - 0.2f * d);
@@ -269,11 +319,9 @@ final class PatchPreviewView extends View {
                 iconPath.close();
                 c.drawPath(iconPath, act ? p : st);
             } else if (i == 1) {
-                // Search glyph
                 c.drawCircle(cx - 0.4f * d, cy - 0.4f * d, 2f * d, st);
-                c.drawLine(cx + 1.1f * d, cy + 1.1f * d, cx + 2.7f * d, cy + 2.7f * d, st);
+                c.drawLine(cx + 1.1f * d, cy + 1.1f * d, cx + 2.6f * d, cy + 2.6f * d, st);
             } else if (i == 2) {
-                // Reels rounded box + play triangle
                 r.set(cx - 2.4f * d, cy - 2.3f * d, cx + 2.4f * d, cy + 2.3f * d);
                 c.drawRoundRect(r, 1f * d, 1f * d, st);
                 iconPath.reset();
@@ -283,7 +331,6 @@ final class PatchPreviewView extends View {
                 iconPath.close();
                 c.drawPath(iconPath, p);
             } else if (i == 3) {
-                // Send/DM glyph
                 iconPath.reset();
                 iconPath.moveTo(cx - 2.4f * d, cy + 0.4f * d);
                 iconPath.lineTo(cx + 2.4f * d, cy - 2f * d);
@@ -292,7 +339,6 @@ final class PatchPreviewView extends View {
                 iconPath.close();
                 c.drawPath(iconPath, st);
             } else {
-                // Profile avatar dot
                 c.drawCircle(cx, cy, 2.5f * d, act ? p : st);
             }
         }
@@ -303,18 +349,38 @@ final class PatchPreviewView extends View {
         p.setStyle(Paint.Style.FILL);
         if (frosted) {
             p.setShader(new LinearGradient(left, top, left, top + ph,
-                    0xD62B3444, 0xCC1C222D, Shader.TileMode.CLAMP));
+                    0xD9333E52, 0xCC1B2230, Shader.TileMode.CLAMP));
         } else {
             p.setShader(null);
-            p.setColor(0xF50B0B0E);
+            p.setColor(0xF50B0D12);
         }
         c.drawRoundRect(r, cr, cr, p);
         p.setShader(null);
 
+        // Top highlight sheen on glass
+        if (frosted) {
+            r.set(left + 1.5f * d, top + 0.8f * d, left + pw - 1.5f * d, top + Math.min(ph * 0.42f, 12f * d));
+            p.setShader(new LinearGradient(left, top, left, r.bottom,
+                    0x28FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            c.drawRoundRect(r, cr - 1f * d, cr - 1f * d, p);
+            p.setShader(null);
+        }
+
         // Specular rim stroke
-        st.setStrokeWidth(frosted ? 1.1f * d : 1f * d);
-        st.setColor(frosted ? 0x66FFFFFF : 0xFF333640);
+        r.set(left, top, left + pw, top + ph);
+        st.setStrokeWidth(frosted ? 1.05f * d : 0.95f * d);
+        st.setColor(frosted ? 0x70FFFFFF : 0xFF333947);
         c.drawRoundRect(r, cr, cr, st);
+    }
+
+    private void drawHeartPath(float cx, float cy, float s) {
+        iconPath.reset();
+        iconPath.moveTo(cx, cy + s * 0.84f);
+        iconPath.cubicTo(cx - s * 1.16f, cy + s * 0.16f, cx - s * 1.18f, cy - s * 0.78f, cx - s * 0.52f, cy - s * 0.82f);
+        iconPath.cubicTo(cx - s * 0.22f, cy - s * 0.84f, cx - s * 0.04f, cy - s * 0.62f, cx, cy - s * 0.44f);
+        iconPath.cubicTo(cx + s * 0.04f, cy - s * 0.62f, cx + s * 0.22f, cy - s * 0.84f, cx + s * 0.52f, cy - s * 0.82f);
+        iconPath.cubicTo(cx + s * 1.18f, cy - s * 0.78f, cx + s * 1.16f, cy + s * 0.16f, cx, cy + s * 0.84f);
+        iconPath.close();
     }
 
     private void drawScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
@@ -346,6 +412,7 @@ final class PatchPreviewView extends View {
             case "profile_menu_cleanup":
                 drawProfileCleanupScreen(c, x, y, w, h, on, accent);
                 break;
+            case "ask_before_refresh":
             case "glass_refresh_pill":
                 drawRefreshPillScreen(c, x, y, w, h, on, accent);
                 break;
@@ -374,27 +441,29 @@ final class PatchPreviewView extends View {
     }
 
     private void drawReelsRowScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF341838, 0xFF1A1935, 0xFF0F1018);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF421A46, 0xFF1E1B3E, 0xFF0E1018);
         drawMiniNavBar(c, x, y, w, h, 2, accent);
-        float bottom = y + h - 22f * d;
+        float bottom = y + h - 22.5f * d;
 
-        // Right-side Reels icons column above
+        // Right-side Reels action column
         for (int i = 0; i < 3; i++) {
-            float cy = bottom - 68f * d + i * 13.5f * d;
-            p.setColor(0xBBFFFFFF);
-            c.drawCircle(x + w - 10f * d, cy, 2.7f * d, p);
+            float cy = bottom - 70f * d + i * 14f * d;
+            p.setColor(0x28000000);
+            c.drawCircle(x + w - 10.5f * d, cy, 4.4f * d, p);
+            p.setColor(0xDDFFFFFF);
+            c.drawCircle(x + w - 10.5f * d, cy, 2.2f * d, p);
         }
 
-        // Author avatar with IG ring + @username
-        float authorY = bottom - 13f * d;
+        // Author avatar with IG ring + username
+        float authorY = bottom - 13.5f * d;
         p.setColor(accent);
-        c.drawCircle(x + 11.5f * d, authorY, 4.8f * d, p);
-        p.setColor(0xFFE2E8F0);
-        c.drawCircle(x + 11.5f * d, authorY, 3.6f * d, p);
-        r.set(x + 19f * d, authorY - 2f * d, x + 41f * d, authorY + 1.5f * d);
+        c.drawCircle(x + 11.5f * d, authorY, 5.1f * d, p);
+        p.setColor(0xFFF1F5F9);
+        c.drawCircle(x + 11.5f * d, authorY, 3.7f * d, p);
+        r.set(x + 19.5f * d, authorY - 2f * d, x + 41f * d, authorY + 1.5f * d);
         c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
 
-        // Seekbar track + progress
+        // Seekbar track + played fill
         p.setColor(0x44FFFFFF);
         r.set(x + 6f * d, bottom - 3.2f * d, x + w - 6f * d, bottom - 1.2f * d);
         c.drawRoundRect(r, 1f * d, 1f * d, p);
@@ -402,50 +471,50 @@ final class PatchPreviewView extends View {
         r.set(x + 6f * d, bottom - 3.2f * d, x + w * 0.56f, bottom - 1.2f * d);
         c.drawRoundRect(r, 1f * d, 1f * d, p);
 
-        // Subtle horizontal alignment guide when ON
         if (on) {
-            st.setStrokeWidth(0.7f * d);
+            st.setStrokeWidth(0.75f * d);
             st.setColor((accent & 0x00FFFFFF) | 0x66000000);
             c.drawLine(x + 19f * d, authorY, x + w - 5f * d, authorY, st);
         }
 
-        // Button row: Off floats too high with missing 3-dots; On aligns cleanly on author midline
-        float rowY = on ? authorY : (bottom - 31f * d);
+        // Row buttons: OFF floats too high; ON sits flush on author midline + 3-dot menu
+        float rowY = on ? authorY : (bottom - 31.5f * d);
         for (int i = 0; i < 4; i++) {
             float cx = x + w - 41f * d + i * 9f * d;
-            p.setColor(on ? 0xDD1A222E : 0x66FFFFFF);
-            c.drawCircle(cx, rowY, 3.3f * d, p);
+            p.setColor(on ? 0xE61B2333 : 0x55FFFFFF);
+            c.drawCircle(cx, rowY, 3.4f * d, p);
+            st.setStrokeWidth(0.7f * d);
+            st.setColor(on ? 0x55FFFFFF : 0x33FFFFFF);
+            c.drawCircle(cx, rowY, 3.4f * d, st);
             p.setColor(on ? accent : 0xCCFFFFFF);
-            c.drawCircle(cx, rowY, 1.7f * d, p);
+            c.drawCircle(cx, rowY, 1.6f * d, p);
         }
         if (on) {
-            // Visible three-dot menu icon
             float mx = x + w - 6.5f * d;
             p.setColor(0xFFFFFFFF);
-            c.drawCircle(mx, rowY - 2.6f * d, 1f * d, p);
-            c.drawCircle(mx, rowY, 1f * d, p);
-            c.drawCircle(mx, rowY + 2.6f * d, 1f * d, p);
+            c.drawCircle(mx, rowY - 2.6f * d, 0.95f * d, p);
+            c.drawCircle(mx, rowY, 0.95f * d, p);
+            c.drawCircle(mx, rowY + 2.6f * d, 0.95f * d, p);
         }
     }
 
     private void drawLongPressScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF28193A, 0xFF15192B, 0xFF0C0E14);
-        // Subtle scrim
-        p.setColor(0x55000000);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF321A48, 0xFF171E34, 0xFF0B0E16);
+        p.setColor(0x66000000);
         c.drawRect(x, y, x + w, y + h, p);
         drawMiniNavBar(c, x, y, w, h, 2, accent);
 
         float centerX = x + w * 0.5f;
-        float archCenterY = y + h * 0.56f;
-        float radius = 26f * d;
+        float archCenterY = y + h * 0.57f;
+        float radius = 26.5f * d;
 
         if (!on) {
-            // Harsh center mute/pause flash on release
-            p.setColor(0x55FFFFFF);
-            c.drawCircle(centerX, archCenterY + 10f * d, 8.5f * d, p);
+            // Harsh center pause flash on drag
+            p.setColor(0x4DFFFFFF);
+            c.drawCircle(centerX, archCenterY + 10f * d, 9f * d, p);
             p.setColor(0xFFFFFFFF);
-            c.drawRect(centerX - 2.6f * d, archCenterY + 6.5f * d, centerX - 0.8f * d, archCenterY + 13.5f * d, p);
-            c.drawRect(centerX + 0.8f * d, archCenterY + 6.5f * d, centerX + 2.6f * d, archCenterY + 13.5f * d, p);
+            c.drawRect(centerX - 2.8f * d, archCenterY + 6.2f * d, centerX - 0.9f * d, archCenterY + 13.8f * d, p);
+            c.drawRect(centerX + 0.9f * d, archCenterY + 6.2f * d, centerX + 2.8f * d, archCenterY + 13.8f * d, p);
         }
 
         double[] anglesDeg = {-52.0, -17.0, 17.0, 52.0};
@@ -456,24 +525,22 @@ final class PatchPreviewView extends View {
             float cy = archCenterY - (float) (Math.cos(rad) * radius);
             if (cy < topY) topY = cy;
             boolean hi = on && i == 1;
-            float radDisc = hi ? 7.8f * d : 5.8f * d;
+            float radDisc = hi ? 8f * d : 5.9f * d;
 
             if (hi) {
-                p.setColor((accent & 0x00FFFFFF) | 0x44000000);
-                c.drawCircle(cx, cy, radDisc + 3f * d, p);
+                p.setColor((accent & 0x00FFFFFF) | 0x4A000000);
+                c.drawCircle(cx, cy, radDisc + 3.6f * d, p);
             }
-            p.setColor(hi ? accent : 0xD0252C38);
+            p.setColor(hi ? accent : 0xCC242C3D);
             c.drawCircle(cx, cy, radDisc, p);
-            st.setStrokeWidth(0.9f * d);
-            st.setColor(hi ? 0xFFFFFFFF : 0x55FFFFFF);
+            st.setStrokeWidth(0.95f * d);
+            st.setColor(hi ? 0xFFFFFFFF : 0x60FFFFFF);
             c.drawCircle(cx, cy, radDisc, st);
 
-            // Inner dot/icon glyph
             p.setColor(0xFFFFFFFF);
-            c.drawCircle(cx, cy, hi ? 2.6f * d : 1.8f * d, p);
+            c.drawCircle(cx, cy, hi ? 2.6f * d : 1.7f * d, p);
 
             if (!on) {
-                // Cluttered per-button labels under each disc
                 p.setColor(0xAAFFFFFF);
                 r.set(cx - 5.5f * d, cy + 8f * d, cx + 5.5f * d, cy + 10.2f * d);
                 c.drawRoundRect(r, 1f * d, 1f * d, p);
@@ -481,79 +548,76 @@ final class PatchPreviewView extends View {
         }
 
         if (on) {
-            // Single sleek frosted label pill centered above the arch
-            drawGlassPanel(c, centerX - 22f * d, topY - 22f * d, 44f * d, 11.5f * d, 5.75f * d, true);
+            // Sleek centered frosted label pill above arc
+            drawGlassPanel(c, centerX - 23f * d, topY - 23f * d, 46f * d, 12f * d, 6f * d, true);
             p.setColor(0xFFFFFFFF);
-            r.set(centerX - 14f * d, topY - 17.5f * d, centerX + 14f * d, topY - 15f * d);
+            r.set(centerX - 14f * d, topY - 18.2f * d, centerX + 14f * d, topY - 15.8f * d);
             c.drawRoundRect(r, 1.2f * d, 1.2f * d, p);
 
-            // Finger drag indicator circle
+            // Finger drag ripple ring
             st.setStrokeWidth(1.2f * d);
-            st.setColor(0x88FFFFFF);
-            c.drawCircle(centerX - 8f * d, archCenterY + 6f * d, 4.5f * d, st);
+            st.setColor(0x99FFFFFF);
+            c.drawCircle(centerX - 7f * d, archCenterY + 6f * d, 4.6f * d, st);
+            p.setColor((accent & 0x00FFFFFF) | 0x33000000);
+            c.drawCircle(centerX - 7f * d, archCenterY + 6f * d, 2.5f * d, p);
         }
     }
 
     private void drawFullscreenExitScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF1F2B44, 0xFF121828, 0xFF0A0C12);
-        float seekY = y + h - 16f * d;
+        drawMediaBackdrop(c, x, y, w, h, 0xFF1D3052, 0xFF131B2E, 0xFF0A0D14);
+        float seekY = y + h - 16.5f * d;
 
-        // Seekbar + white progress + thumb
+        // Seekbar + thumb
         p.setColor(0x44FFFFFF);
         r.set(x + 7f * d, seekY, x + w - 7f * d, seekY + 2.4f * d);
         c.drawRoundRect(r, 1.2f * d, 1.2f * d, p);
         p.setColor(0xFFFFFFFF);
         r.set(x + 7f * d, seekY, x + w * 0.56f, seekY + 2.4f * d);
         c.drawRoundRect(r, 1.2f * d, 1.2f * d, p);
-        c.drawCircle(x + w * 0.56f, seekY + 1.2f * d, 3f * d, p);
+        c.drawCircle(x + w * 0.56f, seekY + 1.2f * d, 3.1f * d, p);
 
-        // Duration label bar (0:02 / 0:19)
+        // Duration label bar
         p.setColor(0xCCFFFFFF);
         r.set(x + w - 31f * d, seekY - 7f * d, x + w - 7f * d, seekY - 3.6f * d);
         c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
 
-        // Exit button: Off collides with seekbar/duration; On sits cleanly above
+        // Exit circle: OFF collides with seekbar; ON sits cleanly above
         float bx = x + w - 15f * d;
-        float by = on ? (seekY - 20f * d) : (seekY - 2f * d);
+        float by = on ? (seekY - 21f * d) : (seekY - 2f * d);
         p.setColor(on ? accent : WARN_CORAL);
-        c.drawCircle(bx, by, 7f * d, p);
+        c.drawCircle(bx, by, 7.2f * d, p);
         st.setStrokeWidth(1.3f * d);
         st.setColor(0xFFFFFFFF);
-        // Tiny compress arrows inside circle
         c.drawLine(bx - 2.6f * d, by - 2.6f * d, bx - 0.8f * d, by - 0.8f * d, st);
         c.drawLine(bx + 2.6f * d, by + 2.6f * d, bx + 0.8f * d, by + 0.8f * d, st);
 
         if (!on) {
-            // Overlap warning ring
-            st.setStrokeWidth(1f * d);
-            st.setColor(0xAAFF4D4F);
-            c.drawCircle(bx, by, 9.5f * d, st);
+            st.setStrokeWidth(1.1f * d);
+            st.setColor(0xBBFF4D4F);
+            c.drawCircle(bx, by, 9.8f * d, st);
         }
     }
 
     private void drawSpeedHintScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF2B2242, 0xFF17182B, 0xFF0A0C12);
-        float seekY = y + h - 16f * d;
+        drawMediaBackdrop(c, x, y, w, h, 0xFF33214F, 0xFF171A30, 0xFF0A0D14);
+        float seekY = y + h - 16.5f * d;
 
-        // Seekbar + progress + thumb
         p.setColor(0x44FFFFFF);
         r.set(x + 7f * d, seekY, x + w - 7f * d, seekY + 2.4f * d);
         c.drawRoundRect(r, 1.2f * d, 1.2f * d, p);
         p.setColor(0xFFFFFFFF);
         r.set(x + 7f * d, seekY, x + w * 0.44f, seekY + 2.4f * d);
         c.drawRoundRect(r, 1.2f * d, 1.2f * d, p);
-        c.drawCircle(x + w * 0.44f, seekY + 1.2f * d, 3f * d, p);
+        c.drawCircle(x + w * 0.44f, seekY + 1.2f * d, 3.1f * d, p);
 
-        // Duration bar
         p.setColor(0xCCFFFFFF);
         r.set(x + w - 27f * d, seekY - 7f * d, x + w - 7f * d, seekY - 3.6f * d);
         c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
 
-        // 2x speed hint pill
         float pw = w * 0.62f;
-        float ph = 11.5f * d;
+        float ph = 12f * d;
         float px = x + (w - pw) / 2f;
-        float py = on ? (seekY - 24f * d) : (seekY - 5.5f * d);
+        float py = on ? (seekY - 25f * d) : (seekY - 5.5f * d);
         drawGlassPanel(c, px, py, pw, ph, ph / 2f, true);
         p.setColor(on ? accent : WARN_CORAL);
         c.drawCircle(px + 6.5f * d, py + ph / 2f, 2.3f * d, p);
@@ -563,8 +627,7 @@ final class PatchPreviewView extends View {
     }
 
     private void drawStoryReplyScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        // Warm sunset Story backdrop
-        drawMediaBackdrop(c, x, y, w, h, 0xFF7C3A28, 0xFF4C224A, 0xFF1A1626);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF8C3B2B, 0xFF532350, 0xFF181426);
 
         // Segmented story progress bars
         p.setColor(0x55FFFFFF);
@@ -576,105 +639,109 @@ final class PatchPreviewView extends View {
         r.set(x + 6f * d, y + 14.5f * d, x + w * 0.34f, y + 16.3f * d);
         c.drawRoundRect(r, 1f * d, 1f * d, p);
 
-        // Story header avatar + name
-        p.setColor(0xEEFFFFFF);
-        c.drawCircle(x + 12f * d, y + 25f * d, 4.2f * d, p);
-        r.set(x + 19f * d, y + 23.4f * d, x + 43f * d, y + 26.6f * d);
+        // Header avatar + name
+        p.setColor(0xF0FFFFFF);
+        c.drawCircle(x + 12f * d, y + 25.5f * d, 4.3f * d, p);
+        r.set(x + 19.5f * d, y + 23.9f * d, x + 44f * d, y + 27.1f * d);
         c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
 
-        float by = y + h - 19f * d;
+        float by = y + h - 19.5f * d;
         if (!on) {
-            // Clunky outlined pill box
             st.setStrokeWidth(1.2f * d);
             st.setColor(0xAAFFFFFF);
-            r.set(x + 6f * d, by - 7f * d, x + w - 28f * d, by + 7f * d);
-            c.drawRoundRect(r, 7f * d, 7f * d, st);
+            r.set(x + 6f * d, by - 7.2f * d, x + w - 28f * d, by + 7.2f * d);
+            c.drawRoundRect(r, 7.2f * d, 7.2f * d, st);
             p.setColor(0xAAFFFFFF);
             r.set(x + 12f * d, by - 1.5f * d, x + 36f * d, by + 1.5f * d);
             c.drawRoundRect(r, 1f * d, 1f * d, p);
         } else {
-            // Minimal square message bubble icon + larger muted text
             st.setStrokeWidth(1.3f * d);
             st.setColor(0xFFFFFFFF);
             r.set(x + 7f * d, by - 5.2f * d, x + 17.4f * d, by + 5.2f * d);
             c.drawRoundRect(r, 2.8f * d, 2.8f * d, st);
-            p.setColor(0x99FFFFFF);
-            r.set(x + 21.5f * d, by - 2.2f * d, x + 52f * d, by + 2.2f * d);
+            p.setColor(0xAAFFFFFF);
+            r.set(x + 21.5f * d, by - 2.1f * d, x + 52f * d, by + 2.1f * d);
             c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
         }
 
-        // Heart + Share icons on midline
+        // Heart + Share glyphs
+        drawHeartPath(x + w - 20f * d, by, 3.2f * d);
         p.setColor(accent);
-        c.drawCircle(x + w - 20f * d, by, 3.2f * d, p);
+        c.drawPath(iconPath, p);
         st.setStrokeWidth(1.2f * d);
         st.setColor(0xFFFFFFFF);
-        c.drawCircle(x + w - 10f * d, by, 3f * d, st);
+        c.drawCircle(x + w - 10f * d, by, 2.9f * d, st);
     }
 
     private void drawStoryFlyoutScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF6B3242, 0xFF332145, 0xFF141522);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF76324A, 0xFF33204C, 0xFF141524);
         // Header
-        p.setColor(0xEEFFFFFF);
-        c.drawCircle(x + 11f * d, y + 20f * d, 4f * d, p);
-        r.set(x + 18f * d, y + 18.5f * d, x + 40f * d, y + 21.5f * d);
+        p.setColor(0xF0FFFFFF);
+        c.drawCircle(x + 11f * d, y + 20.5f * d, 4.1f * d, p);
+        r.set(x + 18f * d, y + 19f * d, x + 40f * d, y + 22f * d);
         c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
         p.setColor(on ? accent : 0xCCFFFFFF);
-        c.drawCircle(x + w - 10f * d, y + 20f * d, 2.4f * d, p);
+        c.drawCircle(x + w - 10f * d, y + 20.5f * d, 2.5f * d, p);
 
         if (!on) {
             drawBottomSheetSkeleton(c, x, y, w, h, 4);
         } else {
-            drawFlyoutSkeleton(c, x + w - 54f * d, y + 27f * d, 47f * d, 56f * d, 4, accent);
+            p.setColor(0x3D000000);
+            c.drawRect(x, y, x + w, y + h, p);
+            drawFlyoutSkeleton(c, x + w - 55f * d, y + 28f * d, 48f * d, 57f * d, 4, accent);
         }
     }
 
     private void drawPostFlyoutScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF15171E, 0xFF111218, 0xFF0C0D12);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF161923, 0xFF11131B, 0xFF0B0D12);
         drawMiniNavBar(c, x, y, w, h, 0, accent);
 
         // Post header
-        p.setColor(0xEEFFFFFF);
+        p.setColor(0xF0FFFFFF);
         c.drawCircle(x + 11.5f * d, y + 21f * d, 4f * d, p);
         r.set(x + 18.5f * d, y + 19.5f * d, x + 43f * d, y + 22.5f * d);
         c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
         p.setColor(on ? accent : 0xCCFFFFFF);
         c.drawCircle(x + w - 10f * d, y + 21f * d, 2.4f * d, p);
 
-        // Colorful mini photo card
-        p.setShader(new LinearGradient(x + 5f * d, y + 29f * d, x + w - 5f * d, y + 88f * d,
-                0xFF4F46E5, 0xFFEC4899, Shader.TileMode.CLAMP));
-        r.set(x + 5f * d, y + 29f * d, x + w - 5f * d, y + 88f * d);
-        c.drawRoundRect(r, 5f * d, 5f * d, p);
+        // Vibrant mini photo card
+        p.setShader(new LinearGradient(x + 5f * d, y + 29f * d, x + w - 5f * d, y + 90f * d,
+                new int[]{0xFF4F46E5, 0xFF9333EA, 0xFFEC4899},
+                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        r.set(x + 5f * d, y + 29f * d, x + w - 5f * d, y + 90f * d);
+        c.drawRoundRect(r, 6f * d, 6f * d, p);
         p.setShader(null);
 
-        // Action row below photo
-        p.setColor(0xBBFFFFFF);
-        c.drawCircle(x + 11f * d, y + 96f * d, 2.3f * d, p);
-        c.drawCircle(x + 19f * d, y + 96f * d, 2.3f * d, p);
-        c.drawCircle(x + 27f * d, y + 96f * d, 2.3f * d, p);
-        c.drawCircle(x + w - 11f * d, y + 96f * d, 2.3f * d, p);
+        // Action row
+        p.setColor(0xCCFFFFFF);
+        c.drawCircle(x + 11f * d, y + 98f * d, 2.3f * d, p);
+        c.drawCircle(x + 19f * d, y + 98f * d, 2.3f * d, p);
+        c.drawCircle(x + 27f * d, y + 98f * d, 2.3f * d, p);
+        c.drawCircle(x + w - 11f * d, y + 98f * d, 2.3f * d, p);
 
         if (!on) {
             drawBottomSheetSkeleton(c, x, y, w, h, 4);
         } else {
-            drawFlyoutSkeleton(c, x + w - 54f * d, y + 27f * d, 47f * d, 56f * d, 4, accent);
+            drawFlyoutSkeleton(c, x + w - 55f * d, y + 27f * d, 48f * d, 57f * d, 4, accent);
         }
     }
 
     private void drawProfileFollowScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF14151C, 0xFF101118, 0xFF0C0D12);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF151722, 0xFF10121A, 0xFF0B0D12);
         drawMiniNavBar(c, x, y, w, h, 4, accent);
 
-        // Avatar with gradient ring
-        p.setColor(accent);
-        c.drawCircle(x + 16f * d, y + 27f * d, 9.5f * d, p);
-        p.setColor(0xFFD1D5DB);
+        // Avatar with gradient story ring
+        p.setShader(new LinearGradient(x + 7f * d, y + 18f * d, x + 25f * d, y + 36f * d,
+                0xFFF59E0B, accent, Shader.TileMode.CLAMP));
+        c.drawCircle(x + 16f * d, y + 27f * d, 9.6f * d, p);
+        p.setShader(null);
+        p.setColor(0xFFD5DAE4);
         c.drawCircle(x + 16f * d, y + 27f * d, 7.6f * d, p);
 
         // Stats bars
         for (int i = 0; i < 3; i++) {
             float sx = x + 31f * d + i * 16.5f * d;
-            p.setColor(0xEEFFFFFF);
+            p.setColor(0xF0FFFFFF);
             r.set(sx, y + 22.5f * d, sx + 11f * d, y + 25.5f * d);
             c.drawRoundRect(r, 1.2f * d, 1.2f * d, p);
             p.setColor(MUTED);
@@ -685,37 +752,35 @@ final class PatchPreviewView extends View {
         // Following + Message buttons
         float btnL = x + 7f * d;
         float btnW = (w - 18f * d) * 0.5f;
-        p.setColor(on ? ((accent & 0x00FFFFFF) | 0x44000000) : DIM);
+        p.setColor(on ? ((accent & 0x00FFFFFF) | 0x48000000) : DIM);
         r.set(btnL, y + 41f * d, btnL + btnW, y + 52f * d);
-        c.drawRoundRect(r, 4f * d, 4f * d, p);
+        c.drawRoundRect(r, 4.5f * d, 4.5f * d, p);
         p.setColor(DIM);
         r.set(btnL + btnW + 4f * d, y + 41f * d, x + w - 7f * d, y + 52f * d);
-        c.drawRoundRect(r, 4f * d, 4f * d, p);
+        c.drawRoundRect(r, 4.5f * d, 4.5f * d, p);
 
         if (!on) {
             drawBottomSheetSkeleton(c, x, y, w, h, 4);
         } else {
-            drawFlyoutSkeleton(c, btnL, y + 55f * d, btnW + 8f * d, 52f * d, 4, accent);
+            drawFlyoutSkeleton(c, btnL, y + 56f * d, btnW + 9f * d, 52f * d, 4, accent);
         }
     }
 
     private void drawProfileCleanupScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF14151C, 0xFF101118, 0xFF0C0D12);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF151722, 0xFF10121A, 0xFF0B0D12);
         drawMiniNavBar(c, x, y, w, h, 4, accent);
 
-        // Header dots
         p.setColor(accent);
-        c.drawCircle(x + w - 20f * d, y + 18f * d, 2.5f * d, p);
-        p.setColor(0xEEFFFFFF);
-        c.drawCircle(x + w - 11f * d, y + 18f * d, 2.5f * d, p);
+        c.drawCircle(x + w - 20f * d, y + 18.5f * d, 2.5f * d, p);
+        p.setColor(0xF0FFFFFF);
+        c.drawCircle(x + w - 11f * d, y + 18.5f * d, 2.5f * d, p);
 
-        float ml = x + w - 56f * d;
-        float mw = 49f * d;
+        float ml = x + w - 57f * d;
+        float mw = 50f * d;
         float mh = on ? 46f * d : 88f * d;
-        drawFlyoutSkeleton(c, ml, y + 25f * d, mw, mh, 3, accent);
+        drawFlyoutSkeleton(c, ml, y + 25.5f * d, mw, mh, 3, accent);
 
         if (!on) {
-            // Extra duplicate rows highlighted at bottom in coral
             p.setColor(WARN_CORAL);
             for (int i = 0; i < 3; i++) {
                 float ry = y + 66f * d + i * 12f * d;
@@ -726,59 +791,74 @@ final class PatchPreviewView extends View {
     }
 
     private void drawRefreshPillScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF142228, 0xFF121822, 0xFF0C0E14);
-        // Mini post card behind
-        p.setColor(0x18FFFFFF);
-        r.set(x + 7f * d, y + 22f * d, x + w - 7f * d, y + 84f * d);
-        c.drawRoundRect(r, 6f * d, 6f * d, p);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF122634, 0xFF111A26, 0xFF0B0E14);
+        // Feed post preview card behind
+        p.setShader(new LinearGradient(x + 7f * d, y + 22f * d, x + w - 7f * d, y + 92f * d,
+                0x2A38BDF8, 0x18FFFFFF, Shader.TileMode.CLAMP));
+        r.set(x + 7f * d, y + 22f * d, x + w - 7f * d, y + 92f * d);
+        c.drawRoundRect(r, 7f * d, 7f * d, p);
+        p.setShader(null);
         drawMiniNavBar(c, x, y, w, h, 0, accent);
 
         if (!on) {
-            // Dimmed overlay + clunky centered popup
-            p.setColor(0x66000000);
+            // Heavy dimmed overlay + centered stock AlertDialog
+            p.setColor(0x70000000);
             c.drawRect(x, y, x + w, y + h, p);
-            r.set(x + 11f * d, y + h * 0.36f, x + w - 11f * d, y + h * 0.57f);
+            r.set(x + 11f * d, y + h * 0.35f, x + w - 11f * d, y + h * 0.58f);
             p.setColor(SHEET_BG);
-            c.drawRoundRect(r, 9f * d, 9f * d, p);
-            p.setColor(0xDDFFFFFF);
-            r.set(x + 18f * d, y + h * 0.41f, x + w - 22f * d, y + h * 0.44f);
+            c.drawRoundRect(r, 10f * d, 10f * d, p);
+            st.setStrokeWidth(0.8f * d);
+            st.setColor(0x28FFFFFF);
+            c.drawRoundRect(r, 10f * d, 10f * d, st);
+            p.setColor(0xE0FFFFFF);
+            r.set(x + 18f * d, y + h * 0.40f, x + w - 22f * d, y + h * 0.435f);
             c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
+            p.setColor(MUTED);
+            r.set(x + 18f * d, y + h * 0.46f, x + w - 30f * d, y + h * 0.485f);
+            c.drawRoundRect(r, 1.2f * d, 1.2f * d, p);
             p.setColor(WARN_CORAL);
-            r.set(x + w - 35f * d, y + h * 0.49f, x + w - 17f * d, y + h * 0.54f);
-            c.drawRoundRect(r, 3f * d, 3f * d, p);
+            r.set(x + w - 35f * d, y + h * 0.51f, x + w - 17f * d, y + h * 0.555f);
+            c.drawRoundRect(r, 3.5f * d, 3.5f * d, p);
         } else {
-            // Sleek floating frosted glass pill right above nav bar
-            float py = y + h - 41f * d;
-            float ph = 16.5f * d;
-            drawGlassPanel(c, x + 6f * d, py, w - 12f * d, ph, ph / 2f, true);
-            p.setColor(0xFFF1F5F9);
-            r.set(x + 12f * d, py + ph / 2f - 1.8f * d, x + w - 42f * d, py + ph / 2f + 1.8f * d);
-            c.drawRoundRect(r, 1.8f * d, 1.8f * d, p);
+            // Full navbar-width floating frosted glass pill right above the nav bar
+            float py = y + h - 41.5f * d;
+            float ph = 17.5f * d;
+            drawGlassPanel(c, x + 5f * d, py, w - 10f * d, ph, ph / 2f, true);
 
-            // Close circle button
-            p.setColor(0x33FFFFFF);
-            c.drawCircle(x + w - 32f * d, py + ph / 2f, 4.4f * d, p);
+            // "Refresh?" bar label
+            p.setColor(0xF1F5F9 | 0xFF000000);
+            r.set(x + 11.5f * d, py + ph / 2f - 1.7f * d, x + w - 41f * d, py + ph / 2f + 1.7f * d);
+            c.drawRoundRect(r, 1.7f * d, 1.7f * d, p);
 
-            // Checkmark pill button
+            // Dismiss X circle
+            float closeX = x + w - 31.5f * d;
+            float midY = py + ph / 2f;
+            p.setColor(0x30FFFFFF);
+            c.drawCircle(closeX, midY, 4.7f * d, p);
+            st.setStrokeWidth(1.05f * d);
+            st.setColor(0xE6FFFFFF);
+            c.drawLine(closeX - 1.7f * d, midY - 1.7f * d, closeX + 1.7f * d, midY + 1.7f * d, st);
+            c.drawLine(closeX + 1.7f * d, midY - 1.7f * d, closeX - 1.7f * d, midY + 1.7f * d, st);
+
+            // Cyan confirm pill with checkmark
             p.setColor(accent);
-            r.set(x + w - 25f * d, py + 3.2f * d, x + w - 9.5f * d, py + ph - 3.2f * d);
-            c.drawRoundRect(r, 5f * d, 5f * d, p);
-            st.setStrokeWidth(1.2f * d);
-            st.setColor(0xFFFFFFFF);
+            r.set(x + w - 24.5f * d, py + 3.2f * d, x + w - 8.5f * d, py + ph - 3.2f * d);
+            c.drawRoundRect(r, 5.5f * d, 5.5f * d, p);
+            st.setStrokeWidth(1.25f * d);
+            st.setColor(0xFF082F49);
             iconPath.reset();
-            iconPath.moveTo(x + w - 20f * d, py + ph / 2f);
-            iconPath.lineTo(x + w - 17.5f * d, py + ph / 2f + 2.2f * d);
-            iconPath.lineTo(x + w - 13.5f * d, py + ph / 2f - 2.2f * d);
+            iconPath.moveTo(x + w - 19.6f * d, midY + 0.1f * d);
+            iconPath.lineTo(x + w - 17.1f * d, midY + 2.3f * d);
+            iconPath.lineTo(x + w - 13.0f * d, midY - 2.2f * d);
             c.drawPath(iconPath, st);
         }
     }
 
     private void drawFeedSeekbarFixScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF1D2E28, 0xFF141D28, 0xFF0C0E14);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF1A322A, 0xFF131E2A, 0xFF0B0E14);
         drawMiniNavBar(c, x, y, w, h, 0, accent);
-        float bottom = y + h - 23f * d;
+        float bottom = y + h - 23.5f * d;
 
-        // Seekbar track + played fill
         p.setColor(0x44FFFFFF);
         r.set(x + 6f * d, bottom - 3.4f * d, x + w - 6f * d, bottom - 1.2f * d);
         c.drawRoundRect(r, 1.1f * d, 1.1f * d, p);
@@ -786,8 +866,8 @@ final class PatchPreviewView extends View {
         r.set(x + 6f * d, bottom - 3.4f * d, x + w * 0.58f, bottom - 1.2f * d);
         c.drawRoundRect(r, 1.1f * d, 1.1f * d, p);
 
-        // Tag (left) + Mute (right) buttons
-        p.setColor(0xCC242832);
+        // Tag (left) + Mute (right)
+        p.setColor(0xCC242938);
         c.drawCircle(x + 13f * d, bottom - 13f * d, 5f * d, p);
         c.drawCircle(x + w - 13f * d, bottom - 13f * d, 5f * d, p);
         p.setColor(0xFFFFFFFF);
@@ -795,55 +875,50 @@ final class PatchPreviewView extends View {
         c.drawCircle(x + w - 13f * d, bottom - 13f * d, 1.6f * d, p);
 
         if (!on) {
-            // Overlapping bubble + oversized misaligned seekbar toggle
             p.setColor(0xBB8B5CF6);
             c.drawCircle(x + 16f * d, bottom - 15f * d, 7.2f * d, p);
             p.setColor(WARN_CORAL);
             c.drawCircle(x + 30f * d, bottom - 13f * d, 6.2f * d, p);
         } else {
-            // Matched size seekbar toggle beside tag + bubble lifted cleanly above
             p.setColor(accent);
             c.drawCircle(x + 26f * d, bottom - 13f * d, 5f * d, p);
             p.setColor(0xFFFFFFFF);
             c.drawCircle(x + 26f * d, bottom - 13f * d, 1.7f * d, p);
 
             p.setColor(ACCENT_VIOLET);
-            c.drawCircle(x + 13f * d, bottom - 28f * d, 6.8f * d, p);
+            c.drawCircle(x + 13f * d, bottom - 28.5f * d, 6.8f * d, p);
             st.setStrokeWidth(1.1f * d);
             st.setColor(0xFFFFFFFF);
-            c.drawCircle(x + 13f * d, bottom - 28f * d, 6.8f * d, st);
+            c.drawCircle(x + 13f * d, bottom - 28.5f * d, 6.8f * d, st);
         }
     }
 
     private void drawExploreSearchBarScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF10131C, 0xFF0E1118, 0xFF0A0C12);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF101522, 0xFF0E121B, 0xFF0A0C12);
         drawMiniNavBar(c, x, y, w, h, 1, accent);
 
-        // Search bar at top
-        float sy = y + 17f * d;
-        float sh = on ? 15f * d : 10.5f * d;
+        float sy = y + 17.5f * d;
+        float sh = on ? 15.5f * d : 10.5f * d;
         float sr = on ? (sh / 2f) : 3f * d;
         float barRight = x + w - 21f * d;
 
         r.set(x + 6f * d, sy, barRight, sy + sh);
-        p.setColor(on ? 0xFF232734 : 0xFF1E212B);
+        p.setColor(on ? 0xFF222938 : 0xFF1D212C);
         c.drawRoundRect(r, sr, sr, p);
         if (on) {
-            st.setStrokeWidth(0.9f * d);
-            st.setColor((accent & 0x00FFFFFF) | 0x66000000);
+            st.setStrokeWidth(0.95f * d);
+            st.setColor((accent & 0x00FFFFFF) | 0x70000000);
             c.drawRoundRect(r, sr, sr, st);
         }
-        // Magnifying glass + placeholder text
         float midY = sy + sh / 2f;
         st.setStrokeWidth(1.1f * d);
         st.setColor(on ? accent : MUTED);
         c.drawCircle(x + 13f * d, midY - 0.5f * d, 2.2f * d, st);
         c.drawLine(x + 14.7f * d, midY + 1.2f * d, x + 16.4f * d, midY + 2.9f * d, st);
-        p.setColor(on ? 0xCCFFFFFF : MUTED);
+        p.setColor(on ? 0xD9FFFFFF : MUTED);
         r.set(x + 20f * d, midY - 1.4f * d, x + 46f * d, midY + 1.4f * d);
         c.drawRoundRect(r, 1.2f * d, 1.2f * d, p);
 
-        // Right bookmark/save icon: stray pill outline when Off, clean when On
         float bx = x + w - 12f * d;
         if (!on) {
             p.setColor(0x44F97316);
@@ -852,45 +927,53 @@ final class PatchPreviewView extends View {
             st.setColor(WARN_CORAL);
             c.drawCircle(bx, midY, 5.5f * d, st);
         }
-        p.setColor(0xEEFFFFFF);
+        p.setColor(0xF0FFFFFF);
         r.set(bx - 2.3f * d, midY - 3f * d, bx + 2.3f * d, midY + 3f * d);
         c.drawRoundRect(r, 0.8f * d, 0.8f * d, p);
 
-        // 3-column Explore photo grid
         int[] tiles = {0xFF3B82F6, 0xFFEC4899, 0xFF8B5CF6, 0xFF10B981, 0xFFF59E0B, 0xFF6366F1,
                 0xFF06B6D4, 0xFFF43F5E, 0xFF14B8A6};
         float gy = sy + sh + 7f * d;
-        float gap = 2f * d;
+        float gap = 2.2f * d;
         float tw = (w - 12f * d - gap * 2f) / 3f;
         float th = 26f * d;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
-                float tx = x + 6f * d + col * (tw + gap);
-                float ty = gy + row * (th + gap);
-                p.setColor((tiles[(row * 3 + col) % tiles.length] & 0x00FFFFFF) | 0x55000000);
-                r.set(tx, ty, tx + tw, ty + th);
-                c.drawRoundRect(r, 2.5f * d, 2.5f * d, p);
+                float txPos = x + 6f * d + col * (tw + gap);
+                float tyPos = gy + row * (th + gap);
+                int tc = tiles[(row * 3 + col) % tiles.length];
+                p.setShader(new LinearGradient(txPos, tyPos, txPos + tw, tyPos + th,
+                        (tc & 0x00FFFFFF) | 0x7A000000,
+                        (tc & 0x00FFFFFF) | 0x3D000000,
+                        Shader.TileMode.CLAMP));
+                r.set(txPos, tyPos, txPos + tw, tyPos + th);
+                c.drawRoundRect(r, 3f * d, 3f * d, p);
+                p.setShader(null);
             }
         }
     }
 
     private void drawFrostThemeScreen(Canvas c, float x, float y, float w, float h, boolean solid) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF3B245C, 0xFF1E3A5F, 0xFF0E1118);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF4C2878, 0xFF1E3F6B, 0xFF0D1119);
         drawMiniNavBar(c, x, y, w, h, 0, solid ? ACCENT_VIOLET : ACCENT_BLUE);
 
-        float ml = x + 9f * d;
-        float mw = w - 18f * d;
+        float ml = x + 8.5f * d;
+        float mw = w - 17f * d;
         float mt = y + 32f * d;
-        float mh = 72f * d;
-        drawGlassPanel(c, ml, mt, mw, mh, 10f * d, !solid);
+        float mh = 74f * d;
+        drawGlassPanel(c, ml, mt, mw, mh, 11f * d, !solid);
 
         for (int i = 0; i < 4; i++) {
-            float ry = mt + 13f * d + i * 14f * d;
+            float ry = mt + 13.5f * d + i * 14.5f * d;
             p.setColor(solid ? ACCENT_VIOLET : ACCENT_BLUE);
             c.drawCircle(ml + 10f * d, ry + 2f * d, 2.4f * d, p);
-            p.setColor(0xF1F5F9 | 0xFF000000);
-            r.set(ml + 16f * d, ry, ml + mw - 12f * d, ry + 3.8f * d);
+            p.setColor(0xFFF1F5F9);
+            r.set(ml + 16f * d, ry, ml + mw - 11f * d, ry + 3.8f * d);
             c.drawRoundRect(r, 1.8f * d, 1.8f * d, p);
+            if (i < 3) {
+                p.setColor(0x1CFFFFFF);
+                c.drawRect(ml + 16f * d, ry + 9f * d, ml + mw - 8f * d, ry + 9.6f * d, p);
+            }
         }
     }
 
@@ -900,9 +983,8 @@ final class PatchPreviewView extends View {
         p.setStyle(Paint.Style.FILL);
         p.setColor(SHEET_BG);
         r.set(x, sy, x + w, y + h);
-        c.drawRoundRect(r, 12f * d, 12f * d, p);
+        c.drawRoundRect(r, 13f * d, 13f * d, p);
 
-        // Handle bar
         p.setColor(0x66FFFFFF);
         r.set(x + w * 0.37f, sy + 5f * d, x + w * 0.63f, sy + 7f * d);
         c.drawRoundRect(r, 1f * d, 1f * d, p);
@@ -918,7 +1000,7 @@ final class PatchPreviewView extends View {
     }
 
     private void drawFlyoutSkeleton(Canvas c, float fl, float ft, float fw, float fh, int rows, int accent) {
-        drawGlassPanel(c, fl, ft, fw, fh, 8f * d, true);
+        drawGlassPanel(c, fl, ft, fw, fh, 9f * d, true);
         for (int i = 0; i < rows; i++) {
             float ry = ft + 8.5f * d + i * 12f * d;
             if (ry + 4f * d > ft + fh - 4f * d) break;
@@ -929,48 +1011,42 @@ final class PatchPreviewView extends View {
             c.drawRoundRect(r, 1.6f * d, 1.6f * d, p);
             if (i + 1 < rows && ry + 8.5f * d < ft + fh - 4f * d) {
                 p.setColor(0x1FFFFFFF);
-                c.drawRect(fl + 5f * d, ry + 7f * d, fl + fw - 5f * d, ry + 7.8f * d, p);
+                c.drawRect(fl + 5f * d, ry + 7f * d, fl + fw - 5f * d, ry + 7.7f * d, p);
             }
         }
     }
 
     private void drawActivityBubbleSizeScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF1F2D3A, 0xFF17222E, 0xFF0C1016);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF1D313F, 0xFF162432, 0xFF0C1016);
         drawMiniNavBar(c, x, y, w, h, 0, accent);
         float bottom = y + h - 24f * d;
 
-        // Subtle post action bar hint
         p.setColor(0x33FFFFFF);
         r.set(x + 7f * d, bottom - 3.5f * d, x + w - 7f * d, bottom - 1.5f * d);
         c.drawRoundRect(r, 1f * d, 1f * d, p);
 
-        // Tag & mute corner circles
-        p.setColor(0xAA242A34);
+        p.setColor(0xAA242A36);
         c.drawCircle(x + 12.5f * d, bottom - 12f * d, 4.4f * d, p);
         c.drawCircle(x + w - 12.5f * d, bottom - 12f * d, 4.4f * d, p);
 
-        // Activity bubble (avatar + tiny heart/repost badge) anchored bottom-left above tag button
-        float br = on ? 6.6f * d : 10.2f * d;
+        float br = on ? 6.4f * d : 10.6f * d;
         float bx = x + 9f * d + br;
         float by = bottom - 22f * d - br;
 
-        // Bubble ring & avatar
         p.setColor(on ? accent : ACCENT_VIOLET);
         c.drawCircle(bx, by, br, p);
         p.setColor(0xFFE5E7EB);
         c.drawCircle(bx, by, br * 0.72f, p);
 
-        // Heart/repost badge corner dot
         float badgeR = br * 0.40f;
         p.setColor(ACCENT_PINK);
         c.drawCircle(bx + br * 0.68f, by + br * 0.64f, badgeR, p);
-        st.setStrokeWidth(0.9f * d);
+        st.setStrokeWidth(0.95f * d);
         st.setColor(0xFF0E1118);
         c.drawCircle(bx + br * 0.68f, by + br * 0.64f, badgeR, st);
 
-        // Subtle scale indicator pill on ON screen
         if (on) {
-            drawGlassPanel(c, x + w - 34f * d, by - 6f * d, 27f * d, 11f * d, 5.5f * d, true);
+            drawGlassPanel(c, x + w - 34f * d, by - 6f * d, 27f * d, 12f * d, 6f * d, true);
             p.setColor(accent);
             r.set(x + w - 28f * d, by - 1.5f * d, x + w - 13f * d, by + 1.5f * d);
             c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
@@ -978,101 +1054,106 @@ final class PatchPreviewView extends View {
     }
 
     private void drawIosLikeAnimationScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF2B182E, 0xFF1A1526, 0xFF0C0E14);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF341834, 0xFF1A152B, 0xFF0B0E14);
         drawMiniNavBar(c, x, y, w, h, 0, accent);
 
-        // Post photo frame
         p.setShader(new LinearGradient(x + 6f * d, y + 26f * d, x + w - 6f * d, y + h - 34f * d,
-                0xFF282038, 0xFF191D2C, Shader.TileMode.CLAMP));
+                0xFF2C2040, 0xFF171C2E, Shader.TileMode.CLAMP));
         r.set(x + 6f * d, y + 26f * d, x + w - 6f * d, y + h - 34f * d);
-        c.drawRoundRect(r, 8f * d, 8f * d, p);
+        c.drawRoundRect(r, 8.5f * d, 8.5f * d, p);
         p.setShader(null);
 
-        float cx = on ? (x + w * 0.56f) : (x + w * 0.50f);
+        float cx = on ? (x + w * 0.54f) : (x + w * 0.50f);
         float cy = on ? (y + h * 0.42f) : (y + h * 0.48f);
-        float s = (on ? 17f : 14f) * d;
+        float s = (on ? 17.5f : 13.5f) * d;
 
         if (on) {
-            // Soft pink halo + subtle upward motion trail
-            p.setColor(0x28FF2E63);
-            c.drawCircle(cx, cy, s * 1.45f, p);
+            p.setShader(new RadialGradient(cx, cy, s * 1.85f,
+                    new int[]{0x4DFF2E63, 0x00FF2E63}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+            c.drawCircle(cx, cy, s * 1.85f, p);
+            p.setShader(null);
+
+            // Subtle upward motion trail & sparkles
             st.setStrokeWidth(1.1f * d);
-            st.setColor(0x55FF5E5B);
-            c.drawLine(cx - 5f * d, cy + s * 1.15f, cx - 5f * d, cy + s * 1.55f, st);
-            c.drawLine(cx + 4f * d, cy + s * 1.05f, cx + 4f * d, cy + s * 1.40f, st);
+            st.setColor(0x66FF5E5B);
+            c.drawLine(cx - 5f * d, cy + s * 1.1f, cx - 5f * d, cy + s * 1.55f, st);
+            c.drawLine(cx + 4.5f * d, cy + s * 1.0f, cx + 4.5f * d, cy + s * 1.42f, st);
+            p.setColor(0xCCFFFFFF);
+            c.drawCircle(cx - s * 1.05f, cy - s * 0.72f, 1.3f * d, p);
+            p.setColor(0xCCFDE047);
+            c.drawCircle(cx + s * 1.08f, cy - s * 0.38f, 1.1f * d, p);
         }
 
         int saved = c.save();
         c.translate(cx, cy);
         if (on) c.rotate(-12f);
 
-        iconPath.reset();
-        iconPath.moveTo(0f, s * 0.84f);
-        iconPath.cubicTo(-s * 1.16f, s * 0.16f, -s * 1.18f, -s * 0.78f, -s * 0.52f, -s * 0.82f);
-        iconPath.cubicTo(-s * 0.22f, -s * 0.84f, -s * 0.04f, -s * 0.62f, 0f, -s * 0.44f);
-        iconPath.cubicTo(s * 0.04f, -s * 0.62f, s * 0.22f, -s * 0.84f, s * 0.52f, -s * 0.82f);
-        iconPath.cubicTo(s * 1.18f, -s * 0.78f, s * 1.16f, s * 0.16f, 0f, s * 0.84f);
-        iconPath.close();
-
+        drawHeartPath(0f, 0f, s);
         p.setStyle(Paint.Style.FILL);
         if (on) {
-            p.setShader(new LinearGradient(-s * 0.5f, -s * 0.5f, s * 0.5f, s * 0.5f,
-                    new int[]{0xFFFF5E5B, 0xFFFF2E63, 0xFFD62976},
-                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            p.setShader(new LinearGradient(-s * 0.6f, -s * 0.7f, s * 0.6f, s * 0.7f,
+                    new int[]{0xFFFF755E, 0xFFFF2E63, 0xFFD62976},
+                    new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP));
         } else {
             p.setShader(null);
             p.setColor(0xDDFFFFFF);
         }
         c.drawPath(iconPath, p);
         p.setShader(null);
+
+        if (on) {
+            // Glossy top-left lobe specular glint
+            p.setColor(0x4DFFFFFF);
+            c.drawCircle(-s * 0.44f, -s * 0.34f, s * 0.16f, p);
+        }
         c.restoreToCount(saved);
     }
 
     private void drawOverlayBlurScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF1D2C26, 0xFF151C22, 0xFF0C0F13);
+        drawMediaBackdrop(c, x, y, w, h, 0xFF1D312B, 0xFF141E24, 0xFF0C0F14);
         drawMiniNavBar(c, x, y, w, h, 0, accent);
 
-        // Post media frame
         float top = y + 26f * d;
         float bottom = y + h - 34f * d;
         p.setShader(new LinearGradient(x + 6f * d, top, x + w - 6f * d, bottom,
-                on ? 0xFF283430 : 0xFF24432C, on ? 0xFF1A2226 : 0xFF16281F, Shader.TileMode.CLAMP));
+                on ? 0xFF2B3A35 : 0xFF264C32, on ? 0xFF1A2429 : 0xFF162B21, Shader.TileMode.CLAMP));
         r.set(x + 6f * d, top, x + w - 6f * d, bottom);
-        c.drawRoundRect(r, 8f * d, 8f * d, p);
+        c.drawRoundRect(r, 8.5f * d, 8.5f * d, p);
         p.setShader(null);
 
         if (on) {
-            // Soft frosted scrim overlay
-            p.setColor(0x5510141A);
-            c.drawRoundRect(r, 8f * d, 8f * d, p);
+            p.setColor(0x5A10151C);
+            c.drawRoundRect(r, 8.5f * d, 8.5f * d, p);
         }
 
         float cx = x + w * 0.5f;
         float cy = (top + bottom) * 0.5f;
 
         if (on) {
-            // Dead-centered rounded glass pill button
-            float pw = 56f * d;
-            float ph = 20f * d;
-            r.set(cx - pw * 0.5f, cy - ph * 0.5f, cx + pw * 0.5f, cy + ph * 0.5f);
-            p.setColor(0xC21D232B);
-            c.drawRoundRect(r, ph * 0.5f, ph * 0.5f, p);
-            st.setStrokeWidth(0.9f * d);
-            st.setColor(0x66FFFFFF);
-            c.drawRoundRect(r, ph * 0.5f, ph * 0.5f, st);
+            float pw = 58f * d;
+            float ph = 20.5f * d;
+            drawGlassPanel(c, cx - pw * 0.5f, cy - ph * 0.5f, pw, ph, ph * 0.5f, true);
 
-            // Replay dot + label bar
+            // Replay arc + play glyph
+            float iconCx = cx - pw * 0.28f;
             st.setStrokeWidth(1.2f * d);
             st.setColor(0xFFFFFFFF);
-            RectF arc = new RectF(cx - pw * 0.34f, cy - 3.6f * d, cx - pw * 0.21f, cy + 3.6f * d);
-            c.drawArc(arc, -50f, 270f, false, st);
+            arcRect.set(iconCx - 3.6f * d, cy - 3.6f * d, iconCx + 3.6f * d, cy + 3.6f * d);
+            c.drawArc(arcRect, -55f, 275f, false, st);
+            iconPath.reset();
+            iconPath.moveTo(iconCx - 0.9f * d, cy - 1.5f * d);
+            iconPath.lineTo(iconCx + 1.5f * d, cy);
+            iconPath.lineTo(iconCx - 0.9f * d, cy + 1.5f * d);
+            iconPath.close();
+            p.setColor(0xFFFFFFFF);
+            c.drawPath(iconPath, p);
+
             tx.setColor(0xFFFFFFFF);
             tx.setTextSize(6.2f * d);
             tx.setTextAlign(Paint.Align.CENTER);
-            c.drawText("Watch again", cx + 5f * d, cy + 2.2f * d, tx);
+            c.drawText("Watch again", cx + 6f * d, cy + 2.2f * d, tx);
             tx.setTextAlign(Paint.Align.LEFT);
         } else {
-            // Unstyled tiny plain text
             tx.setColor(0xBBFFFFFF);
             tx.setTextSize(5.2f * d);
             tx.setTextAlign(Paint.Align.CENTER);
