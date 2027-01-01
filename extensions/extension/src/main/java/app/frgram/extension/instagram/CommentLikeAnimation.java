@@ -463,13 +463,17 @@ public final class CommentLikeAnimation {
         return -1f;
     }
 
-    private static float findCommentSheetTopRawY(Activity activity, View likeBtn, float startRawY) {
-        float d = activity.getResources().getDisplayMetrics().density;
-        float vh = activity.getResources().getDisplayMetrics().heightPixels;
+    private static float[] findCommentSheetTopRightRaw(Activity activity, View likeBtn,
+                                                     float startRawX, float startRawY) {
+        android.util.DisplayMetrics dm = activity.getResources().getDisplayMetrics();
+        float d = dm.density;
+        float vw = dm.widthPixels;
+        float vh = dm.heightPixels;
         int[] loc = new int[2];
 
         float listTop = -1f;
         float sheetTop = -1f;
+        float sheetRight = vw;
         View sheetRoot = null;
 
         View cur = likeBtn;
@@ -485,6 +489,7 @@ public final class CommentLikeAnimation {
             }
             String cn = cur.getClass().getName();
             int ch = cur.getHeight();
+            int cw = cur.getWidth();
 
             if (ch >= Math.round(140f * d)) {
                 cur.getLocationOnScreen(loc);
@@ -497,17 +502,16 @@ public final class CommentLikeAnimation {
                     listTop = topY;
                 }
 
-                // Track the nearest non-fullscreen sheet root for header title lookup
                 boolean isSheet = name.contains("bottom_sheet") || name.contains("comment_thread")
                         || name.contains("layout_comment") || name.contains("comments_sheet")
                         || name.contains("sheet_container") || name.contains("modal_sheet")
                         || cn.contains("BottomSheet") || cn.contains("CommentSheet")
                         || cn.contains("CommentThread");
                 if (isSheet) {
-                    if (topY >= vh * 0.10f && topY < startRawY - 12f * d) {
-                        // Prefer the deepest (closest to button, highest Y) actual rounded sheet card
-                        if (topY > sheetTop) {
-                            sheetTop = topY;
+                    if (topY >= vh * 0.10f && topY < startRawY - 12f * d && topY > sheetTop) {
+                        sheetTop = topY;
+                        if (cw >= Math.round(vw * 0.7f)) {
+                            sheetRight = loc[0] + cw;
                         }
                     }
                     if (sheetRoot == null && topY <= vh * 0.55f) {
@@ -520,27 +524,26 @@ public final class CommentLikeAnimation {
             cur = (p instanceof View) ? (View) p : null;
         }
 
-        // Priority 1: exact "Comments" header text center inside the sheet
+        float targetX = Math.max(startRawX, sheetRight - 28f * d);
+        float targetY = -1f;
+
+        // Priority 1: top edge of the rounded sheet card (above the "Comments" header text)
         View searchRoot = sheetRoot != null ? sheetRoot : activity.findViewById(android.R.id.content);
-        if (searchRoot != null) {
-            float titleY = findCommentsTitleY(searchRoot, Math.max(vh * 0.65f, startRawY), vh * 0.08f, loc, 0);
-            if (titleY > 0f) {
-                return titleY;
-            }
+        float titleY = searchRoot != null
+                ? findCommentsTitleY(searchRoot, Math.max(vh * 0.65f, startRawY), vh * 0.08f, loc, 0)
+                : -1f;
+
+        if (sheetTop > 0f && (titleY <= 0f || sheetTop <= titleY)) {
+            targetY = sheetTop + 20f * d;
+        } else if (titleY > 0f) {
+            targetY = Math.max(vh * 0.08f, titleY - 18f * d);
+        } else if (listTop > 0f) {
+            targetY = Math.max(vh * 0.10f, listTop - 48f * d);
+        } else {
+            targetY = Math.max(vh * 0.30f, startRawY - vh * 0.30f);
         }
 
-        // Priority 2: actual rounded sheet container top + header offset
-        if (sheetTop > 0f) {
-            return sheetTop + 26f * d;
-        }
-
-        // Priority 3: top of comment list minus header height
-        if (listTop > 0f) {
-            return Math.max(vh * 0.12f, listTop - 28f * d);
-        }
-
-        // Priority 4: safe mid-upper fallback (never top of screen)
-        return Math.max(vh * 0.34f, startRawY - vh * 0.25f);
+        return new float[]{targetX, targetY};
     }
 
     private static void spawnCommentHearts(Activity activity, TouchState state,
@@ -563,17 +566,18 @@ public final class CommentLikeAnimation {
 
             int[] ovLoc = new int[2];
             ov.getLocationOnScreen(ovLoc);
+            float d = activity.getResources().getDisplayMetrics().density;
             float sx = startRawX - ovLoc[0];
             float sy = startRawY - ovLoc[1];
-            float burstRawY = findCommentSheetTopRawY(activity, likeBtn, startRawY);
-            float burstY = Math.max(36f * activity.getResources().getDisplayMetrics().density,
-                    burstRawY - ovLoc[1]);
+            float[] targetRaw = findCommentSheetTopRightRaw(activity, likeBtn, startRawX, startRawY);
+            float burstX = targetRaw[0] - ovLoc[0];
+            float burstY = Math.max(24f * d, targetRaw[1] - ovLoc[1]);
             if (likeBtn != null) {
                 try {
                     likeBtn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 } catch (Throwable ignored) {}
             }
-            ov.spawn(sx, sy, burstY, resolveColors(activity), !isLiking);
+            ov.spawn(sx, sy, burstX, burstY, resolveColors(activity), !isLiking);
         } catch (Throwable ignored) {}
     }
 
@@ -585,14 +589,16 @@ public final class CommentLikeAnimation {
         private static final class Burst {
             final float startX;
             final float startY;
+            final float burstX;
             final float burstY;
             final int[] colors;
             final boolean unlike;
             float progress;
 
-            Burst(float startX, float startY, float burstY, int[] colors, boolean unlike) {
+            Burst(float startX, float startY, float burstX, float burstY, int[] colors, boolean unlike) {
                 this.startX = startX;
                 this.startY = startY;
+                this.burstX = burstX;
                 this.burstY = burstY;
                 this.colors = colors;
                 this.unlike = unlike;
@@ -659,11 +665,11 @@ public final class CommentLikeAnimation {
             rightHalfPath.close();
         }
 
-        void spawn(float startX, float startY, float burstY, int[] colors, boolean unlike) {
+        void spawn(float startX, float startY, float burstX, float burstY, int[] colors, boolean unlike) {
             while (active.size() >= 4) {
                 active.remove(0);
             }
-            final Burst b = new Burst(startX, startY, burstY, colors, unlike);
+            final Burst b = new Burst(startX, startY, burstX, burstY, colors, unlike);
             active.add(b);
 
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
@@ -765,13 +771,13 @@ public final class CommentLikeAnimation {
 
         private void drawLikeClimbAndBurst(Canvas canvas, Burst b) {
             float t = b.progress;
-            float cx = b.startX;
 
             if (t < 0.64f) {
-                // Phase 1: fly straight vertically to the top of the comment sheet, growing smoothly
+                // Phase 1: fly smoothly to the top-right corner of the comment sheet, growing slowly
                 float p = t / 0.64f;
-                float moveP = p * (1.22f - 0.22f * p);
-                float cy = b.startY + (b.burstY - b.startY) * Math.min(1f, moveP);
+                float moveP = Math.min(1f, p * (1.22f - 0.22f * p));
+                float cx = b.startX + (b.burstX - b.startX) * moveP;
+                float cy = b.startY + (b.burstY - b.startY) * moveP;
                 float scale = 0.58f + 0.78f * p;
                 float alpha = Math.min(1f, p * 4.5f);
 
@@ -783,17 +789,17 @@ public final class CommentLikeAnimation {
                 canvas.drawPath(heartPath, heartPaint);
                 canvas.restoreToCount(saved);
             } else {
-                // Phase 2: hollow liquid burst straight out of the heart itself at top of comment sheet
+                // Phase 2: hollow liquid burst straight out of the heart at top-right corner of comment sheet
                 float p = (t - 0.64f) / 0.36f;
                 float scale = 1.36f + 0.16f * decel.getInterpolation(p);
                 float alpha = p < 0.72f ? 1f : Math.max(0f, 1f - ((p - 0.72f) / 0.28f));
-                drawHollowHeart(canvas, cx, b.burstY, scale, p, alpha);
+                drawHollowHeart(canvas, b.burstX, b.burstY, scale, p, alpha);
             }
         }
 
         private void drawUnlikeReformAndSplit(Canvas canvas, Burst b) {
             float t = b.progress;
-            float cx = b.startX;
+            float cx = b.burstX;
             float cy = b.burstY;
 
             if (t < 0.28f) {

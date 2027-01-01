@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.113] - 2027-01-01
+
+### Fixed
+- **Comment sheet top-right corner target**: Updated `findCommentSheetTopRightRaw()` so the heart flies all the way to the **top-right corner** of the rounded comment sheet card (above the `"Comments"` title text and aligned to the right corner edge) instead of stopping at the `"Comments"` row inside the sheet. Both like burst and unlike reform/split use that corner target, and unlike split halves continue falling to the bottom of the screen.
+
 ## [0.1.112] - 2027-01-01
 
 ### Fixed

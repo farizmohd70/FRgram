@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T12:48:14Z",
-  "description": "## [0.1.112](https://github.com/farizmohd70/FRgram/compare/v0.1.111...v0.1.112) (2027-01-01)\n\n### Fixed\n- **Comment sheet top target**: Fixed `findCommentSheetTopRawY()` previously picking the highest full-screen `bottom_sheet_container` at `y = 0` (making the heart fly to the top of the screen instead of the visible Comments sheet header). It now targets the `\"Comments\"` header band directly inside the rounded comment sheet card (with deepest sheet container and comment list top fallbacks).",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.112/patches-0.1.112.mpp",
+  "created_at": "2027-01-01T13:12:26Z",
+  "description": "## [0.1.113](https://github.com/farizmohd70/FRgram/compare/v0.1.112...v0.1.113) (2027-01-01)\n\n### Fixed\n- **Comment sheet top-right corner target**: Updated `findCommentSheetTopRightRaw()` so the heart flies all the way to the **top-right corner** of the rounded comment sheet card (above the `\"Comments\"` title text and aligned to the right corner edge) instead of stopping at the `\"Comments\"` row inside the sheet. Both like burst and unlike reform/split use that corner target, and unlike split halves continue falling to the bottom of the screen.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.113/patches-0.1.113.mpp",
   "signature_download_url": "",
-  "version": "0.1.112"
+  "version": "0.1.113"
 }
