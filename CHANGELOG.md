@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.111] - 2027-01-01
+
+### Fixed
+- **Comment like vs. unlike state detection**: Fixed `isButtonInLikedState()` falsely treating any non-null white/grey `ColorFilter` on dark-mode unliked comment hearts as "liked" (which caused both liking and unliking to play the unlike animation). It now checks chromatic `ColorFilter`s, selection/activation state, and Litho content descriptions with a `110ms` settle delay.
+
+### Changed
+- **Comment like & unlike travel**: Liking now flies straight vertically to the **top of the comment sheet** and pops with the hollow liquid burst. Unliking reforms from the reverse burst at the top of the comment sheet, splits into 2 halves, and **falls all the way to the bottom of the screen**.
+
 ## [0.1.110] - 2027-01-01
 
 ### Fixed

@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T12:17:56Z",
-  "description": "## [0.1.110](https://github.com/farizmohd70/FRgram/compare/v0.1.109...v0.1.110) (2027-01-01)\n\n### Fixed\n- **Comment like button detection**: Fixed comment hearts on Instagram 460 (including Reel comments) being missed by checking explicit `comment`+`like` IDs before `clips` exclusions, widening touch-target bounds to `76dp`, and supporting longer Litho/accessibility labels.\n\n### Changed\n- **Comment like & unlike animation**: Removed the bloom flower animation. Now uses the same heart-only hollow liquid burst as Stories scaled down to comment-heart size (`18dp`): liking flies straight vertically ~1 inch above the button, grows smoothly, and bursts; unliking reverses the hollow burst, cracks into 2 tiny halves, and drops them gently only near the button. Updated its preview canvas in FRgram settings.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.110/patches-0.1.110.mpp",
+  "created_at": "2027-01-01T12:33:36Z",
+  "description": "## [0.1.111](https://github.com/farizmohd70/FRgram/compare/v0.1.110...v0.1.111) (2027-01-01)\n\n### Fixed\n- **Comment like vs. unlike state detection**: Fixed `isButtonInLikedState()` falsely treating any non-null white/grey `ColorFilter` on dark-mode unliked comment hearts as \"liked\" (which caused both liking and unliking to play the unlike animation). It now checks chromatic `ColorFilter`s, selection/activation state, and Litho content descriptions with a `110ms` settle delay.\n\n### Changed\n- **Comment like & unlike travel**: Liking now flies straight vertically to the **top of the comment sheet** and pops with the hollow liquid burst. Unliking reforms from the reverse burst at the top of the comment sheet, splits into 2 halves, and **falls all the way to the bottom of the screen**.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.111/patches-0.1.111.mpp",
   "signature_download_url": "",
-  "version": "0.1.110"
+  "version": "0.1.111"
 }

@@ -10,7 +10,7 @@ private const val COMMENT_LIKE_ANIMATION_CLASS = "Lapp/frgram/extension/instagra
 @Suppress("unused")
 val commentLikeAnimationPatch = bytecodePatch(
     name = "Comment like animation",
-    description = "Small comment-sized heart rises ~1 inch above the comment like button and bursts with the same hollow liquid pop as Stories. Unliking reverses the burst, splits into 2 tiny halves, and drops them near the button. Comments only.",
+    description = "Liking a comment flies a small heart straight to the top of the comment sheet and pops it with a hollow liquid burst. Unliking reverses the burst at the top, splits into 2 halves, and falls to the bottom of the screen. Comments only.",
     default = true
 ) {
     category("Layout / Comments")
