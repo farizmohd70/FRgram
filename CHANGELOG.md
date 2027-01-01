@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.116] - 2027-01-01
+
+### Changed
+- **Comment heart 1s pause on PFP**: After arriving at (like) or reforming on (unlike) the corresponding comment author's PFP middle, the heart now stays solid on the PFP for **1 second** before bursting or cracking/splitting into 2 falling halves.
+
 ## [0.1.115] - 2027-01-01
 
 ### Changed

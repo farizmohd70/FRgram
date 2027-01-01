@@ -728,7 +728,7 @@ public final class CommentLikeAnimation {
             active.add(b);
 
             ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
-            anim.setDuration(unlike ? 1320L : 1080L);
+            anim.setDuration(unlike ? 2320L : 2080L);
             anim.addUpdateListener(a -> {
                 b.progress = (float) a.getAnimatedValue();
                 invalidate();
@@ -827,9 +827,9 @@ public final class CommentLikeAnimation {
         private void drawLikeClimbAndBurst(Canvas canvas, Burst b) {
             float t = b.progress;
 
-            if (t < 0.64f) {
-                // Phase 1: fly gracefully across from the comment heart to the author's PFP middle
-                float p = t / 0.64f;
+            if (t < 0.33f) {
+                // Phase 1 (~690ms): fly gracefully across from the comment heart to the author's PFP middle
+                float p = t / 0.33f;
                 float moveP = Math.min(1f, p * (1.22f - 0.22f * p));
                 float cx = b.startX + (b.burstX - b.startX) * moveP;
                 float arcY = -(float) Math.sin(moveP * Math.PI) * 22f * d;
@@ -844,9 +844,18 @@ public final class CommentLikeAnimation {
                 heartPaint.setAlpha(Math.round(alpha * 255f));
                 canvas.drawPath(heartPath, heartPaint);
                 canvas.restoreToCount(saved);
+            } else if (t < 0.81f) {
+                // Phase 2 (~1000ms): stay solid on the author's PFP middle for 1 second before bursting
+                heartPaint.setShadowLayer(4f * d, 0f, 1.5f * d, 0x33000000);
+                int saved = canvas.save();
+                canvas.translate(b.burstX, b.burstY);
+                canvas.scale(1.34f, 1.34f);
+                heartPaint.setAlpha(255);
+                canvas.drawPath(heartPath, heartPaint);
+                canvas.restoreToCount(saved);
             } else {
-                // Phase 2: hollow liquid burst straight out of the heart on the author's PFP middle
-                float p = (t - 0.64f) / 0.36f;
+                // Phase 3 (~390ms): hollow liquid burst straight out of the heart on the author's PFP middle
+                float p = (t - 0.81f) / 0.19f;
                 float scale = 1.34f + 0.16f * decel.getInterpolation(p);
                 float alpha = p < 0.72f ? 1f : Math.max(0f, 1f - ((p - 0.72f) / 0.28f));
                 drawHollowHeart(canvas, b.burstX, b.burstY, scale, p, alpha);
@@ -858,16 +867,25 @@ public final class CommentLikeAnimation {
             float cx = b.burstX;
             float cy = b.burstY;
 
-            if (t < 0.28f) {
-                // Phase 1: exact reverse hollow burst to reform the heart on the author's PFP middle
-                float p = t / 0.28f;
+            if (t < 0.16f) {
+                // Phase 1 (~370ms): exact reverse hollow burst to reform the heart on the author's PFP middle
+                float p = t / 0.16f;
                 float burstP = 1f - p;
                 float heartScale = 1.42f - 0.18f * decel.getInterpolation(p);
                 float heartAlpha = Math.min(1f, 0.15f + p * 1.25f);
                 drawHollowHeart(canvas, cx, cy, heartScale, burstP, heartAlpha);
+            } else if (t < 0.59f) {
+                // Phase 2 (~1000ms): stay solid on the author's PFP middle for 1 second before splitting
+                heartPaint.setShadowLayer(4f * d, 0f, 1.5f * d, 0x33000000);
+                int saved = canvas.save();
+                canvas.translate(cx, cy);
+                canvas.scale(1.24f, 1.24f);
+                heartPaint.setAlpha(255);
+                canvas.drawPath(heartPath, heartPaint);
+                canvas.restoreToCount(saved);
             } else {
-                // Phase 2 & 3: crack open & split into 2 halves, falling ALL the way to bottom of screen
-                float sp = (t - 0.28f) / 0.72f;
+                // Phase 3 (~950ms): crack open & split into 2 halves, falling ALL the way to bottom of screen
+                float sp = (t - 0.59f) / 0.41f;
                 float viewH = Math.max(getHeight(), 640f * d);
                 float fallDist = Math.max(viewH - cy + heartSize * 1.4f, viewH * 0.55f);
                 float sepL;
