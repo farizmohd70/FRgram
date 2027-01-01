@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: read
     steps:
       - uses: actions/checkout@v4
@@ -43,3 +43,24 @@ jobs:
             !**/*-sources.mpp
             !**/*-javadoc.mpp
           if-no-files-found: error
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep -oE 'version\s*=\s*"[^"]+"' patches/build.gradle.kts | head -n 1 | cut -d'"' -f2)
+          TAG="v${VERSION}"
+          MPP=$(find patches/build/libs -maxdepth 1 -name '*.mpp' ! -name '*-sources.mpp' ! -name '*-javadoc.mpp' | head -n 1)
+          if [ -z "$VERSION" ] || [ -z "$MPP" ]; then
+            echo "Missing VERSION ($VERSION) or MPP ($MPP)"
+            exit 1
+          fi
+          echo "Publishing $MPP as release $TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$MPP" --clobber
+          else
+            gh release create "$TAG" "$MPP" \
+              --title "FRgram Patches ${TAG}" \
+              --notes "Automated release of FRgram Patches ${TAG} (\`$(basename "$MPP")\`)." \
+              --latest
+          fi
