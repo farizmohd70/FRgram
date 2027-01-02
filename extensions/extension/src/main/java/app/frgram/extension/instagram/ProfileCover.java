@@ -428,6 +428,8 @@ public final class ProfileCover {
         private ProfileCoverPhoto photo;
         private ProfileTopFrost frost;
         private ProfileTabsPill pill;
+        private TextView titleView;
+        private TextView handleView;
         private int[] last = new int[0];
         private boolean avatarUsed;
         private boolean copying;
@@ -506,9 +508,9 @@ public final class ProfileCover {
             clear(content, 1);
             again |= room();
             name();
+            again |= headerHandle();
             again |= counts();
             again |= chip();
-            buttons();
             place();
             lookForPhoto();
             return again;
@@ -599,6 +601,126 @@ public final class ProfileCover {
                 name.setScaleX(scale);
                 name.setScaleY(scale);
             }
+        }
+
+        private boolean headerHandle() {
+            View nameView = in(row, NAME);
+            if (!(nameView instanceof TextView) || nameView.getVisibility() != View.VISIBLE) return false;
+            TextView title = findHeaderTitle(topBar);
+            if (title == null || TextUtils.isEmpty(title.getText())) return false;
+            if (titleView != title) {
+                Runnable prevUndo = undo.remove("titleAlpha");
+                if (prevUndo != null) prevUndo.run();
+                float ownAlpha = title.getAlpha();
+                undo.put("titleAlpha", () -> title.setAlpha(ownAlpha));
+                titleView = title;
+            }
+            float rest = topBarOver() ? topBar.getHeight() : 0f;
+            float scrollShare = Math.max(0f, Math.min(1f, (rest - appBar.getTop()) / (FROST_DP * density)));
+            if (titleView.getAlpha() != scrollShare) titleView.setAlpha(scrollShare);
+
+            // Walk up from NAME to the nearest vertical LinearLayout inside row/header
+            View child = nameView;
+            LinearLayout host = null;
+            for (ViewParent p = nameView.getParent(); p instanceof ViewGroup; p = p.getParent()) {
+                if (p instanceof LinearLayout && ((LinearLayout) p).getOrientation() == LinearLayout.VERTICAL) {
+                    host = (LinearLayout) p;
+                    break;
+                }
+                child = (View) p;
+                if (p == row || p == header) break;
+            }
+            if (host == null) return false;
+
+            boolean added = false;
+            if (handleView == null) {
+                TextView hv = new TextView(row.getContext());
+                hv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                hv.setTextColor(night ? 0xB8FFFFFF : 0xA6000000);
+                hv.setMaxLines(1);
+                hv.setEllipsize(TextUtils.TruncateAt.END);
+                hv.setIncludeFontPadding(false);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                int leftMargin = 0;
+                if (child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                    leftMargin = ((ViewGroup.MarginLayoutParams) child.getLayoutParams()).getMarginStart();
+                }
+                lp.setMarginStart(leftMargin);
+                lp.topMargin = Math.round(1.5f * density);
+                lp.bottomMargin = Math.round(2f * density);
+                hv.setPaddingRelative(nameView.getPaddingStart(), 0, nameView.getPaddingEnd(), 0);
+                hv.setLayoutParams(lp);
+                handleView = hv;
+            }
+
+            CharSequence label = title.getText();
+            if (!TextUtils.equals(handleView.getText(), label)) {
+                handleView.setText(label);
+            }
+            int expectedColor = night ? 0xB8FFFFFF : 0xA6000000;
+            if (handleView.getCurrentTextColor() != expectedColor) {
+                handleView.setTextColor(expectedColor);
+            }
+
+            int insertIdx = host.indexOfChild(child) + 1;
+            if (handleView.getParent() != host) {
+                if (handleView.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) handleView.getParent()).removeView(handleView);
+                }
+                if (insertIdx >= 0 && insertIdx <= host.getChildCount()) {
+                    host.addView(handleView, insertIdx);
+                } else {
+                    host.addView(handleView);
+                }
+                final TextView hvRef = handleView;
+                undo.put("handle", () -> {
+                    if (hvRef.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) hvRef.getParent()).removeView(hvRef);
+                    }
+                });
+                added = true;
+            }
+            return added;
+        }
+
+        private TextView findHeaderTitle(View bar) {
+            if (bar == null) return null;
+            int endId = id(bar, BAR_END);
+            String[] known = {
+                    "action_bar_title",
+                    "profile_action_bar_title",
+                    "action_bar_textview_title",
+                    "action_bar_large_title"
+            };
+            for (String name : known) {
+                View v = in(bar, name);
+                if (v instanceof TextView && v.getVisibility() == View.VISIBLE
+                        && !TextUtils.isEmpty(((TextView) v).getText())) {
+                    return (TextView) v;
+                }
+            }
+            if (!(bar instanceof ViewGroup)) return null;
+            ArrayDeque<View> queue = new ArrayDeque<>();
+            queue.add(bar);
+            while (!queue.isEmpty()) {
+                View v = queue.poll();
+                if (v == null || v.getVisibility() != View.VISIBLE) continue;
+                if (endId != 0 && v.getId() == endId) continue;
+                if (v instanceof TextView) {
+                    TextView tv = (TextView) v;
+                    if (!TextUtils.isEmpty(tv.getText()) && tv.getWidth() > 0 && tv.getHeight() > 0) {
+                        return tv;
+                    }
+                }
+                if (v instanceof ViewGroup) {
+                    ViewGroup g = (ViewGroup) v;
+                    for (int i = 0; i < g.getChildCount(); i++) {
+                        queue.add(g.getChildAt(i));
+                    }
+                }
+            }
+            return null;
         }
 
         private boolean counts() {
@@ -954,7 +1076,9 @@ public final class ProfileCover {
         void frame() {
             if (!appBar.isAttachedToWindow() || !root.isShown()) return;
             float rest = topBarOver() ? topBar.getHeight() : 0f;
-            if (frost != null) frost.show((rest - appBar.getTop()) / (FROST_DP * density));
+            float scrollShare = Math.max(0f, Math.min(1f, (rest - appBar.getTop()) / (FROST_DP * density)));
+            if (frost != null) frost.show(scrollShare);
+            if (titleView != null && titleView.getAlpha() != scrollShare) titleView.setAlpha(scrollShare);
             if (pill != null) dock();
             else if (frost != null) frost.melt(MELT_DP * density);
         }
@@ -992,6 +1116,8 @@ public final class ProfileCover {
             if (frost != null) frost.release();
             photo = null;
             frost = null;
+            titleView = null;
+            handleView = null;
             last = new int[0];
             settled = false;
             lookFrom = 0L;

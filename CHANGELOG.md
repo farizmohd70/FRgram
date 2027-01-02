@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.130] - 2027-01-02
+
+### Changed
+- **Cover photo on profiles**: Moved the top header ID/username from beside the back arrow to right under the display name (small `13sp`, subtly dimmed for clear readability). It smoothly fades back into the top bar as you scroll down.
+- **Cover photo on profiles**: Restored profile action buttons to Instagram's default style instead of custom pills.
+
 ## [0.1.129] - 2027-01-02
 
 ### Added
