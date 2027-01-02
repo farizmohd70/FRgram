@@ -52,6 +52,7 @@ import app.frgram.extension.instagram.HushGramRowFix;
 import app.frgram.extension.instagram.IosLikeAnimation;
 import app.frgram.extension.instagram.OverlayBlurFix;
 import app.frgram.extension.instagram.ProfileMenuCleanup;
+import app.frgram.extension.instagram.ReelAboveCommentsFix;
 import app.frgram.extension.instagram.ReelsLongPressFix;
 import app.frgram.extension.instagram.ReelsOverlayPositionFix;
 import app.frgram.extension.instagram.StoryFlyoutMenu;
@@ -63,7 +64,7 @@ import app.frgram.extension.instagram.TabBarHeightFix;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.118  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.119  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -197,6 +198,17 @@ public final class FrgramSettings {
                     ICON_HEART,
                     false,
                     "0.1.109"
+            ),
+            new Entry(
+                    "Comments",
+                    "Landscape Reels",
+                    "reel_above_comments_fix",
+                    "Fix comments under landscape reels",
+                    "Keep comments flush under landscape reels without bouncing, while keeping swipe-down normal",
+                    "Stabilizes HushGram's 'Move comments up to the reel' on landscape reels: tightens the settle delay, prevents the 3-move cutoff and overshoot bounce loop, and steps aside immediately when you actually drag the comments sheet downward.",
+                    ICON_BLUR_REPLAY,
+                    false,
+                    "0.1.119"
             ),
             new Entry(
                     "Feed",
@@ -356,6 +368,9 @@ public final class FrgramSettings {
         }
         if ("comment_like_animation".equals(e.key)) {
             return CommentLikeAnimation.isPatchInstalled();
+        }
+        if ("reel_above_comments_fix".equals(e.key)) {
+            return ReelAboveCommentsFix.isPatchInstalled();
         }
         if ("post_flyout_menu".equals(e.key)) {
             return StoryFlyoutMenu.isPostPatchInstalled();
@@ -1074,6 +1089,8 @@ public final class FrgramSettings {
                 checked = StoryLikeAnimation.isEnabled(context);
             } else if ("comment_like_animation".equals(e.key)) {
                 checked = CommentLikeAnimation.isEnabled(context);
+            } else if ("reel_above_comments_fix".equals(e.key)) {
+                checked = ReelAboveCommentsFix.isEnabled(context);
             } else if ("post_flyout_menu".equals(e.key)) {
                 checked = StoryFlyoutMenu.isPostEnabled(context);
             } else if ("profile_follow_flyout_menu".equals(e.key)) {
@@ -1111,6 +1128,8 @@ public final class FrgramSettings {
                     StoryLikeAnimation.setEnabled(context, isChecked);
                 } else if ("comment_like_animation".equals(e.key)) {
                     CommentLikeAnimation.setEnabled(context, isChecked);
+                } else if ("reel_above_comments_fix".equals(e.key)) {
+                    ReelAboveCommentsFix.setEnabled(context, isChecked);
                 } else if ("post_flyout_menu".equals(e.key)) {
                     StoryFlyoutMenu.setPostEnabled(context, isChecked);
                 } else if ("profile_follow_flyout_menu".equals(e.key)) {

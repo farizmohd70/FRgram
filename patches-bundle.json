@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T08:58:00Z",
-  "description": "## [0.1.118](https://github.com/farizmohd70/FRgram/compare/v0.1.117...v0.1.118) (2027-01-02)\n\n### Fixed\n- **Tab bar height showing thinner**: Stopped `TabBarHeightFix.applyNow()` from fighting HushGram's `TabBarGeometry` when `GlassTabBar` is hooked (which caused `emptyAbove` to absorb the extra height and crush the drawn glass pill). Added a direct hook on `TabBarGeometry.roomAboveTabs(II)I` so `Tall` and `Extra tall` visibly grow the glass pill itself instead of making it thinner.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.118/patches-0.1.118.mpp",
+  "created_at": "2027-01-02T09:37:00Z",
+  "description": "## [0.1.119](https://github.com/farizmohd70/FRgram/compare/v0.1.118...v0.1.119) (2027-01-02)\n\n### Added\n- **Fix comments under landscape reels**: Added a companion fix for HushGram's *Move comments up to the reel* so landscape reels stay flush and rock-still above the comments sheet without bouncing back down or clipping. Tightens the settle delay from `150ms` to `32ms`, prevents the 3-move cutoff and overshoot bounce loop, and detects real sheet swipe-downs (vs. scrolling comments) so dismissing behaves normally.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.119/patches-0.1.119.mpp",
   "signature_download_url": "",
-  "version": "0.1.118"
+  "version": "0.1.119"
 }

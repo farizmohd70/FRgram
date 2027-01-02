@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.119] - 2027-01-02
+
+### Added
+- **Fix comments under landscape reels**: Added a companion fix for HushGram's *Move comments up to the reel* so landscape reels stay flush and rock-still above the comments sheet without bouncing back down or clipping. Tightens the settle delay from `150ms` to `32ms`, prevents the 3-move cutoff and overshoot bounce loop, and detects real sheet swipe-downs (vs. scrolling comments) so dismissing behaves normally.
+
 ## [0.1.118] - 2027-01-02
 
 ### Fixed
