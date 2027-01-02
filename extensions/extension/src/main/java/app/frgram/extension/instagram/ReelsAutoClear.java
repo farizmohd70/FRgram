@@ -18,8 +18,6 @@ import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationHandler;
@@ -517,7 +515,6 @@ public final class ReelsAutoClear {
         return hit == null;
     }
 
-    @Nullable
     private static View landsOn(View view, float x, float y, int[] seen, int[] at, View[] topmost) {
         if (seen[0]++ >= MAX_VIEWS || view.getVisibility() != View.VISIBLE) return null;
         view.getLocationOnScreen(at);
@@ -576,7 +573,7 @@ public final class ReelsAutoClear {
         return handler;
     }
 
-    private static void watch(@Nullable Window window) {
+    private static void watch(Window window) {
         if (window == null || WRAPPED.containsKey(window)) return;
         Window.Callback inner = window.getCallback();
         if (inner == null) return;
@@ -591,11 +588,10 @@ public final class ReelsAutoClear {
         private float slop = -1f;
         private boolean following;
         private float downX, downY;
-        @Nullable private MotionEvent down;
-        @Nullable private MotionEvent up;
+        private MotionEvent down;
+        private MotionEvent up;
 
-        @Nullable
-        MotionEvent follow(MotionEvent event, boolean faded, Consumer<MotionEvent> replay) {
+            MotionEvent follow(MotionEvent event, boolean faded, Consumer<MotionEvent> replay) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     if (up != null && down != null && near(event)
@@ -736,12 +732,12 @@ public final class ReelsAutoClear {
     }
 
     private static final class Lifecycle implements Application.ActivityLifecycleCallbacks {
-        @Override public void onActivityResumed(@NonNull Activity activity) { resumed(activity); }
-        @Override public void onActivityPaused(@NonNull Activity activity) { paused(activity); }
-        @Override public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle state) {}
-        @Override public void onActivityStarted(@NonNull Activity activity) {}
-        @Override public void onActivityStopped(@NonNull Activity activity) {}
-        @Override public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle state) {}
-        @Override public void onActivityDestroyed(@NonNull Activity activity) {}
+        @Override public void onActivityResumed(Activity activity) { resumed(activity); }
+        @Override public void onActivityPaused(Activity activity) { paused(activity); }
+        @Override public void onActivityCreated(Activity activity, Bundle state) {}
+        @Override public void onActivityStarted(Activity activity) {}
+        @Override public void onActivityStopped(Activity activity) {}
+        @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+        @Override public void onActivityDestroyed(Activity activity) {}
     }
 }
