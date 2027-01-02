@@ -6,8 +6,15 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
 import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -443,6 +450,10 @@ public final class ProfileCover {
         private TextView handleTextView;
         private ImageView handleBadgeView;
         private float nameLiftPx;
+        private View backButton;
+        private View menuButton;
+        private LinearLayout actionColumn;
+        private String lastActionSig = "";
         private int[] last = new int[0];
         private boolean avatarUsed;
         private boolean copying;
@@ -522,6 +533,7 @@ public final class ProfileCover {
             again |= room();
             name();
             again |= headerHandle();
+            headerActions();
             again |= counts();
             again |= chip();
             buttons();
@@ -852,6 +864,295 @@ public final class ProfileCover {
                 }
             }
             return best;
+        }
+
+        private void headerActions() {
+            // 1. Back arrow: chevron-only SVG (no tail) inside blurred rounded bg
+            View back = findBackButton(topBar);
+            if (back != null && back != backButton) {
+                backButton = back;
+                ImageView backIv = findPrimaryImageView(back);
+                if (backIv != null) {
+                    Drawable ownDrawable = backIv.getDrawable();
+                    ImageView.ScaleType ownScale = backIv.getScaleType();
+                    ColorFilter ownFilter = backIv.getColorFilter();
+                    ColorStateList ownTint = backIv.getImageTintList();
+                    undo.put("backIcon", () -> {
+                        backIv.setImageDrawable(ownDrawable);
+                        backIv.setScaleType(ownScale);
+                        backIv.setColorFilter(ownFilter);
+                        backIv.setImageTintList(ownTint);
+                    });
+                    backIv.setImageTintList(null);
+                    backIv.setColorFilter(null);
+                    backIv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                    boolean dark = resolveDarkInkBg();
+                    backIv.setImageDrawable(new ChevronBackDrawable(dark ? Color.WHITE : 0xFF111827, density));
+                }
+                Drawable ownBackBg = back.getBackground();
+                undo.put("backBg", () -> back.setBackground(ownBackBg));
+                back.setBackground(new GlassCircleDrawable(back.getContext(), density, night));
+            } else if (backButton != null && backButton.getBackground() instanceof GlassCircleDrawable) {
+                ((GlassCircleDrawable) backButton.getBackground()).syncTheme();
+            }
+
+            // 2. Right action bar: keep 3-dot menu where it is (styled like post/reels menu button)
+            View endContainer = in(topBar, BAR_END);
+            if (!(endContainer instanceof ViewGroup)) return;
+            ViewGroup barEnd = (ViewGroup) endContainer;
+            View menu = findMenuButton(barEnd);
+            if (menu == null) return;
+
+            if (menu != menuButton) {
+                menuButton = menu;
+                ImageView menuIv = findPrimaryImageView(menu);
+                if (menuIv != null) {
+                    Drawable ownMenuDrawable = menuIv.getDrawable();
+                    ImageView.ScaleType ownMenuScale = menuIv.getScaleType();
+                    ColorFilter ownMenuFilter = menuIv.getColorFilter();
+                    ColorStateList ownMenuTint = menuIv.getImageTintList();
+                    undo.put("menuIcon", () -> {
+                        menuIv.setImageDrawable(ownMenuDrawable);
+                        menuIv.setScaleType(ownMenuScale);
+                        menuIv.setColorFilter(ownMenuFilter);
+                        menuIv.setImageTintList(ownMenuTint);
+                    });
+                    menuIv.setImageTintList(null);
+                    menuIv.setColorFilter(null);
+                    menuIv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                    boolean dark = resolveDarkInkBg();
+                    menuIv.setImageDrawable(new DotsMenuDrawable(dark ? Color.WHITE : 0xFF111827, density));
+                }
+                Drawable ownMenuBg = menu.getBackground();
+                undo.put("menuBg", () -> menu.setBackground(ownMenuBg));
+                menu.setBackground(new GlassCircleDrawable(menu.getContext(), density, night));
+            } else if (menuButton.getBackground() instanceof GlassCircleDrawable) {
+                ((GlassCircleDrawable) menuButton.getBackground()).syncTheme();
+            }
+
+            // 3. Collect other visible icon action buttons (skip 3-dot menu & text pills)
+            List<View> others = new ArrayList<>();
+            StringBuilder sig = new StringBuilder();
+            for (int i = 0; i < barEnd.getChildCount(); i++) {
+                View child = barEnd.getChildAt(i);
+                if (child == menu || child.getVisibility() != View.VISIBLE) continue;
+                // Skip non-icon text buttons (e.g. "Follow" pill button)
+                if (child instanceof TextView && !TextUtils.isEmpty(((TextView) child).getText())) continue;
+                ImageView iv = findPrimaryImageView(child);
+                if (iv == null || iv.getDrawable() == null) continue;
+                others.add(child);
+                sig.append(System.identityHashCode(child))
+                        .append(':')
+                        .append(System.identityHashCode(iv.getDrawable()))
+                        .append(':')
+                        .append(iv.getWidth())
+                        .append('x')
+                        .append(iv.getHeight())
+                        .append(';');
+            }
+
+            // Hide originals in place (keeps 3-dot menu anchored & avoids shifting layout)
+            for (View orig : others) {
+                if (!undo.containsKey(orig)) {
+                    float ownAlpha = orig.getAlpha();
+                    boolean ownClickable = orig.isClickable();
+                    boolean ownEnabled = orig.isEnabled();
+                    undo.put(orig, () -> {
+                        orig.setAlpha(ownAlpha);
+                        orig.setClickable(ownClickable);
+                        orig.setEnabled(ownEnabled);
+                    });
+                }
+                if (orig.getAlpha() != 0f) orig.setAlpha(0f);
+                if (orig.isClickable()) orig.setClickable(false);
+            }
+
+            // Build or rebuild floating vertical column when buttons/icons/visibility change
+            String newSig = sig.toString();
+            if (others.isEmpty()) {
+                if (actionColumn != null) {
+                    actionColumn.removeAllViews();
+                    actionColumn.setVisibility(View.GONE);
+                }
+                lastActionSig = newSig;
+                return;
+            }
+
+            if (actionColumn == null) {
+                LinearLayout col = new LinearLayout(root.getContext());
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.setClipChildren(false);
+                col.setClipToPadding(false);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.START);
+                int topBarIdx = root.indexOfChild(topBar);
+                if (topBarIdx >= 0) {
+                    root.addView(col, topBarIdx, lp);
+                } else {
+                    root.addView(col, lp);
+                }
+                actionColumn = col;
+                final LinearLayout colRef = col;
+                undo.put("actionCol", () -> {
+                    if (colRef.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) colRef.getParent()).removeView(colRef);
+                    }
+                });
+            }
+
+            if (!newSig.equals(lastActionSig)) {
+                lastActionSig = newSig;
+                actionColumn.removeAllViews();
+                int gapPx = Math.round(12f * density);
+                for (int i = 0; i < others.size(); i++) {
+                    final View orig = others.get(i);
+                    ImageView srcIv = findPrimaryImageView(orig);
+                    if (srcIv == null || srcIv.getDrawable() == null) continue;
+
+                    int w = srcIv.getWidth() > 0 ? srcIv.getWidth() : Math.round(24f * density);
+                    int h = srcIv.getHeight() > 0 ? srcIv.getHeight() : Math.round(24f * density);
+
+                    ImageView mirror = new ImageView(root.getContext());
+                    Drawable d = srcIv.getDrawable();
+                    Drawable.ConstantState cs = d.getConstantState();
+                    mirror.setImageDrawable(cs != null ? cs.newDrawable(srcIv.getResources()).mutate() : d);
+                    mirror.setScaleType(srcIv.getScaleType());
+                    mirror.setColorFilter(srcIv.getColorFilter());
+                    mirror.setImageTintList(srcIv.getImageTintList());
+                    mirror.setContentDescription(orig.getContentDescription() != null
+                            ? orig.getContentDescription() : srcIv.getContentDescription());
+                    mirror.setClickable(true);
+                    mirror.setFocusable(true);
+                    mirror.setOnClickListener(v -> {
+                        View target = findClickableTarget(orig, srcIv);
+                        if (target != null) {
+                            boolean wasEnabled = target.isEnabled();
+                            boolean wasClickable = target.isClickable();
+                            target.setEnabled(true);
+                            target.setClickable(true);
+                            target.performClick();
+                            target.setClickable(wasClickable);
+                            target.setEnabled(wasEnabled);
+                        }
+                    });
+
+                    LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(w, h);
+                    if (i < others.size() - 1) itemLp.bottomMargin = gapPx;
+                    actionColumn.addView(mirror, itemLp);
+                }
+            }
+
+            positionActionColumn();
+        }
+
+        private void positionActionColumn() {
+            if (actionColumn == null || menuButton == null || !menuButton.isShown()) return;
+            float rest = topBarOver() ? topBar.getHeight() : 0f;
+            float scrollShare = Math.max(0f, Math.min(1f, (rest - appBar.getTop()) / (FROST_DP * density)));
+
+            float colAlpha = 1f - scrollShare;
+            if (colAlpha <= 0.01f || actionColumn.getChildCount() == 0) {
+                if (actionColumn.getVisibility() != View.GONE) actionColumn.setVisibility(View.GONE);
+                return;
+            }
+            if (actionColumn.getVisibility() != View.VISIBLE) actionColumn.setVisibility(View.VISIBLE);
+            if (actionColumn.getAlpha() != colAlpha) actionColumn.setAlpha(colAlpha);
+
+            float menuCenterX = leftIn(menuButton, root) + menuButton.getWidth() / 2f;
+            float colW = actionColumn.getWidth();
+            float targetX = menuCenterX - colW / 2f;
+            float targetY = topIn(menuButton, root) + menuButton.getHeight() + Math.round(12f * density);
+            if (colW > 0f && actionColumn.getX() != targetX) actionColumn.setX(targetX);
+            if (actionColumn.getY() != targetY) actionColumn.setY(targetY);
+        }
+
+        private boolean resolveDarkInkBg() {
+            return FrostedGlassMenus.resolveDarkFrost(topBar.getContext(), night);
+        }
+
+        private View findBackButton(View bar) {
+            if (bar == null) return null;
+            String[] known = {
+                    "action_bar_button_back",
+                    "profile_action_bar_back_button",
+                    "back_button"
+            };
+            for (String n : known) {
+                View v = in(bar, n);
+                if (v != null && v.getVisibility() == View.VISIBLE) return v;
+            }
+            if (!(bar instanceof ViewGroup)) return null;
+            int endId = id(bar, BAR_END);
+            int maxLeft = Math.max(bar.getWidth() / 4, Math.round(72f * density));
+            View best = null;
+            int bestLeft = Integer.MAX_VALUE;
+            ArrayDeque<View> queue = new ArrayDeque<>();
+            queue.add(bar);
+            while (!queue.isEmpty()) {
+                View v = queue.poll();
+                if (v == null || v.getVisibility() != View.VISIBLE) continue;
+                if (endId != 0 && v.getId() == endId) continue;
+                if (v != bar && (v.isClickable() || v instanceof ImageView) && v.getWidth() > 0) {
+                    int left = Math.round(leftIn(v, bar));
+                    if (left <= maxLeft && findPrimaryImageView(v) != null && left < bestLeft) {
+                        bestLeft = left;
+                        best = v;
+                    }
+                }
+                if (v instanceof ViewGroup) {
+                    ViewGroup g = (ViewGroup) v;
+                    for (int i = 0; i < g.getChildCount(); i++) queue.add(g.getChildAt(i));
+                }
+            }
+            return best;
+        }
+
+        private View findMenuButton(ViewGroup barEnd) {
+            View rightmost = null;
+            int maxRight = Integer.MIN_VALUE;
+            for (int i = 0; i < barEnd.getChildCount(); i++) {
+                View child = barEnd.getChildAt(i);
+                if (child == null || child.getVisibility() != View.VISIBLE) continue;
+                CharSequence desc = child.getContentDescription();
+                if (desc != null) {
+                    String s = desc.toString().toLowerCase();
+                    if (s.contains("more") || s.contains("option") || s.contains("menu")) {
+                        return child;
+                    }
+                }
+                if (findPrimaryImageView(child) != null && child.getRight() > maxRight) {
+                    maxRight = child.getRight();
+                    rightmost = child;
+                }
+            }
+            return rightmost;
+        }
+
+        private ImageView findPrimaryImageView(View rootView) {
+            if (rootView instanceof ImageView) return (ImageView) rootView;
+            if (!(rootView instanceof ViewGroup)) return null;
+            ArrayDeque<View> queue = new ArrayDeque<>();
+            queue.add(rootView);
+            while (!queue.isEmpty()) {
+                View v = queue.poll();
+                if (v == null || v.getVisibility() != View.VISIBLE) continue;
+                if (v instanceof ImageView && ((ImageView) v).getDrawable() != null) {
+                    return (ImageView) v;
+                }
+                if (v instanceof ViewGroup) {
+                    ViewGroup g = (ViewGroup) v;
+                    for (int i = 0; i < g.getChildCount(); i++) queue.add(g.getChildAt(i));
+                }
+            }
+            return null;
+        }
+
+        private View findClickableTarget(View orig, ImageView srcIv) {
+            if (orig.hasOnClickListeners()) return orig;
+            if (srcIv != null && srcIv.hasOnClickListeners()) return srcIv;
+            return orig;
         }
 
         private boolean counts() {
@@ -1212,6 +1513,7 @@ public final class ProfileCover {
             if (titleView != null && titleView.getAlpha() != scrollShare) titleView.setAlpha(scrollShare);
             if (badgeView != null && badgeView.getAlpha() != scrollShare) badgeView.setAlpha(scrollShare);
             if (handleRow != null) positionHandle(in(row, NAME));
+            if (actionColumn != null) positionActionColumn();
             if (pill != null) dock();
             else if (frost != null) frost.melt(MELT_DP * density);
         }
@@ -1255,6 +1557,10 @@ public final class ProfileCover {
             handleTextView = null;
             handleBadgeView = null;
             nameLiftPx = 0f;
+            backButton = null;
+            menuButton = null;
+            actionColumn = null;
+            lastActionSig = "";
             last = new int[0];
             settled = false;
             lookFrom = 0L;
@@ -1303,5 +1609,157 @@ public final class ProfileCover {
                 setStroke(Math.max(1, Math.round(density * 0.7f)), night ? 0x33ffffff : 0x14000000);
             }
         }
+    }
+
+    /**
+     * Simple arrow-head-only chevron back icon (no tail), matching:
+     * viewBox="0 0 24 48", path d="M20 4 L4 24 L20 44", stroke-width="4", round cap/join.
+     */
+    private static final class ChevronBackDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final int intrinsicW;
+        private final int intrinsicH;
+
+        ChevronBackDrawable(int color, float density) {
+            this.intrinsicW = Math.round(10f * density);
+            this.intrinsicH = Math.round(20f * density);
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        public int getIntrinsicWidth() { return intrinsicW; }
+
+        @Override
+        public int getIntrinsicHeight() { return intrinsicH; }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            float scale = Math.min(b.width() / 24f, b.height() / 48f);
+            float ox = b.exactCenterX() - 12f * scale;
+            float oy = b.exactCenterY() - 24f * scale;
+            paint.setStrokeWidth(4f * scale);
+            path.reset();
+            path.moveTo(ox + 20f * scale, oy + 4f * scale);
+            path.lineTo(ox + 4f * scale, oy + 24f * scale);
+            path.lineTo(ox + 20f * scale, oy + 44f * scale);
+            canvas.drawPath(path, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /**
+     * Vertical 3-dot overflow menu icon matching post/reels menu buttons.
+     */
+    private static final class DotsMenuDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        private final int size;
+
+        DotsMenuDrawable(int color, float density) {
+            this.density = density;
+            this.size = Math.round(20f * density);
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        @Override
+        public int getIntrinsicWidth() { return size; }
+
+        @Override
+        public int getIntrinsicHeight() { return size; }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            float cx = b.exactCenterX();
+            float cy = b.exactCenterY();
+            float r = 1.65f * density;
+            float step = 5.4f * density;
+            canvas.drawCircle(cx, cy - step, r, paint);
+            canvas.drawCircle(cx, cy, r, paint);
+            canvas.drawCircle(cx, cy + step, r, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /**
+     * Blurred/frosted rounded circle background following the FRgram Menu theme.
+     */
+    private static final class GlassCircleDrawable extends Drawable {
+        private final Context context;
+        private final float density;
+        private final boolean night;
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF oval = new RectF();
+        private boolean dark;
+        private boolean solid;
+
+        GlassCircleDrawable(Context context, float density, boolean night) {
+            this.context = context;
+            this.density = density;
+            this.night = night;
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(Math.max(1f, 0.8f * density));
+            syncTheme();
+        }
+
+        void syncTheme() {
+            boolean newSolid = FrostedGlassMenus.isSolidTheme(context);
+            boolean newDark = FrostedGlassMenus.resolveDarkFrost(context, night);
+            if (newSolid != solid || newDark != dark) {
+                solid = newSolid;
+                dark = newDark;
+                invalidateSelf();
+            }
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            float d = Math.min(Math.min(b.width(), b.height()) - 4f * density, 36f * density);
+            if (d <= 0f) return;
+            float cx = b.exactCenterX();
+            float cy = b.exactCenterY();
+            oval.set(cx - d / 2f, cy - d / 2f, cx + d / 2f, cy + d / 2f);
+            float rad = d / 2f;
+
+            if (solid) {
+                fillPaint.setColor(FrostedGlassMenus.resolveSolidColor(context, dark));
+                canvas.drawRoundRect(oval, rad, rad, fillPaint);
+                rimPaint.setColor(dark ? 0x26FFFFFF : 0x1A000000);
+                canvas.drawRoundRect(oval, rad, rad, rimPaint);
+            } else {
+                // Soft frosted translucent tint + crisp rim highlight
+                fillPaint.setColor(dark ? 0x5E14161D : 0x80F5F6FA);
+                canvas.drawRoundRect(oval, rad, rad, fillPaint);
+                rimPaint.setColor(dark ? 0x42FFFFFF : 0x55FFFFFF);
+                canvas.drawRoundRect(oval, rad, rad, rimPaint);
+            }
+        }
+
+        @Override public void setAlpha(int alpha) {
+            fillPaint.setAlpha(alpha);
+            rimPaint.setAlpha(alpha);
+        }
+        @Override public void setColorFilter(ColorFilter cf) {
+            fillPaint.setColorFilter(cf);
+            rimPaint.setColorFilter(cf);
+        }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }

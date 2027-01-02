@@ -2,6 +2,13 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.134] - 2027-01-02
+
+### Changed
+- **Cover photo on profiles (header)**: Replaced the back arrow with a chevron-only arrowhead (`M20 4 L4 24 L20 44`, no tail) inside a frosted rounded pill background following your FRgram Menu theme.
+- **Cover photo on profiles (header)**: Styled the 3-dot overflow menu button to match posts/reels menu buttons inside a frosted rounded pill background, keeping it in place.
+- **Cover photo on profiles (header)**: Moved the other right-side action buttons into a floating vertical column directly beneath the 3-dot menu, center-aligned with even `12dp` spacing. Preserves original icons, sizes, and click actions, skips hidden buttons with no gaps, floats over the cover photo without pushing content down, and fades/hides together with the header on scroll.
+
 ## [0.1.133] - 2027-01-02
 
 ### Fixed

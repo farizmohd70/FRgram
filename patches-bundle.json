@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T14:22:00Z",
-  "description": "## [0.1.133](https://github.com/farizmohd70/FRgram/compare/v0.1.132...v0.1.133) (2027-01-02)\n\n### Fixed\n- **Cover photo on profiles**: Fixed the moved header ID/username not appearing under the display name when Instagram's header row isn't a vertical `LinearLayout`. It now attaches cleanly on the profile root overlay directly beneath the lifted display name and scrolls/fades smoothly with it.\n- **Cover photo on profiles**: Also moves the verified tick badge from the top bar right beside the username under the display name, fading both back into the top bar on scroll.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.133/patches-0.1.133.mpp",
+  "created_at": "2027-01-02T14:39:00Z",
+  "description": "## [0.1.134](https://github.com/farizmohd70/FRgram/compare/v0.1.133...v0.1.134) (2027-01-02)\n\n### Changed\n- **Cover photo on profiles (header)**: Replaced the back arrow with a chevron-only arrowhead (no tail) inside a frosted rounded pill background following your FRgram Menu theme.\n- **Cover photo on profiles (header)**: Styled the 3-dot overflow menu button to match posts/reels menu buttons inside a frosted rounded pill background, keeping it in place.\n- **Cover photo on profiles (header)**: Moved the other right-side action buttons into a floating vertical column directly beneath the 3-dot menu, center-aligned with even `12dp` spacing. Preserves original icons, sizes, and click actions, skips hidden buttons with no gaps, floats over the cover photo without pushing content down, and fades/hides together with the header on scroll.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.134/patches-0.1.134.mpp",
   "signature_download_url": "",
-  "version": "0.1.133"
+  "version": "0.1.134"
 }
