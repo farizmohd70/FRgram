@@ -81,7 +81,6 @@ final class PatchPreviewView extends View {
                 return ACCENT_BLUE;
             case "profile_cover":
             case "floating_profile_tabs":
-            case "reels_auto_clear":
                 return ACCENT_VIOLET;
             default:
                 return ACCENT_VIOLET;
@@ -460,9 +459,6 @@ final class PatchPreviewView extends View {
                 break;
             case "floating_profile_tabs":
                 drawFloatingProfileTabsScreen(c, x, y, w, h, on, accent);
-                break;
-            case "reels_auto_clear":
-                drawReelsAutoClearScreen(c, x, y, w, h, on, accent);
                 break;
             case "frost_theme":
                 drawFrostThemeScreen(c, x, y, w, h, on);
@@ -1609,57 +1605,5 @@ final class PatchPreviewView extends View {
             p.setColor(i == 0 ? accent : 0xBBFFFFFF);
             c.drawCircle(ix, py + ph * 0.5f, 3.3f * d, p);
         }
-    }
-
-    private void drawReelsAutoClearScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF1F2A44, 0xFF141826, 0xFF0A0C12);
-        // Subtle video frame subject
-        p.setColor(0x28FFFFFF);
-        c.drawCircle(x + w * 0.45f, y + h * 0.44f, 18f * d, p);
-        p.setColor(0x38FFFFFF);
-        c.drawCircle(x + w * 0.52f, y + h * 0.40f, 9f * d, p);
-
-        if (!on) {
-            // OFF: full clutter of buttons, caption, top bar & progress bar
-            p.setColor(0xBBFFFFFF);
-            for (int i = 0; i < 4; i++) {
-                float by = y + h * (0.42f + i * 0.11f);
-                c.drawCircle(x + w - 12f * d, by, 3.6f * d, p);
-            }
-            p.setColor(0xCCFFFFFF);
-            r.set(x + 8f * d, y + h - 28f * d, x + w * 0.62f, y + h - 22f * d);
-            c.drawRoundRect(r, 3f * d, 3f * d, p);
-            p.setColor(0x99FFFFFF);
-            r.set(x + 8f * d, y + h - 19f * d, x + w * 0.46f, y + h - 14f * d);
-            c.drawRoundRect(r, 2.5f * d, 2.5f * d, p);
-            p.setColor(0x55FFFFFF);
-            c.drawRect(x + 6f * d, y + h - 8f * d, x + w - 6f * d, y + h - 5.5f * d, p);
-            p.setColor(0xFFFFFFFF);
-            c.drawRect(x + 6f * d, y + h - 8f * d, x + w * 0.55f, y + h - 5.5f * d, p);
-            return;
-        }
-
-        // ON: faded clean reel with only progress line and subtle delay badge
-        p.setColor(0x22FFFFFF);
-        for (int i = 0; i < 4; i++) {
-            float by = y + h * (0.42f + i * 0.11f);
-            c.drawCircle(x + w - 12f * d, by, 3.6f * d, p);
-        }
-        p.setColor(0x55FFFFFF);
-        c.drawRect(x + 6f * d, y + h - 8f * d, x + w - 6f * d, y + h - 5.5f * d, p);
-        p.setColor(accent);
-        c.drawRect(x + 6f * d, y + h - 8f * d, x + w * 0.60f, y + h - 5.5f * d, p);
-
-        // Small frosted delay chip at top
-        r.set(x + 7f * d, y + 8f * d, x + 46f * d, y + 22f * d);
-        p.setColor(0x88161923);
-        c.drawRoundRect(r, 7f * d, 7f * d, p);
-        st.setColor(0x55FFFFFF);
-        st.setStrokeWidth(0.9f * d);
-        c.drawRoundRect(r, 7f * d, 7f * d, st);
-        p.setColor(0xFFFFFFFF);
-        c.drawCircle(x + 14.5f * d, y + 15f * d, 2.2f * d, p);
-        r.set(x + 20f * d, y + 13.4f * d, x + 40f * d, y + 16.6f * d);
-        c.drawRoundRect(r, 1.6f * d, 1.6f * d, p);
     }
 }

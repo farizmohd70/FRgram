@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.132] - 2027-01-02
+
+### Removed
+- **Reels clear themselves**: Removed the `Reels clear themselves` patch, extension, settings toggle, delay selector, icon, and preview.
+
 ## [0.1.131] - 2027-01-02
 
 ### Changed
