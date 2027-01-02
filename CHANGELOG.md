@@ -2,6 +2,18 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.121] - 2027-01-02
+
+### Added
+- **Card Posts**: New patch that shows each feed post as a rounded card with a blurred background taken from its photo or video. It has its own switch in FRgram Settings, on by default.
+
+### Changed
+- **Watch again**: A tap anywhere on the Watch again screen replays the reel in the feed instead of opening Reels.
+- **Flyout menus**: The post, Story and profile Following menus open and close with a smooth animation. The post menu opens from its button.
+
+### Fixed
+- **Feed scrolling**: Card Posts no longer fights HushGram's *Page dots on a pill* over carousel margins, and several background fixes now wait or slow down while the feed is scrolling.
+
 ## [0.1.119] - 2027-01-02
 
 ### Added

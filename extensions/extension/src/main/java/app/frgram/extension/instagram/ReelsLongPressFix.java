@@ -202,7 +202,7 @@ public final class ReelsLongPressFix {
 
     private static void tick(Activity activity) {
         try {
-            if (!isEnabled(activity)) return;
+            if (!isEnabled(activity) || FeedScroll.busy(activity)) return;
             State state = stateOf(activity);
             long now = SystemClock.uptimeMillis();
             ViewGroup overlay = findOverlay(activity);

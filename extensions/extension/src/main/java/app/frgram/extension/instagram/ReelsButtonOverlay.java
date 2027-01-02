@@ -140,6 +140,7 @@ public final class ReelsButtonOverlay {
 
     private static void tick(Activity activity) {
         try {
+            if (FeedScroll.busy(activity)) return;
             if (!ReelsLayoutPrefs.isEnabled()) {
                 clearAll(activity);
                 return;

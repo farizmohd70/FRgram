@@ -384,6 +384,8 @@ public final class FrostedGlassMenus {
         return !themeTag.equals(((FrostedSurfaceDrawable) bg).themeTag);
     }
 
+    private static boolean rescanQueued;
+
     private static void scanWindows(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         boolean doFlyouts = patchFlyouts && isFlyoutsEnabled(activity);
@@ -405,6 +407,17 @@ public final class FrostedGlassMenus {
             }
         }
 
+        if (FeedScroll.busy(activity)) {
+            // Not dropped: a popup's own list can count as scrolling while it opens.
+            if (!rescanQueued) {
+                rescanQueued = true;
+                MAIN.postDelayed(() -> {
+                    rescanQueued = false;
+                    scanWindows(activity);
+                }, 200L);
+            }
+            return;
+        }
         if (isInReelsSection(activity)) return;
 
         float density = activity.getResources().getDisplayMetrics().density;

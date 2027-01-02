@@ -44,6 +44,7 @@ import java.util.Map;
 
 import app.frgram.extension.instagram.ActivityBubbleSize;
 import app.frgram.extension.instagram.CommentLikeAnimation;
+import app.frgram.extension.instagram.CardPosts;
 import app.frgram.extension.instagram.ExploreSearchBarFix;
 import app.frgram.extension.instagram.FeedSeekbarFix;
 import app.frgram.extension.instagram.FrgramRefreshConfirm;
@@ -64,7 +65,7 @@ import app.frgram.extension.instagram.TabBarHeightFix;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.119  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.121  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -115,6 +116,17 @@ public final class FrgramSettings {
     }
 
     private static final Entry[] ENTRIES = {
+            new Entry(
+                    "Feed",
+                    "Card Posts",
+                    "card_posts",
+                    "Card Posts",
+                    "Show each post as a rounded card with a blurred background from its media",
+                    "Puts every full post (Home, profile, Explore, saved and linked posts) in a rounded card. The header and footer use a blurred copy of the post's photo or video. Reels are not changed. Applies in dark mode.",
+                    ICON_SLIDERS,
+                    false,
+                    "0.1.97"
+            ),
             new Entry(
                     "Reels",
                     "Row Buttons",
@@ -383,6 +395,9 @@ public final class FrgramSettings {
         }
         if ("ask_before_refresh".equals(e.key)) {
             return FrgramRefreshConfirm.isPatchInstalled();
+        }
+        if ("card_posts".equals(e.key)) {
+            return CardPosts.isPatchInstalled();
         }
         if ("activity_bubble_size".equals(e.key)) {
             return ActivityBubbleSize.isPatchInstalled();
@@ -1071,7 +1086,9 @@ public final class FrgramSettings {
 
             final Switch sw = new Switch(context);
             boolean checked;
-            if ("reels_row_enabled".equals(e.key)) {
+            if ("card_posts".equals(e.key)) {
+                checked = CardPosts.isEnabled(context);
+            } else if ("reels_row_enabled".equals(e.key)) {
                 checked = HushGramRowFix.isReelsRowFixEnabled(context);
             } else if ("reels_long_press_fix".equals(e.key)) {
                 checked = ReelsLongPressFix.isEnabled(context);
@@ -1112,7 +1129,9 @@ public final class FrgramSettings {
             styleSwitch(sw);
             sw.setOnCheckedChangeListener((button, isChecked) -> {
                 markEntryRead(e, unreadDot, row, 14);
-                if ("reels_row_enabled".equals(e.key)) {
+                if ("card_posts".equals(e.key)) {
+                    CardPosts.setEnabled(context, isChecked);
+                } else if ("reels_row_enabled".equals(e.key)) {
                     HushGramRowFix.setReelsRowFixEnabled(context, isChecked);
                 } else if ("reels_long_press_fix".equals(e.key)) {
                     ReelsLongPressFix.setEnabled(context, isChecked);

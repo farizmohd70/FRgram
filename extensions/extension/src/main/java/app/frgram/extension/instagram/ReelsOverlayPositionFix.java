@@ -176,6 +176,7 @@ public final class ReelsOverlayPositionFix {
 
     private static void apply(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (FeedScroll.busy(activity)) return;
 
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastApplyMs < 64L) return;

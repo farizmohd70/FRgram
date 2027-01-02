@@ -189,7 +189,6 @@ public final class HushGramRowFix {
     private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> prefCache =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.HashMap<String, Integer> resIdCache = new java.util.HashMap<>();
-    private static long lastStoryReplyMs;
     private static long lastRefreshDialogMs;
     private static long lastFlyoutAlignMs;
 
@@ -312,10 +311,17 @@ public final class HushGramRowFix {
             final View decor = activity.getWindow().getDecorView();
             ViewTreeObserver.OnPreDrawListener listener = () -> {
                 tick(activity);
-                return true;
+                if (!patchStoryReply) return true;
+                // Hold back a frame that would show Instagram's own bar, but never more than two in a row.
+                storyRestyles = applyStoryReplyUi(activity) ? storyRestyles + 1 : 0;
+                return storyRestyles == 0 || storyRestyles > 2;
             };
             decor.getViewTreeObserver().addOnPreDrawListener(listener);
             listeners.put(activity, listener);
+            if (patchStoryReply) {
+                storyLayoutChanged = true;
+                decor.getViewTreeObserver().addOnGlobalLayoutListener(STORY_LAYOUT);
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -326,6 +332,7 @@ public final class HushGramRowFix {
                 View decor = activity.getWindow().getDecorView();
                 if (decor.getViewTreeObserver().isAlive()) {
                     decor.getViewTreeObserver().removeOnPreDrawListener(listener);
+                    decor.getViewTreeObserver().removeOnGlobalLayoutListener(STORY_LAYOUT);
                 }
             }
         } catch (Throwable ignored) {}
@@ -336,7 +343,7 @@ public final class HushGramRowFix {
             boolean runSeekbar = patchSeekbar && isSeekbarStabilizerEnabled(activity);
             boolean runReelsRow = patchReelsRow && isReelsRowFixEnabled(activity);
 
-            if (runSeekbar || runReelsRow) {
+            if ((runSeekbar || runReelsRow) && !FeedScroll.busy(activity)) {
                 int pagerId = resId(activity, PAGER_ID);
                 int columnId = resId(activity, COLUMN_ID);
                 int authorId = resId(activity, AUTHOR_ID);
@@ -369,13 +376,6 @@ public final class HushGramRowFix {
                 }
             }
 
-            if (patchStoryReply) {
-                long nowMs = android.os.SystemClock.uptimeMillis();
-                if (nowMs - lastStoryReplyMs >= 200L) {
-                    lastStoryReplyMs = nowMs;
-                    applyStoryReplyUi(activity);
-                }
-            }
             if (patchRefreshPill) {
                 long nowMs = android.os.SystemClock.uptimeMillis();
                 if (nowMs - lastRefreshDialogMs >= 150L) {
@@ -1370,30 +1370,47 @@ public final class HushGramRowFix {
         }
     }
 
-    private static void applyStoryReplyUi(Activity activity) {
+    /** Every reply bar in the window: the story pager keeps one per neighbouring story. */
+    private static final List<java.lang.ref.WeakReference<View>> storyBoxes = new ArrayList<>();
+    private static boolean storyLayoutChanged = true;
+    private static int storyRestyles;
+    private static final ViewTreeObserver.OnGlobalLayoutListener STORY_LAYOUT = () -> storyLayoutChanged = true;
+
+    private static void findStoryBoxes(View v, int boxId, int oldBoxId) {
+        int id = v.getId();
+        if (id != View.NO_ID && (id == boxId || id == oldBoxId)) {
+            storyBoxes.add(new java.lang.ref.WeakReference<>(v));
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) findStoryBoxes(g.getChildAt(i), boxId, oldBoxId);
+        }
+    }
+
+    /** Says whether anything had to be restyled. */
+    private static boolean applyStoryReplyUi(Activity activity) {
         boolean enabled = isStoryMinimalReply(activity);
 
-        int boxId = resId(activity, STORY_BOX_ID);
-        int oldBoxId = resId(activity, STORY_OLD_BOX_ID);
-        if (boxId == 0 && oldBoxId == 0) return;
+        if (storyLayoutChanged) {
+            storyLayoutChanged = false;
+            storyBoxes.clear();
+            int boxId = resId(activity, STORY_BOX_ID);
+            int oldBoxId = resId(activity, STORY_OLD_BOX_ID);
+            if (boxId != 0 || oldBoxId != 0) {
+                findStoryBoxes(activity.getWindow().getDecorView(), boxId, oldBoxId);
+            }
+        }
 
-        View b1 = boxId != 0 ? activity.findViewById(boxId) : null;
-        View b2 = oldBoxId != 0 ? activity.findViewById(oldBoxId) : null;
-        boolean s1 = b1 != null && b1.isShown();
-        boolean s2 = b2 != null && b2.isShown();
-        if (!s1 && !s2) return;
-
-        List<View> boxes = new ArrayList<>(2);
-        if (s1) boxes.add(b1);
-        if (s2) boxes.add(b2);
-
-        for (View box : boxes) {
-            boolean typing = box.hasFocus() || hasFocusedEditText(box);
-            if (!enabled || typing) {
+        boolean changed = false;
+        for (java.lang.ref.WeakReference<View> reference : storyBoxes) {
+            View box = reference.get();
+            if (box == null) continue;
+            if (!enabled || hasFocusedEditText(box)) {
                 restoreStoryBox(box);
                 continue;
             }
-            stripBackgrounds(box);
+            changed |= stripBackgrounds(box);
             TextView msgText = findStoryMessageText(box);
             if (msgText == null) continue;
             if (!savedTexts.containsKey(msgText)) {
@@ -1403,9 +1420,15 @@ public final class HushGramRowFix {
             float targetSize = orig.textSizePx * 1.3f;
             if (Math.abs(msgText.getTextSize() - targetSize) > 0.5f) {
                 msgText.setTextSize(TypedValue.COMPLEX_UNIT_PX, targetSize);
+                changed = true;
             }
-            msgText.setTextColor(0x99FFFFFF);
-            msgText.setGravity(Gravity.CENTER_VERTICAL);
+            if (msgText.getCurrentTextColor() != 0x99FFFFFF) {
+                msgText.setTextColor(0x99FFFFFF);
+                changed = true;
+            }
+            if ((msgText.getGravity() & Gravity.VERTICAL_GRAVITY_MASK) != Gravity.CENTER_VERTICAL) {
+                msgText.setGravity(Gravity.CENTER_VERTICAL);
+            }
 
             Drawable[] cur = msgText.getCompoundDrawablesRelative();
             if (!(cur[0] instanceof StoryMessageIconDrawable)) {
@@ -1415,8 +1438,10 @@ public final class HushGramRowFix {
                 msgText.setCompoundDrawablesRelative(icon, null, null, null);
                 msgText.setCompoundDrawablePadding(Math.round(TypedValue.applyDimension(
                         TypedValue.COMPLEX_UNIT_DIP, 10, activity.getResources().getDisplayMetrics())));
+                changed = true;
             }
         }
+        return changed;
     }
 
     private static boolean hasFocusedEditText(View v) {
@@ -1429,7 +1454,8 @@ public final class HushGramRowFix {
         return false;
     }
 
-    private static void stripBackgrounds(View v) {
+    private static boolean stripBackgrounds(View v) {
+        boolean changed = v.getBackground() != null;
         if (v.getBackground() != null && !savedBackgrounds.containsKey(v)) {
             savedBackgrounds.put(v, v.getBackground());
         }
@@ -1439,9 +1465,10 @@ public final class HushGramRowFix {
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                stripBackgrounds(g.getChildAt(i));
+                changed |= stripBackgrounds(g.getChildAt(i));
             }
         }
+        return changed;
     }
 
     private static void restoreStoryBox(View v) {

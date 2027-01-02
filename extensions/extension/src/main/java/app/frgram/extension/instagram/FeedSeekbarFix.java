@@ -134,7 +134,7 @@ public final class FeedSeekbarFix {
     private static void applyFix(Activity activity, View root) {
         if (root == null) return;
         long now = SystemClock.uptimeMillis();
-        if (now - lastScanMs >= 200L) {
+        if (now - lastScanMs >= (FeedScroll.busy(activity) ? 600L : 200L)) {
             lastScanMs = now;
             ensureIds(activity);
             View content = activity.findViewById(android.R.id.content);

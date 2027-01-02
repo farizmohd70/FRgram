@@ -40,6 +40,7 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.animation.PathInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -711,6 +712,10 @@ public final class StoryFlyoutMenu {
         int screenW = decor.getWidth();
         int screenH = decor.getHeight();
 
+        // On post cards the Feed post menu lines up with the card's contents.
+        final boolean post = kind == KIND_POST;
+        final boolean onCard = post && CardPosts.isPatchInstalled() && CardPosts.isEnabled(activity)
+                && FrostedGlassMenus.resolveDarkFrost(activity, true);
         int menuW = Math.min(Math.round(228f * density), screenW - Math.round(28f * density));
         int maxH = Math.round(screenH * 0.65f);
         int effectiveMaxH = maxH;
@@ -721,6 +726,7 @@ public final class StoryFlyoutMenu {
         int topY = Math.round(88f * density);
         int leftX = screenW - xOffset - menuW;
         float pivotX = menuW;
+        float anchorY = 0f;
 
         if (kind == KIND_FOLLOW) {
             View followBtn = findFollowingButtonAnchor(activity);
@@ -755,6 +761,8 @@ public final class StoryFlyoutMenu {
                         && anchorRightMargin <= Math.round(48f * density)) {
                     xOffset = anchorRightMargin;
                 }
+                // Level with the card's contents: its 7dp side margin and 7dp inside that.
+                if (onCard) xOffset = Math.round(14f * density);
 
                 if (kind == KIND_POST && spaceBelow < estimatedH) {
                     // Post is low / half-visible: open neatly to the left of the menu button
@@ -771,6 +779,10 @@ public final class StoryFlyoutMenu {
                     }
                 }
                 leftX = screenW - xOffset - menuW;
+                if (post) {
+                    // It grows out of the button, wherever it ended up beside it.
+                    anchorY = aLoc[1] + anchor.getHeight() / 2f - topY;
+                }
             }
         }
 
@@ -780,7 +792,7 @@ public final class StoryFlyoutMenu {
         final int finalMaxH = effectiveMaxH;
 
         final boolean[] actionTriggered = new boolean[]{false};
-        final Dialog flyout = new Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar);
+        final FlyoutDialog flyout = new FlyoutDialog(activity);
         activeFlyout = new WeakReference<>(flyout);
 
         Window w = flyout.getWindow();
@@ -943,14 +955,26 @@ public final class StoryFlyoutMenu {
         });
 
         card.setPivotX(pivotX);
-        card.setPivotY(0f);
-        card.setScaleX(0.92f);
-        card.setScaleY(0.92f);
+        card.setPivotY(Math.max(0f, anchorY));
+        float from = 0.6f;
+        card.setScaleX(from);
+        card.setScaleY(from);
         card.setAlpha(0f);
+        flyout.leaving = card;
+        if (kind == KIND_STORY) flyout.onLeave = () -> hideStoryDim(true);
+        for (int i = 0; i < list.getChildCount(); i++) {
+            list.getChildAt(i).setAlpha(0f);
+            list.getChildAt(i).setTranslationY(-6f * density);
+        }
 
         flyout.setContentView(card, new ViewGroup.LayoutParams(menuW, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View v) { frostedBg.startLive(); }
+            @Override public void onViewAttachedToWindow(View v) {
+                // Redrawing the blur records the whole screen, so it waits until the menu has opened.
+                v.postDelayed(() -> {
+                    if (v.isAttachedToWindow() && !flyout.closing) frostedBg.startLive();
+                }, 320L);
+            }
             @Override public void onViewDetachedFromWindow(View v) { frostedBg.stopLive(); }
         });
         if (kind == KIND_STORY) {
@@ -962,7 +986,13 @@ public final class StoryFlyoutMenu {
             sheetRoot.setVisibility(View.INVISIBLE);
         }
         flyout.show();
-        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140L).start();
+        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260L)
+                .setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f)).start();
+        // The rows follow one another in, all done soon after the menu has its size.
+        for (int i = 0; i < list.getChildCount(); i++) {
+            list.getChildAt(i).animate().alpha(1f).translationY(0f)
+                    .setStartDelay(40L + Math.min(i, 12) * 12L).setDuration(160L).start();
+        }
     }
 
     private static void simulateTap(View target) {
@@ -992,6 +1022,45 @@ public final class StoryFlyoutMenu {
                 activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
             }
         } catch (Throwable ignored) {}
+    }
+
+    /** A flyout that can shrink back into its button before it goes. */
+    private static final class FlyoutDialog extends Dialog {
+        /** The view to animate out, or null to go at once. */
+        View leaving;
+        Runnable onLeave;
+        boolean closing;
+        private final Activity owner;
+
+        FlyoutDialog(Activity activity) {
+            super(activity, android.R.style.Theme_Translucent_NoTitleBar);
+            owner = activity;
+        }
+
+        @Override public void dismiss() {
+            View view = leaving;
+            if (view == null || !view.isAttachedToWindow() || owner.isFinishing() || owner.isDestroyed()) {
+                close();
+                return;
+            }
+            if (closing) return;
+            closing = true;
+            // The Story dim leaves with the menu, not after it.
+            if (onLeave != null) onLeave.run();
+            Window window = getWindow();
+            if (window != null) window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            view.animate().cancel();
+            view.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f).setStartDelay(0L).setDuration(140L)
+                    .setInterpolator(new PathInterpolator(0.3f, 0f, 1f, 1f)).start();
+            // Timed, not tied to the animation's end: that never comes if something cancels it.
+            view.postDelayed(this::close, 150L);
+        }
+
+        private void close() {
+            try {
+                super.dismiss();
+            } catch (Throwable ignored) {}
+        }
     }
 
     /**

@@ -12,6 +12,7 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
@@ -26,17 +27,21 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.SurfaceView;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -205,7 +210,97 @@ public final class OverlayBlurFix {
             };
             decor.getViewTreeObserver().addOnPreDrawListener(listener);
             watchers.put(activity, listener);
+            redirectTaps(activity);
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * A touch anywhere on a Watch again screen is handed to Instagram as a touch on the Watch again button.
+     * The whole gesture moves by the same amount, so a drag still scrolls the feed.
+     */
+    private static void redirectTaps(Activity activity) {
+        Window window = activity.getWindow();
+        Window.Callback original = window.getCallback();
+        if (original == null) return;
+        final float[] shift = new float[2];
+        final boolean[] shifting = new boolean[1];
+        window.setCallback((Window.Callback) Proxy.newProxyInstance(Window.Callback.class.getClassLoader(),
+                new Class<?>[]{Window.Callback.class}, (proxy, method, args) -> {
+                    MotionEvent moved = null;
+                    if (method.getName().equals("dispatchTouchEvent")) {
+                        try {
+                            MotionEvent event = (MotionEvent) args[0];
+                            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                                shifting[0] = isEnabled(activity)
+                                        && watchButtonShift(activity, event.getX(), event.getY(), shift);
+                            }
+                            if (shifting[0]) {
+                                moved = MotionEvent.obtain(event);
+                                moved.offsetLocation(shift[0], shift[1]);
+                                args = new Object[]{moved};
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    try {
+                        return method.invoke(original, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    } finally {
+                        if (moved != null) moved.recycle();
+                    }
+                }));
+    }
+
+    /** Fills [shift] when a touch at this point belongs on a Watch again button instead. */
+    private static boolean watchButtonShift(Activity activity, float x, float y, float[] shift) {
+        for (int i = 0; i < activeWatch.size(); i++) {
+            View button = activeWatch.get(i).get();
+            WatchState state = button != null ? watchStates.get(button) : null;
+            if (state == null || !isEffectivelyVisible(button)) continue;
+            View card = state.mediaRoot.get();
+            Rect area = new Rect();
+            Rect target = new Rect();
+            if (card == null || !card.getGlobalVisibleRect(area) || !area.contains((int) x, (int) y)
+                    || !button.getGlobalVisibleRect(target) || target.contains((int) x, (int) y)) {
+                continue;
+            }
+            // The bars over the feed, and the post's name and menu, keep their own taps.
+            View hit = clickableAt(activity.getWindow().getDecorView(), (int) x, (int) y);
+            if (hit != null && (!sharesBranch(card, hit) || inHeader(activity, hit))) continue;
+            shift[0] = target.exactCenterX() - x;
+            shift[1] = target.exactCenterY() - y;
+            return true;
+        }
+        return false;
+    }
+
+    /** The front-most clickable view at a point of the window. */
+    private static View clickableAt(View v, int x, int y) {
+        Rect r = new Rect();
+        if (v.getVisibility() != View.VISIBLE || !v.getGlobalVisibleRect(r) || !r.contains(x, y)) return null;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                View found = clickableAt(g.getChildAt(i), x, y);
+                if (found != null) return found;
+            }
+        }
+        return v.isClickable() ? v : null;
+    }
+
+    /** Whether one of the two holds the other. */
+    private static boolean sharesBranch(View a, View b) {
+        for (Object v = a; v instanceof View; v = ((View) v).getParent()) if (v == b) return true;
+        for (Object v = b; v instanceof View; v = ((View) v).getParent()) if (v == a) return true;
+        return false;
+    }
+
+    private static boolean inHeader(Activity activity, View v) {
+        int header = activity.getResources().getIdentifier("row_feed_profile_header", "id", activity.getPackageName());
+        for (Object p = v; header != 0 && p instanceof View; p = ((View) p).getParent()) {
+            if (((View) p).getId() == header) return true;
+        }
+        return false;
     }
 
     private static void detach(Activity activity) {
@@ -259,7 +354,7 @@ public final class OverlayBlurFix {
             }
 
             long now = SystemClock.uptimeMillis();
-            if (now - lastScanMs < SCAN_INTERVAL_MS) return cancelDraw;
+            if (now - lastScanMs < (FeedScroll.busy(activity) ? 500L : SCAN_INTERVAL_MS)) return cancelDraw;
             lastScanMs = now;
 
             ensureIds(activity);

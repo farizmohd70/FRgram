@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T09:37:00Z",
-  "description": "## [0.1.119](https://github.com/farizmohd70/FRgram/compare/v0.1.118...v0.1.119) (2027-01-02)\n\n### Added\n- **Fix comments under landscape reels**: Added a companion fix for HushGram's *Move comments up to the reel* so landscape reels stay flush and rock-still above the comments sheet without bouncing back down or clipping. Tightens the settle delay from `150ms` to `32ms`, prevents the 3-move cutoff and overshoot bounce loop, and detects real sheet swipe-downs (vs. scrolling comments) so dismissing behaves normally.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.119/patches-0.1.119.mpp",
+  "created_at": "2027-01-02T10:00:00Z",
+  "description": "## [0.1.121](https://github.com/farizmohd70/FRgram/compare/v0.1.119...v0.1.121) (2027-01-02)\n\n### Added\n- **Card Posts**: New patch that shows each feed post as a rounded card with a blurred background taken from its photo or video. It has its own switch in FRgram Settings, on by default.\n\n### Changed\n- **Watch again**: A tap anywhere on the Watch again screen replays the reel in the feed instead of opening Reels.\n- **Flyout menus**: The post, Story and profile Following menus open and close with a smooth animation. The post menu opens from its button.\n\n### Fixed\n- **Feed scrolling**: Card Posts no longer fights HushGram's *Page dots on a pill* over carousel margins, and several background fixes now wait or slow down while the feed is scrolling.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.121/patches-0.1.121.mpp",
   "signature_download_url": "",
-  "version": "0.1.119"
+  "version": "0.1.121"
 }

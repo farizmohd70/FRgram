@@ -158,6 +158,7 @@ public final class BurnInHeartFix {
 
     private static void tick(Activity activity) {
         try {
+            if (FeedScroll.busy(activity)) return;
             State state = stateOf(activity);
             if (!isEnabled(activity) || shouldDimHeartFromHushGram()) {
                 restoreState(state);

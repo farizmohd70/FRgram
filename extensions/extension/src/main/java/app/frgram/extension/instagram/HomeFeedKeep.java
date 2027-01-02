@@ -116,6 +116,9 @@ public final class HomeFeedKeep {
                 state = new HomeState();
                 states.put(activity, state);
             }
+            // It reads the place once the scroll has stopped.
+            if (FeedScroll.busy(activity) && state.wasShowing
+                    && SystemClock.uptimeMillis() > state.restoreUntilMs) return;
 
             boolean homeShowing = isHomeTabShowing(activity);
             ViewGroup list = homeShowing ? findHomeList(activity) : null;

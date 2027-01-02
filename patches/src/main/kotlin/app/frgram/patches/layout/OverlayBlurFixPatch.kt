@@ -12,7 +12,7 @@ private const val HUSHGRAM_WATCH_AGAIN_CLASS = "Lapp/hushgram/extension/instagra
 @Suppress("unused")
 val overlayBlurFixPatch = bytecodePatch(
     name = "Watch again & feedback blur",
-    description = "Styles the Watch again button as a centered themed pill with subtle post blur, keeps Watch again replaying inside the feed instead of opening Reels, and adds frosted background blur with bright readable text to Not interested and Don't suggest feedback screens.",
+    description = "Styles the Watch again button as a centered themed pill with subtle post blur, replays the reel in the feed, instead of opening Reels, on a tap anywhere on the Watch again screen, and adds frosted background blur with bright readable text to Not interested and Don't suggest feedback screens.",
     default = true
 ) {
     category("Feed")
@@ -27,27 +27,26 @@ val overlayBlurFixPatch = bytecodePatch(
             OVERLAY_BLUR_FIX_CLASS
         )
 
-        // Ensure HushGram's WatchAgain always replays directly inside the feed instead of
-        // navigating to the Reels viewer when Watch again is tapped.
-        // Bytecode check of classes39.dex confirmed:
-        //   wanted()Z                         -> true when "Watch again in the feed" is enabled
-        //   replayHere([BooleanSupplier])Z    -> returns wanted()
-        //   inFeed(I[, BooleanSupplier])Z     -> returns true when p0 != 0 OR wanted() is true
-        val watchAgain = mutableClassDefByOrNull(HUSHGRAM_WATCH_AGAIN_CLASS)
-        if (watchAgain != null) {
-            val forceTrue = """
-                const/4 v0, 0x1
-                return v0
-            """.trimIndent()
-            watchAgain.methods
-                .filter {
-                    it.returnType == "Z" &&
-                        it.implementation != null &&
-                        (it.name == "wanted" || it.name == "replayHere" || it.name == "inFeed")
-                }
-                .forEach { method ->
-                    method.addInstructions(0, forceTrue)
-                }
-        }
+    }
+
+    // After every other patch, so HushGram's own hooks are seen whichever ran first.
+    finalize {
+        replayWatchAgainHere()
+
+        // HushGram's switch for the same replay is held on while its patch is applied.
+        mutableClassDefByOrNull(HUSHGRAM_WATCH_AGAIN_CLASS)?.methods
+            ?.filter {
+                it.returnType == "Z" && it.implementation != null &&
+                    (it.name == "wanted" || it.name == "replayHere" || it.name == "inFeed")
+            }
+            ?.forEach {
+                it.addInstructions(
+                    0,
+                    """
+                        const/4 v0, 0x1
+                        return v0
+                    """.trimIndent(),
+                )
+            }
     }
 }

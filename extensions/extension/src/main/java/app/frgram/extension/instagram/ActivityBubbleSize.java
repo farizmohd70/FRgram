@@ -243,7 +243,7 @@ public final class ActivityBubbleSize {
                 }
             }
             long now = SystemClock.uptimeMillis();
-            if (now - lastScanMs < 140L) return;
+            if (now - lastScanMs < (FeedScroll.busy(activity) ? 400L : 140L)) return;
             lastScanMs = now;
 
             ensureIds(activity);
