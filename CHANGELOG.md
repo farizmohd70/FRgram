@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.118] - 2027-01-02
+
+### Fixed
+- **Tab bar height showing thinner**: Stopped `TabBarHeightFix.applyNow()` from fighting HushGram's `TabBarGeometry` when `GlassTabBar` is hooked (which caused `emptyAbove` to absorb the extra height and crush the drawn glass pill). Added a direct hook on `TabBarGeometry.roomAboveTabs(II)I` so `Tall` and `Extra tall` visibly grow the glass pill itself instead of making it thinner.
+
 ## [0.1.117] - 2027-01-02
 
 ### Added

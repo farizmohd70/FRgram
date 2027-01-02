@@ -76,6 +76,7 @@ public final class TabBarHeightFix {
 
     private static volatile boolean installed;
     private static volatile boolean patchInstalled;
+    private static volatile boolean hushGlassHooked;
     private static volatile Integer cachedMode;
     private static volatile Context appContext;
 
@@ -135,7 +136,13 @@ public final class TabBarHeightFix {
         Activity a = currentActivity.get();
         if (a != null && !a.isFinishing() && !a.isDestroyed()) {
             try {
-                a.runOnUiThread(() -> applyNow(a));
+                a.runOnUiThread(() -> {
+                    if (hushGlassHooked) {
+                        requestTabBarRefresh(a);
+                    } else {
+                        applyNow(a);
+                    }
+                });
             } catch (Throwable ignored) {}
         }
     }
@@ -155,6 +162,7 @@ public final class TabBarHeightFix {
      * Removes HushGram's broken 72dp / 80dp caps so Tall and Extra tall visibly increase height.
      */
     public static int overrideBarHeightPx(int originalPx, float density) {
+        hushGlassHooked = true;
         if (!patchInstalled || originalPx <= 0) return originalPx;
         int mode = getMode(appContext);
         if (mode == MODE_TALL) {
@@ -170,6 +178,7 @@ public final class TabBarHeightFix {
      * Direct hook target for HushGram's GlassTabBar.pillInsetPx(GlassHeight, int, int, float)int.
      */
     public static int overridePillInsetPx(int barHeightPx, int gapPx, float density) {
+        hushGlassHooked = true;
         if (!patchInstalled) return 0;
         int mode = getMode(appContext);
         if (mode != MODE_SLIM && mode != MODE_COMPACT) return 0;
@@ -178,6 +187,22 @@ public final class TabBarHeightFix {
         int insetDp = slim ? SLIM_INSET_DP : COMPACT_INSET_DP;
         int room = (barHeightPx - 2 * gapPx - Math.round(minDp * density)) / 2;
         return Math.max(0, Math.min(Math.round(insetDp * density), room));
+    }
+
+    /**
+     * Direct hook target for HushGram's TabBarGeometry.roomAboveTabs(int tallest, int space)int.
+     * When Tall or Extra tall is selected, returns 0 so TabBarGeometry does not dump the extra
+     * height into emptyAbove (which would keep the drawn glass pill unchanged or thinner).
+     */
+    public static int overrideRoomAboveTabs(int tallest, int space) {
+        hushGlassHooked = true;
+        if (patchInstalled) {
+            int mode = getMode(appContext);
+            if (mode == MODE_TALL || mode == MODE_EXTRA_TALL) {
+                return 0;
+            }
+        }
+        return tallest > 0 && tallest < space ? space - tallest : 0;
     }
 
     public static void install(Context context) {
@@ -313,9 +338,22 @@ public final class TabBarHeightFix {
         }
     }
 
+    private static void requestTabBarRefresh(Activity activity) {
+        try {
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            int tabId = activity.getResources().getIdentifier(
+                    TAB_BAR_ID, "id", activity.getPackageName());
+            View tabBar = tabId != 0 ? activity.findViewById(tabId) : null;
+            if (tabBar != null) {
+                tabBar.requestLayout();
+                tabBar.invalidate();
+            }
+        } catch (Throwable ignored) {}
+    }
+
     private static void applyNow(Activity activity) {
         try {
-            if (!patchInstalled || activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            if (hushGlassHooked || !patchInstalled || activity == null || activity.isFinishing() || activity.isDestroyed()) return;
             int tabId = activity.getResources().getIdentifier(
                     TAB_BAR_ID, "id", activity.getPackageName());
             View tabBar = tabId != 0 ? activity.findViewById(tabId) : null;
