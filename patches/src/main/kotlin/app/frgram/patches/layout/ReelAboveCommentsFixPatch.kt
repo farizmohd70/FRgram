@@ -16,8 +16,8 @@ private const val HUSH_REEL_ABOVE_COMMENTS = "Lapp/hushgram/extension/instagram/
 
 @Suppress("unused")
 val reelAboveCommentsFixPatch = bytecodePatch(
-    name = "Fix comments under landscape reels",
-    description = "Stabilizes HushGram's 'Move comments up to the reel' so landscape reels sit flush and still without bouncing back down or clipping, while keeping swipe-down dismiss normal.",
+    name = "Move comments up to the reel (FRgram)",
+    description = "Ports and fixes HushGram's 'Move comments up to the reel' for landscape videos, overriding HushGram's loop so the sheet sits flush on open, stays still on mute/reel taps, snaps back after slight pull-downs, and dismisses normally on full swipe-down.",
     default = true
 ) {
     category("Comments")
@@ -26,13 +26,30 @@ val reelAboveCommentsFixPatch = bytecodePatch(
     extendWith("extensions/extension.mpe")
 
     execute {
-        hookInstagramOnCreate("Fix comments under landscape reels", "install", FIX_CLASS)
+        hookInstagramOnCreate("Move comments up to the reel (FRgram)", "install", FIX_CLASS)
 
         val hush = mutableClassDefByOrNull(HUSH_REEL_ABOVE_COMMENTS) ?: return@execute
         for (method in hush.methods) {
             if (!AccessFlags.STATIC.isSet(method.accessFlags)) continue
             val params = method.parameterTypes.map(Any::toString)
             when {
+                method.name == "underReel" && method.returnType == "Z" && params.isEmpty() -> {
+                    // Disable HushGram's delayed loop when FRgram's port is active so only one
+                    // controller ever moves the comments sheet.
+                    method.addInstructions(
+                        0,
+                        """
+                        invoke-static {}, $FIX_CLASS->shouldSuppressHushLoop()Z
+                        move-result v0
+                        if-eqz v0, :frgram_allow_hush
+                        const/4 v0, 0x0
+                        return v0
+                        :frgram_allow_hush
+                        nop
+                        """.trimIndent()
+                    )
+                }
+
                 method.name == "touch"
                     && method.returnType == "V"
                     && params == listOf("Landroid/app/Activity;", "Landroid/view/MotionEvent;") -> {
@@ -74,8 +91,6 @@ val reelAboveCommentsFixPatch = bytecodePatch(
                 }
 
                 method.name == "settleLater" && method.returnType == "V" && params.isEmpty() -> {
-                    // Tighten SETTLE_MS from 150ms -> 32ms so the sheet snaps flush immediately
-                    // instead of visibly flashing a black gap on every layout pass.
                     val insns = method.implementation?.instructions?.toList() ?: continue
                     insns.forEachIndexed { idx, insn ->
                         if (insn.opcode == Opcode.CONST_WIDE_16

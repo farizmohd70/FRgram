@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.123] - 2027-01-02
+
+### Changed
+- **Move comments up to the reel (FRgram port & override)**: Now takes full ownership over moving comments flush under landscape reels and automatically suppresses HushGram's `underReel()` loop (you can also turn off *Move comments up to the reel* in HushGram settings). Locks alignment in a frame-level `OnPreDrawListener` before pixels render, removes the stale ratio guard that caused gap flashes on mute-button/reel taps, snaps back flush after slight accidental pull-downs, and still dismisses normally on full swipe-down.
+
 ## [0.1.122] - 2027-01-02
 
 ### Fixed
