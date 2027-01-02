@@ -598,6 +598,21 @@ public final class ProfileCover {
         private void liftAvatar() {
             View avatarGroup = findAvatarGroup();
             if (avatarGroup == null || !avatarGroup.isShown()) return;
+            // Ensure no parent container inside header/row/appBar clips the lifted PFP or story ring
+            for (ViewParent p = avatarGroup.getParent(); p instanceof ViewGroup; p = p.getParent()) {
+                ViewGroup vg = (ViewGroup) p;
+                if (vg.getClipChildren() || vg.getClipToPadding()) {
+                    boolean ownCC = vg.getClipChildren();
+                    boolean ownCP = vg.getClipToPadding();
+                    undo.putIfAbsent("clip_" + System.identityHashCode(vg), () -> {
+                        vg.setClipChildren(ownCC);
+                        vg.setClipToPadding(ownCP);
+                    });
+                    vg.setClipChildren(false);
+                    vg.setClipToPadding(false);
+                }
+                if (vg == appBar) break;
+            }
             float target = -Math.round(12f * density);
             if (!undo.containsKey("avatarLift")) {
                 float ownY = avatarGroup.getTranslationY();
@@ -960,8 +975,13 @@ public final class ProfileCover {
                     backIv.setImageDrawable(new ChevronBackDrawable(dark ? Color.WHITE : 0xFF111827, density));
                 }
                 Drawable ownBackBg = back.getBackground();
-                undo.put("backBg", () -> back.setBackground(ownBackBg));
+                float ownBackTx = back.getTranslationX();
+                undo.put("backBg", () -> {
+                    back.setBackground(ownBackBg);
+                    back.setTranslationX(ownBackTx);
+                });
                 back.setBackground(new GlassCircleDrawable(back.getContext(), density, night));
+                back.setTranslationX(ownBackTx + Math.round(10f * density));
             } else if (backButton != null && backButton.getBackground() instanceof GlassCircleDrawable) {
                 ((GlassCircleDrawable) backButton.getBackground()).syncTheme();
             }
@@ -994,8 +1014,13 @@ public final class ProfileCover {
                     menuIv.setImageDrawable(new DotsMenuDrawable(dark ? Color.WHITE : 0xFF111827, density));
                 }
                 Drawable ownMenuBg = menu.getBackground();
-                undo.put("menuBg", () -> menu.setBackground(ownMenuBg));
+                float ownMenuTx = menu.getTranslationX();
+                undo.put("menuBg", () -> {
+                    menu.setBackground(ownMenuBg);
+                    menu.setTranslationX(ownMenuTx);
+                });
                 menu.setBackground(new GlassCircleDrawable(menu.getContext(), density, night));
+                menu.setTranslationX(ownMenuTx - Math.round(10f * density));
             } else if (menuButton.getBackground() instanceof GlassCircleDrawable) {
                 ((GlassCircleDrawable) menuButton.getBackground()).syncTheme();
             }
@@ -1107,11 +1132,23 @@ public final class ProfileCover {
                         if (target != null) {
                             boolean wasEnabled = target.isEnabled();
                             boolean wasClickable = target.isClickable();
+                            float ownTx = target.getTranslationX();
+                            float ownTy = target.getTranslationY();
+                            int[] itemLoc = new int[2];
+                            int[] targetLoc = new int[2];
+                            v.getLocationOnScreen(itemLoc);
+                            target.getLocationOnScreen(targetLoc);
+                            target.setTranslationX(ownTx + (itemLoc[0] - targetLoc[0]));
+                            target.setTranslationY(ownTy + (itemLoc[1] - targetLoc[1]));
                             target.setEnabled(true);
                             target.setClickable(true);
                             target.performClick();
                             target.setClickable(wasClickable);
                             target.setEnabled(wasEnabled);
+                            v.postDelayed(() -> {
+                                target.setTranslationX(ownTx);
+                                target.setTranslationY(ownTy);
+                            }, 120L);
                         }
                     });
 

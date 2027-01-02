@@ -2,6 +2,13 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.137] - 2027-01-02
+
+### Fixed
+- **Cover photo on profiles (header)**: Anchored the 3rd button's dropdown menu (e.g. *Save profile picture*, *View profile picture*, *Copy username*) directly to its floating column position instead of the hidden top-bar slot.
+- **Cover photo on profiles (header)**: Added matching `10dp` side breathing room on both the left back chevron and right 3-dot menu button (with the vertical column staying center-aligned).
+- **Cover photo on profiles (header)**: Fixed top clipping on the lifted PFP and story ring by disabling clipping on all ancestor containers up to `appBar`.
+
 ## [0.1.136] - 2027-01-02
 
 ### Changed
