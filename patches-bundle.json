@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T15:46:00Z",
-  "description": "## [0.1.139](https://github.com/farizmohd70/FRgram/compare/v0.1.138...v0.1.139) (2027-01-02)\n\n### Fixed\n- **Cover photo on profiles (header)**: Fixed the back button circle being clipped on the left by unclipping ancestor containers up to `topBar` and insetting the rim stroke cleanly.\n- **Cover photo on profiles (header)**: Anchored the 3rd button's dropdown menu strictly to the **left** of the vertical button column (top-aligned with the tapped button) so it never covers any button below it.\n- **Cover photo on profiles (header)**: Added `@` prefix before the moved user ID/username under the display name.\n- **Cover photo on profiles (header)**: Upgraded all circular header buttons to render live Android 12+ GPU blur (`ProfileBackdrop`) with exact **FRgram Menu theme** tints and `LinearGradient` rim shaders, plus live icon contrast updates.\n- **Cover photo on profiles (header)**: Set matching left and right screen-edge side gaps to exactly `6dp`.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.139/patches-0.1.139.mpp",
+  "created_at": "2027-01-02T16:03:00Z",
+  "description": "## [0.1.140](https://github.com/farizmohd70/FRgram/compare/v0.1.139...v0.1.140) (2027-01-02)\n\n### Changed\n- **Cover photo on profiles**: Only **Follow** / **Follow back** buttons use the solid white pill style. **Following**, **Requested**, **Message**, and other action buttons now use the semi-transparent pill style.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.140/patches-0.1.140.mpp",
   "signature_download_url": "",
-  "version": "0.1.139"
+  "version": "0.1.140"
 }

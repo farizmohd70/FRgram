@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.140] - 2027-01-02
+
+### Changed
+- **Cover photo on profiles**: Only **Follow** / **Follow back** buttons use the solid white pill style. **Following**, **Requested**, **Message**, and other action buttons now use the semi-transparent pill style.
+
 ## [0.1.139] - 2027-01-02
 
 ### Fixed

@@ -1461,7 +1461,7 @@ public final class ProfileCover {
                 if (each.getVisibility() != View.VISIBLE || each.getWidth() <= 0) continue;
                 View button = button(each);
                 if (button == null) continue;
-                pill(button, first);
+                pill(button, first && isFollowActionButton(button));
                 first = false;
             }
             View ends = in(topBar, BAR_END);
@@ -1469,7 +1469,7 @@ public final class ProfileCover {
                 View whole = ((ViewGroup) ends).getChildAt(i);
                 View button = button(whole);
                 if (button instanceof TextView && !TextUtils.isEmpty(((TextView) button).getText())) {
-                    pill(button, true);
+                    pill(button, isFollowActionButton(button));
                     float over = topBar.getHeight() / 2f
                             - (topIn(button, topBar) - whole.getTranslationY() + button.getHeight() / 2f);
                     if (button.getHeight() > 0 && Math.abs(over) < 10f * density && whole.getTranslationY() != over) {
@@ -1478,6 +1478,33 @@ public final class ProfileCover {
                     }
                 }
             }
+        }
+
+        private boolean isFollowActionButton(View button) {
+            ArrayDeque<View> pending = new ArrayDeque<>();
+            pending.add(button);
+            while (!pending.isEmpty()) {
+                View next = pending.poll();
+                if (next instanceof TextView && next.getVisibility() == View.VISIBLE) {
+                    CharSequence cs = ((TextView) next).getText();
+                    if (!TextUtils.isEmpty(cs)) {
+                        String text = cs.toString().trim().toLowerCase();
+                        return "follow".equals(text) || "follow back".equals(text);
+                    }
+                }
+                if (next instanceof ViewGroup) {
+                    ViewGroup g = (ViewGroup) next;
+                    for (int i = 0; i < g.getChildCount(); i++) {
+                        pending.add(g.getChildAt(i));
+                    }
+                }
+            }
+            CharSequence desc = button.getContentDescription();
+            if (!TextUtils.isEmpty(desc)) {
+                String d = desc.toString().trim().toLowerCase();
+                return d.equals("follow") || d.startsWith("follow ");
+            }
+            return false;
         }
 
         private View button(View each) {
