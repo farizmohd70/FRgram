@@ -10,7 +10,6 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21s
 
 private const val FIX_CLASS = "Lapp/frgram/extension/instagram/ReelAboveCommentsFix;"
 private const val HUSH_REEL_ABOVE_COMMENTS = "Lapp/hushgram/extension/instagram/reels/ReelAboveComments;"
@@ -85,7 +84,7 @@ val reelAboveCommentsFixPatch = bytecodePatch(
                         ) {
                             method.replaceInstruction(
                                 idx,
-                                ImmutableInstruction21s(Opcode.CONST_WIDE_16, insn.registerA, 32)
+                                "const-wide/16 v${insn.registerA}, 0x20"
                             )
                         }
                     }
