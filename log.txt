@@ -1,0 +1,290 @@
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsButtonLayoutPatch.kt:43:16 'fun mutableClassDefByOrNull(classType: String): MutableClass?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsFullscreenExitPatch.kt:11:32 'fun bytecodePatch(name: String? = ..., description: String? = ..., default: Boolean = ..., block: BytecodePatchBuilder.() -> Unit = ...): BytecodePatch' is deprecated. Use patch(), which can use both bytecode and resources.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:93:30 'fun bytecodePatch(name: String? = ..., description: String? = ..., default: Boolean = ..., block: BytecodePatchBuilder.() -> Unit = ...): BytecodePatch' is deprecated. Use patch(), which can use both bytecode and resources.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:154:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:160:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:195:20 'fun classDefByOrNull(classType: String): ClassDef?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:228:18 'fun classDefByOrNull(classType: String): ClassDef?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:242:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:248:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:275:18 'fun classDefByOrNull(classType: String): ClassDef?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:283:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:313:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:323:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:335:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:347:18 'fun classDefByOrNull(classType: String): ClassDef?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:379:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:387:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:396:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:397:15 'fun classDefByOrNull(classType: String): ClassDef?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:402:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:410:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:423:19 'fun mutableClassDefBy(classType: String): MutableClass' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:526:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:533:19 'fun mutableClassDefBy(classType: String): MutableClass' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:583:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsLongPressFixPatch.kt:584:5 'fun mutableClassDefBy(classType: String): MutableClass' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsSheetLockPatch.kt:11:45 'fun bytecodePatch(name: String? = ..., description: String? = ..., default: Boolean = ..., block: BytecodePatchBuilder.() -> Unit = ...): BytecodePatch' is deprecated. Use patch(), which can use both bytecode and resources.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/ReelsSpeedHintPatch.kt:11:27 'fun bytecodePatch(name: String? = ..., description: String? = ..., default: Boolean = ..., block: BytecodePatchBuilder.() -> Unit = ...): BytecodePatch' is deprecated. Use patch(), which can use both bytecode and resources.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/StabilizeReelsSeekbarPatch.kt:9:52 'fun bytecodePatch(name: String? = ..., description: String? = ..., default: Boolean = ..., block: BytecodePatchBuilder.() -> Unit = ...): BytecodePatch' is deprecated. Use patch(), which can use both bytecode and resources.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/StoryFlyoutMenuPatch.kt:11:28 'fun bytecodePatch(name: String? = ..., description: String? = ..., default: Boolean = ..., block: BytecodePatchBuilder.() -> Unit = ...): BytecodePatch' is deprecated. Use patch(), which can use both bytecode and resources.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/StoryLikeAnimationPatch.kt:11:31 'fun bytecodePatch(name: String? = ..., description: String? = ..., default: Boolean = ..., block: BytecodePatchBuilder.() -> Unit = ...): BytecodePatch' is deprecated. Use patch(), which can use both bytecode and resources.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/TabBarHeightFixPatch.kt:15:28 'fun bytecodePatch(name: String? = ..., description: String? = ..., default: Boolean = ..., block: BytecodePatchBuilder.() -> Unit = ...): BytecodePatch' is deprecated. Use patch(), which can use both bytecode and resources.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/TabBarHeightFixPatch.kt:30:9 'fun mutableClassDefByOrNull(classType: String): MutableClass?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/TabBarHeightFixPatch.kt:67:9 'fun mutableClassDefByOrNull(classType: String): MutableClass?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/WatchAgainReplay.kt:37:14 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/layout/WatchAgainReplay.kt:80:19 'fun mutableClassDefBy(classType: String): MutableClass' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/settings/FrgramSettingsPatch.kt:26:27 'fun bytecodePatch(name: String? = ..., description: String? = ..., default: Boolean = ..., block: BytecodePatchBuilder.() -> Unit = ...): BytecodePatch' is deprecated. Use patch(), which can use both bytecode and resources.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/settings/FrgramSettingsPatch.kt:57:13 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/settings/FrgramSettingsPatch.kt:59:5 'fun classDefForEach(action: (ClassDef) -> Unit): Unit' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/settings/FrgramSettingsPatch.kt:86:9 'fun classDefByOrNull(classType: String): ClassDef?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/settings/FrgramSettingsPatch.kt:102:14 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/settings/FrgramSettingsPatch.kt:103:18 'fun mutableClassDefBy(classType: String): MutableClass' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/Constants.kt:25:18 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/Constants.kt:31:13 'fun classDefByOrNull(classType: String): ClassDef?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/Constants.kt:32:24 'fun mutableClassDefByOrNull(classType: String): MutableClass?' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:71:31 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:73:17 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:76:9 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:81:9 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:92:9 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:94:9 'fun classDefForEach(action: (ClassDef) -> Unit): Unit' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:103:9 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:105:9 'fun classDefForEach(action: (ClassDef) -> Unit): Unit' is deprecated. Use the global function.
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:171:17 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:178:17 'class BytecodePatchContext : PatchContext, Closeable' is deprecated. Patches do not need a context. Use the global functions, such as classDefBy().
+w: file:///home/runner/work/FRgram/FRgram/patches/src/main/kotlin/app/frgram/patches/shared/HushPortUtils.kt:179:22 'fun classDefByOrNull(classType: String): ClassDef?' is deprecated. Use the global function.
+
+> Task :extensions:extension:minifyReleaseWithR8
+> Task :extensions:extension:syncExtension
+> Task :patches:processResources
+> Task :patches:compileJava NO-SOURCE
+> Task :patches:classes
+> Task :patches:jar
+> Task :patches:desugarPatchesClasses
+> Task :patches:extractPatchesClasses
+> Task :patches:checkAndroidApi
+> Task :patches:buildAndroid
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798884033307.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/FRgram/FRgram/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 39s
+33 actionable tasks: 33 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.1/userguide/configuration_cache_enabling.html
+Archive:  apks/Instagram_460.0.0.45.74_APKPure.xapk
+ extracting: work/com.instagram.android.apk  
+CLI: https://github.com/MorpheApp/morphe-desktop/releases/download/v2.10.0/morphe-desktop-2.10.0-all.jar
+INFO: Applied: Hide ads
+INFO: Applied: Hide captions
+INFO: Applied: Hide comments
+INFO: Applied: Hide group buttons on the share sheet
+INFO: Applied: Hide highlights
+INFO: Applied: Hide lives in Reels
+INFO: Applied: Hide paid partnership Reels
+INFO: Applied: Hide posts when you block someone
+INFO: Applied: Hide profile banners
+INFO: Applied: Hide profile tabs
+INFO: Applied: Hide reels by caption words
+INFO: Applied: Hide reels with few views
+INFO: Applied: Hide reels you've seen
+INFO: Applied: Hide rows in Instagram's settings
+INFO: Applied: Hide suggested accounts in DMs
+INFO: Applied: Hide suggested accounts in Reels
+INFO: Applied: Hide suggested people on profiles
+INFO: Applied: Hide suggested posts
+INFO: Applied: Hide suggested stories
+INFO: Applied: Hide that you're typing
+INFO: Applied: Hide the 2x popup on Reels
+INFO: Applied: Hide the Community Standards reminder
+INFO: Applied: Hide the Explore grid
+INFO: Applied: Hide the Reels tab
+INFO: Applied: Hide the Repost button
+INFO: Applied: Hide the Share button
+INFO: Applied: Hide the Threads button
+INFO: Applied: Hide the audio icon on posts
+INFO: Applied: Hide the comment emoji row
+INFO: Applied: Hide the home feed
+INFO: Applied: Hide the line under names
+INFO: Applied: Hide the notes row
+INFO: Applied: Hide the reply box on stories
+INFO: Applied: Hide the search bar in Messages
+INFO: Applied: Hide your active status
+INFO: Applied: Hold for 2x on feed videos
+INFO: Applied: Home header text
+INFO: Applied: HushGram launch screen
+INFO: Applied: HushGram settings
+INFO: Applied: Jump a profile's posts to a date
+INFO: Applied: Keep HDR on photo uploads
+INFO: Applied: Keep HDR on video uploads
+INFO: Applied: Keep Home's top bar
+INFO: Applied: Keep Reels auto scroll on
+INFO: Applied: Keep a seek bar on Reels
+INFO: Applied: Keep in chat
+INFO: Applied: Keep online history
+INFO: Applied: Keep photo locations from Instagram
+INFO: Applied: Keep playing in the background
+INFO: Applied: Keep stories playing while zooming
+INFO: Applied: Keep story buttons below the story
+INFO: Applied: Keep story viewers
+INFO: Applied: Keep the Reels top bar
+INFO: Applied: Keep the reel speed
+INFO: Applied: Keep the tab bar on a reel's profile
+INFO: Applied: Keep the tab bar on reel links
+INFO: Applied: Keep your place in Home
+INFO: Applied: Let the screen sleep when a reel stops
+INFO: Applied: Lock your messages
+INFO: Applied: Long press to zoom
+INFO: Applied: Loop a story
+INFO: Applied: Map button on Search
+INFO: Applied: Mark one-time photos and videos
+INFO: Applied: Message box buttons
+INFO: Applied: Minimal Story reply bar
+INFO: Applied: Move Reels 2x speed hint
+INFO: Applied: Move Reels fullscreen exit button
+INFO: Applied: Open comment GIFs full screen
+INFO: Applied: Open comments without the keyboard
+INFO: Applied: Open links in external browser
+INFO: Applied: Open reel links on that reel
+INFO: Applied: Phone layout on big screens
+INFO: Applied: Pick the app icon
+INFO: Applied: Pinch to zoom on Reels
+INFO: Applied: Post flyout menu
+INFO: Applied: Preview chats
+INFO: Applied: Primary and General tabs
+INFO: Applied: Profile Following flyout
+INFO: Applied: Profile posts as a list
+INFO: Applied: Read messages without the seen receipt
+INFO: Applied: Record calls
+INFO: Applied: Reels long-press floating buttons
+INFO: Applied: Reels on Home below the name
+INFO: Applied: Remove build expired popup
+INFO: Applied: Remove the advertising ID
+INFO: Applied: Remove the empty space at the bottom
+INFO: Applied: Restore trust on re-signed builds
+INFO: Applied: Resume long videos
+INFO: Applied: Rounded Explore search bar
+INFO: Applied: Rounded post corners
+INFO: Applied: Run without Play services
+INFO: Applied: Sanitize sharing links
+INFO: Applied: Save chat photos and videos
+INFO: Applied: Save comment photo
+INFO: Applied: Save in the post menu
+INFO: Applied: Save profile picture
+INFO: Applied: Saved on your profile
+INFO: Applied: Search blocked accounts
+INFO: Applied: Search comments
+INFO: Applied: See who a story mentions
+INFO: Applied: Seek bar on feed videos
+INFO: Applied: Seek bar on stories
+INFO: Applied: Select all in Your activity
+INFO: Applied: Sent follow requests
+INFO: Applied: Shorter Active now
+INFO: Applied: Show a post's exact time
+INFO: Applied: Show a reel's exact time
+INFO: Applied: Show a story's exact time
+INFO: Applied: Show all recent searches
+INFO: Applied: Show hidden like counts
+INFO: Applied: Show if a profile follows you
+INFO: Applied: Show when someone was last active
+INFO: Applied: Skip the ad data reminder
+INFO: Applied: Skip the collections tray
+INFO: Applied: Skip the contacts and location popups
+INFO: Applied: Smooth story opening
+INFO: Applied: Sort reels on profiles
+INFO: Applied: Speed button on stories
+INFO: Applied: Split the notes row
+INFO: Applied: Spoof location
+INFO: Applied: Start Home on Following
+INFO: Applied: Start feed videos with sound
+INFO: Applied: Start on x86 devices
+INFO: Applied: Start reels with sound
+INFO: Applied: Start stories with sound
+INFO: Applied: Stop Reels scrolling
+INFO: Applied: Stop Story auto-advance
+INFO: Applied: Stop background wake-ups
+INFO: Applied: Stop swipe to create
+INFO: Applied: Stop swipe up to reply
+INFO: Applied: Stop swiping between tabs
+INFO: Applied: Stop videos looping
+INFO: Applied: Stories priority
+INFO: Applied: Story flyout menu
+INFO: Applied: Story like animation
+INFO: Applied: Story ring size
+INFO: Applied: Story rings on saved posts
+INFO: Applied: Story text fonts
+INFO: Applied: Swipe left to open the profile
+INFO: Applied: Swipe through a chat's photos and posts
+INFO: Applied: Swipe through a chat's reels
+INFO: Applied: Swipe through liked reels
+INFO: Applied: Swipe through saved reels
+INFO: Applied: Tab bar height
+INFO: Applied: Tab bar layout
+INFO: Applied: Tap a feed video to pause it
+INFO: Applied: Tap to play
+INFO: Applied: Thicker story progress bar
+INFO: Applied: Translate comments automatically
+INFO: Applied: Turn off HDR brightness boosts
+INFO: Applied: Turn off double tap to like
+INFO: Applied: Upload stories at full quality
+INFO: Applied: Use the highest refresh rate
+INFO: Applied: View live anonymously
+INFO: Applied: View stories anonymously
+INFO: Applied: Watch again in the feed
+INFO: Applied: Zoom comment photos
+INFO: Applied: iOS like animation
+INFO: Applied: iOS look for shared posts
+INFO: Applied: Watch again & feedback blur
+INFO: Applied: Three-dot menu items
+INFO: Rebuilding APK...
+INFO: Compiling patched dex files
+INFO: Copied 5745 unchanged extension classes to 3 DEX files
+INFO: Changed 1272 of 257840 classes to mutable
+INFO: Writing 1272 new classes to new DEX files
+INFO: Processing 1272 classes in parallel (4 threads)
+INFO: Wrote 4 dex files to /home/runner/work/FRgram/FRgram/work/morphe-data/tmp/patching-1798884082148/patcher/patched/newDex
+INFO: Stripped 1105 modified and 0 removed classes from 31 original DEX files
+INFO: Verifying 40 DEX files with dexdump/d8
+INFO: Running cross-DEX class hierarchy verification on 40 files
+INFO: Register type verification: OK
+INFO: Verifying the original DEX files to find which problems are new
+WARN: d8 cannot check classes.dex, because it also fails on the original classes.dex
+WARN: d8 cannot check classes2.dex, because it also fails on the original classes2.dex
+WARN: d8 cannot check classes28.dex, because it also fails on the original classes28.dex
+WARN: d8 cannot check classes3.dex, because it also fails on the original classes3.dex
+WARN: d8 cannot check classes5.dex, because it also fails on the original classes5.dex
+WARN: d8 cannot check classes7.dex, because it also fails on the original classes7.dex
+INFO: Running cross-DEX class hierarchy verification on 33 files
+INFO: Ignored 678 issue(s) that the original app already has
+INFO: Compiling modified resources
+INFO: Decoded 12 of 10099 files on request
+INFO: Unescaping strings
+INFO: Processing aapt macros
+INFO: Generating new resource IDs
+INFO: Writing resource APK
+INFO: Encoded 6199 of 6199 values in 4 files, 27 resource files and 0 configurations of patches for com.instagram.android
+INFO: Reusing 9855 unchanged archive entries, rebuilding 29 entries, dropping 0 entries, leaving out 33 replaced entries
+INFO: Carried the baseline profile over to 37 DEX files
+INFO: Resource APK scan: 700ms write: 2.4s
+INFO: Verifying APK with Android SDK...
+INFO: Verifying APK
+WARN: SDK DEX Verification warning: apksigner failed on rebuilt.apk (exit code 1):
+DOES NOT VERIFY
+ERROR: Missing META-INF/MANIFEST.MF
+
+INFO: Saved to /home/runner/work/FRgram/FRgram/work/patched.apk
+INFO: Patching took 167.9 seconds
+INFO: Patching result saved to /home/runner/work/FRgram/FRgram/out/result.json
+apply exit: 0
+total 440308
+-rw-r--r-- 1 runner runner  53983622 Jan  2 10:01 cli.jar
+-rw-r--r-- 1 runner runner 169546224 Dec 31  1979 com.instagram.android.apk
+-rw-r--r-- 1 runner runner  15633408 Jan  2 10:01 hush.mpp
+drwxr-xr-x 3 runner runner      4096 Jan  2 10:04 morphe-data
+-rw-r--r-- 1 runner runner 211697452 Jan  2 10:04 patched.apk
