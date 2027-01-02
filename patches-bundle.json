@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T11:16:00Z",
-  "description": "## [0.1.124](https://github.com/farizmohd70/FRgram/compare/v0.1.123...v0.1.124) (2027-01-02)\n\n### Fixed\n- **Card Posts loading spinner outside cards**: Feed loading/pagination spinner rows (`ProgressBar`, `Spinner`, `load_more`, etc.) are now classified as `OTHER` so they sit outside on the black feed background instead of inside the bottom post card.\n- **Card Posts caption wrapping**: Added matching right margin (`12dp`) to `TEXT` rows so captions/comments wrap cleanly onto the next line at or inside the save button instead of overflowing past it.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.124/patches-0.1.124.mpp",
+  "created_at": "2027-01-02T11:35:00Z",
+  "description": "## [0.1.125](https://github.com/farizmohd70/FRgram/compare/v0.1.124...v0.1.125) (2027-01-02)\n\n### Fixed\n- **Card Posts caption width & RTL overflow**: Explicitly sets `LayoutParams.width = list.getWidth() - left - right` (with `14dp` extra right margin and `>= 12dp` right padding) on `TEXT` rows so RecyclerView, Litho, and RTL captions wrap strictly inside the save button instead of overflowing past it or clipping off the card edge.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.125/patches-0.1.125.mpp",
   "signature_download_url": "",
-  "version": "0.1.124"
+  "version": "0.1.125"
 }

@@ -308,6 +308,8 @@ public final class CardPosts {
         final Rect clip;
         final ViewOutlineProvider outline;
         final boolean clipToOutline;
+        final int width;
+        final int padLeft, padTop, padRight, padBottom;
         int[] margins;
         /** How much of the row's top margin is ours, and the margin we last left it with. */
         int added;
@@ -334,6 +336,11 @@ public final class CardPosts {
             clip = v.getClipBounds();
             outline = v.getOutlineProvider();
             clipToOutline = v.getClipToOutline();
+            width = v.getLayoutParams() != null ? v.getLayoutParams().width : ViewGroup.LayoutParams.MATCH_PARENT;
+            padLeft = v.getPaddingLeft();
+            padTop = v.getPaddingTop();
+            padRight = v.getPaddingRight();
+            padBottom = v.getPaddingBottom();
             margins = margins(v);
         }
 
@@ -342,6 +349,13 @@ public final class CardPosts {
             v.setClipBounds(clip);
             v.setClipToOutline(clipToOutline);
             v.setOutlineProvider(outline);
+            if (v.getLayoutParams() != null && v.getLayoutParams().width != width) {
+                v.getLayoutParams().width = width;
+            }
+            if (v.getPaddingLeft() != padLeft || v.getPaddingTop() != padTop
+                    || v.getPaddingRight() != padRight || v.getPaddingBottom() != padBottom) {
+                v.setPadding(padLeft, padTop, padRight, padBottom);
+            }
             if (margins != null) setMargins(v, margins[0], top(v, 0), margins[2], margins[3]);
             for (View part : shifted) part.setTranslationX(0);
             shifted.clear();
@@ -908,16 +922,31 @@ public final class CardPosts {
                     }
                     // Media keeps its size, so only other rows are inset; the header is shifted instead.
                     // A post's first row also leaves the black gap above it.
-                    // TEXT rows (captions/comments) get extra right inset so text/emojis wrap
-                    // cleanly at or inside the save button instead of going past it.
+                    // TEXT rows (captions/comments) get an explicit width + right inset so
+                    // RecyclerView / Litho / RTL captions wrap cleanly inside the save button
+                    // instead of overflowing past it or clipping off the card edge.
                     int side = media == null && type != HEADER ? gap : 0;
                     int rightExtra = 0;
                     if (media == null && type == TEXT) {
-                        rightExtra = Math.round(12 * d);
+                        rightExtra = Math.round(14 * d);
                     }
                     int left = saved.margins[0] + side;
+                    int right = saved.margins[2] + side + rightExtra;
                     int topMargin = saved.top(row, (type == HEADER ? gap : 0) + (lift == null ? 0 : lift.by));
-                    setMargins(row, left, topMargin, saved.margins[2] + side + rightExtra, saved.margins[3] + saved.trim);
+                    setMargins(row, left, topMargin, right, saved.margins[3] + saved.trim);
+                    if (media == null && type == TEXT && list.getWidth() > 0) {
+                        ViewGroup.LayoutParams lp = row.getLayoutParams();
+                        int targetWidth = Math.max(0, list.getWidth() - left - right);
+                        if (lp != null && lp.width != targetWidth) {
+                            lp.width = targetWidth;
+                            moved = true;
+                            row.requestLayout();
+                        }
+                        int targetPadRight = Math.max(saved.padRight, Math.round(12 * d));
+                        if (row.getPaddingRight() != targetPadRight) {
+                            row.setPadding(saved.padLeft, saved.padTop, targetPadRight, saved.padBottom);
+                        }
+                    }
                 }
                 if (type == HEADER) {
                     View header = kind.header;

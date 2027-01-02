@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.125] - 2027-01-02
+
+### Fixed
+- **Card Posts caption width & RTL overflow**: Explicitly sets `LayoutParams.width = list.getWidth() - left - right` (with `14dp` extra right margin and `>= 12dp` right padding) on `TEXT` rows so RecyclerView, Litho, and RTL captions wrap strictly inside the save button instead of overflowing past it or clipping off the card edge.
+
 ## [0.1.124] - 2027-01-02
 
 ### Fixed
