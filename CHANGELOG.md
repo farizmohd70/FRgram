@@ -2,6 +2,15 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.139] - 2027-01-02
+
+### Fixed
+- **Cover photo on profiles (header)**: Fixed the back button circle being clipped on the left by unclipping ancestor containers up to `topBar` and insetting the rim stroke cleanly.
+- **Cover photo on profiles (header)**: Anchored the 3rd button's dropdown menu strictly to the **left** of the vertical button column (top-aligned with the tapped button) so it never covers any button below it.
+- **Cover photo on profiles (header)**: Added `@` prefix before the moved user ID/username under the display name.
+- **Cover photo on profiles (header)**: Upgraded all circular header buttons (back, 3-dot menu, and vertical action column) to render live Android 12+ GPU blur (`ProfileBackdrop`) with exact `ProfileTabsPill` / **FRgram Menu theme** tints and `LinearGradient` rim shaders, plus live icon contrast updates.
+- **Cover photo on profiles (header)**: Set matching left and right screen-edge side gaps to exactly `6dp`.
+
 ## [0.1.138] - 2027-01-02
 
 ### Changed

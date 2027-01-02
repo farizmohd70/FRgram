@@ -9,12 +9,14 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -782,7 +784,9 @@ public final class ProfileCover {
                 handleBadgeView = iv;
             }
 
-            CharSequence label = title.getText();
+            CharSequence rawLabel = title.getText();
+            String label = (rawLabel != null && rawLabel.length() > 0 && rawLabel.charAt(0) != '@')
+                    ? "@" + rawLabel : (rawLabel == null ? "" : rawLabel.toString());
             if (!TextUtils.equals(handleTextView.getText(), label)) {
                 handleTextView.setText(label);
             }
@@ -951,11 +955,33 @@ public final class ProfileCover {
             return best;
         }
 
+        private void unclipTo(View child, View stopAt) {
+            if (child == null) return;
+            for (ViewParent p = child.getParent(); p instanceof ViewGroup; p = p.getParent()) {
+                ViewGroup vg = (ViewGroup) p;
+                if (vg.getClipChildren() || vg.getClipToPadding()) {
+                    boolean ownCC = vg.getClipChildren();
+                    boolean ownCP = vg.getClipToPadding();
+                    undo.putIfAbsent("clip_" + System.identityHashCode(vg), () -> {
+                        vg.setClipChildren(ownCC);
+                        vg.setClipToPadding(ownCP);
+                    });
+                    vg.setClipChildren(false);
+                    vg.setClipToPadding(false);
+                }
+                if (vg == stopAt) break;
+            }
+        }
+
         private void headerActions() {
-            // 1. Back arrow: chevron-only SVG (no tail) inside blurred rounded bg
+            final float circleD = 36f * density;
+            final float edgeGap = 6f * density;
+
+            // 1. Back arrow: chevron-only SVG (no tail) inside live-blurred rounded bg
             View back = findBackButton(topBar);
             if (back != null && back != backButton) {
                 backButton = back;
+                unclipTo(back, topBar);
                 ImageView backIv = findPrimaryImageView(back);
                 if (backIv != null) {
                     Drawable ownDrawable = backIv.getDrawable();
@@ -980,10 +1006,23 @@ public final class ProfileCover {
                     back.setBackground(ownBackBg);
                     back.setTranslationX(ownBackTx);
                 });
-                back.setBackground(new GlassCircleDrawable(back.getContext(), density, night));
-                back.setTranslationX(ownBackTx + Math.round(10f * density));
-            } else if (backButton != null && backButton.getBackground() instanceof GlassCircleDrawable) {
-                ((GlassCircleDrawable) backButton.getBackground()).syncTheme();
+                back.setBackground(new GlassCircleDrawable(back.getContext(), density, night, topBar, back));
+            }
+            if (backButton != null) {
+                if (backButton.getBackground() instanceof GlassCircleDrawable) {
+                    ((GlassCircleDrawable) backButton.getBackground()).syncTheme();
+                }
+                ImageView backIv = findPrimaryImageView(backButton);
+                if (backIv != null && backIv.getDrawable() instanceof ChevronBackDrawable) {
+                    ((ChevronBackDrawable) backIv.getDrawable()).setColor(resolveDarkInkBg() ? Color.WHITE : 0xFF111827);
+                }
+                if (root.getWidth() > 0 && backButton.getWidth() > 0) {
+                    float backCircleLeft = leftIn(backButton, root) + (backButton.getWidth() - circleD) / 2f;
+                    float desiredBackTx = backButton.getTranslationX() + (edgeGap - backCircleLeft);
+                    if (Math.abs(backButton.getTranslationX() - desiredBackTx) > 0.5f) {
+                        backButton.setTranslationX(desiredBackTx);
+                    }
+                }
             }
 
             // 2. Right action bar: keep 3-dot menu where it is (styled like post/reels menu button)
@@ -995,6 +1034,7 @@ public final class ProfileCover {
 
             if (menu != menuButton) {
                 menuButton = menu;
+                unclipTo(menu, topBar);
                 ImageView menuIv = findPrimaryImageView(menu);
                 if (menuIv != null) {
                     Drawable ownMenuDrawable = menuIv.getDrawable();
@@ -1019,10 +1059,23 @@ public final class ProfileCover {
                     menu.setBackground(ownMenuBg);
                     menu.setTranslationX(ownMenuTx);
                 });
-                menu.setBackground(new GlassCircleDrawable(menu.getContext(), density, night));
-                menu.setTranslationX(ownMenuTx - Math.round(10f * density));
-            } else if (menuButton.getBackground() instanceof GlassCircleDrawable) {
-                ((GlassCircleDrawable) menuButton.getBackground()).syncTheme();
+                menu.setBackground(new GlassCircleDrawable(menu.getContext(), density, night, topBar, menu));
+            }
+            if (menuButton != null) {
+                if (menuButton.getBackground() instanceof GlassCircleDrawable) {
+                    ((GlassCircleDrawable) menuButton.getBackground()).syncTheme();
+                }
+                ImageView menuIv = findPrimaryImageView(menuButton);
+                if (menuIv != null && menuIv.getDrawable() instanceof DotsMenuDrawable) {
+                    ((DotsMenuDrawable) menuIv.getDrawable()).setColor(resolveDarkInkBg() ? Color.WHITE : 0xFF111827);
+                }
+                if (root.getWidth() > 0 && menuButton.getWidth() > 0) {
+                    float menuCircleRight = leftIn(menuButton, root) + (menuButton.getWidth() + circleD) / 2f;
+                    float desiredMenuTx = menuButton.getTranslationX() + ((root.getWidth() - edgeGap) - menuCircleRight);
+                    if (Math.abs(menuButton.getTranslationX() - desiredMenuTx) > 0.5f) {
+                        menuButton.setTranslationX(desiredMenuTx);
+                    }
+                }
             }
 
             // 3. Collect other visible icon action buttons (skip 3-dot menu & text pills)
@@ -1101,7 +1154,7 @@ public final class ProfileCover {
                 lastActionSig = newSig;
                 actionColumn.removeAllViews();
                 int gapPx = Math.round(8f * density);
-                int circleSize = Math.round(36f * density);
+                int circleSize = Math.round(circleD);
                 int iconSize = Math.round(20f * density);
                 for (int i = 0; i < others.size(); i++) {
                     final View orig = others.get(i);
@@ -1111,7 +1164,7 @@ public final class ProfileCover {
                     FrameLayout item = new FrameLayout(root.getContext());
                     item.setClickable(true);
                     item.setFocusable(true);
-                    item.setBackground(new GlassCircleDrawable(root.getContext(), density, night));
+                    item.setBackground(new GlassCircleDrawable(root.getContext(), density, night, actionColumn, item));
                     item.setContentDescription(orig.getContentDescription() != null
                             ? orig.getContentDescription() : srcIv.getContentDescription());
 
@@ -1138,8 +1191,13 @@ public final class ProfileCover {
                             int[] targetLoc = new int[2];
                             v.getLocationOnScreen(itemLoc);
                             target.getLocationOnScreen(targetLoc);
-                            target.setTranslationX(ownTx + (itemLoc[0] - targetLoc[0]));
-                            target.setTranslationY(ownTy + (itemLoc[1] - targetLoc[1]));
+                            // Place anchor strictly to the LEFT of the button column, top-aligned
+                            // with the tapped button, so dropdown never covers any button below it.
+                            int gapLeftPx = Math.round(8f * density);
+                            int anchorLeftX = itemLoc[0] - gapLeftPx - target.getWidth();
+                            int anchorTopY = itemLoc[1] - target.getHeight();
+                            target.setTranslationX(ownTx + (anchorLeftX - targetLoc[0]));
+                            target.setTranslationY(ownTy + (anchorTopY - targetLoc[1]));
                             target.setEnabled(true);
                             target.setClickable(true);
                             target.performClick();
@@ -1774,6 +1832,13 @@ public final class ProfileCover {
             canvas.drawPath(path, paint);
         }
 
+        void setColor(int color) {
+            if (paint.getColor() != color) {
+                paint.setColor(color);
+                invalidateSelf();
+            }
+        }
+
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
         @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
@@ -1792,6 +1857,13 @@ public final class ProfileCover {
             this.size = Math.round(20f * density);
             paint.setColor(color);
             paint.setStyle(Paint.Style.FILL);
+        }
+
+        void setColor(int color) {
+            if (paint.getColor() != color) {
+                paint.setColor(color);
+                invalidateSelf();
+            }
         }
 
         @Override
@@ -1819,24 +1891,35 @@ public final class ProfileCover {
     }
 
     /**
-     * Blurred/frosted rounded circle background following the FRgram Menu theme.
+     * Live GPU-blurred frosted circular button background matching ProfileTabsPill & FRgram Menu theme
+     * (Frosted Dark / Light / Auto, or Solid Instagram / AMOLED).
      */
     private static final class GlassCircleDrawable extends Drawable {
         private final Context context;
         private final float density;
         private final boolean night;
+        private final View overlay;
+        private final View host;
+        private final ProfileBackdrop backdrop = new ProfileBackdrop("frgram-profile-header-btn");
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF oval = new RectF();
+        private final RectF area = new RectF();
         private boolean dark;
         private boolean solid;
+        private boolean rimValid;
+        private float lastRimSize = -1f;
+        private boolean lastRimDark;
+        private boolean lastRimSolid;
 
-        GlassCircleDrawable(Context context, float density, boolean night) {
+        GlassCircleDrawable(Context context, float density, boolean night, View overlay, View host) {
             this.context = context;
             this.density = density;
             this.night = night;
+            this.overlay = overlay;
+            this.host = host;
             rimPaint.setStyle(Paint.Style.STROKE);
-            rimPaint.setStrokeWidth(Math.max(1f, 0.8f * density));
+            rimPaint.setStrokeWidth(Math.max(1f, 0.85f * density));
             syncTheme();
         }
 
@@ -1846,7 +1929,27 @@ public final class ProfileCover {
             if (newSolid != solid || newDark != dark) {
                 solid = newSolid;
                 dark = newDark;
+                rimValid = false;
                 invalidateSelf();
+            }
+        }
+
+        private void updateRimShader(float left, float top, float right, float bottom) {
+            lastRimDark = dark;
+            lastRimSolid = solid;
+            lastRimSize = right - left;
+            rimValid = true;
+            if (solid) {
+                rimPaint.setShader(null);
+                rimPaint.setColor(dark ? 0x26FFFFFF : 0x1A000000);
+            } else if (dark) {
+                rimPaint.setShader(new LinearGradient(left, top, right, bottom,
+                        new int[]{0x80FFFFFF, 0x33FFFFFF, 0x22FFFFFF, 0x55FFFFFF},
+                        new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+            } else {
+                rimPaint.setShader(new LinearGradient(left, top, right, bottom,
+                        new int[]{0xB3FFFFFF, 0x4DFFFFFF, 0x33FFFFFF, 0x80FFFFFF},
+                        new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP));
             }
         }
 
@@ -1854,23 +1957,45 @@ public final class ProfileCover {
         public void draw(Canvas canvas) {
             Rect b = getBounds();
             if (b.isEmpty()) return;
-            float d = Math.min(Math.min(b.width(), b.height()), 36f * density);
+            syncTheme();
+            float strokeInset = rimPaint.getStrokeWidth() / 2f + 0.5f * density;
+            float maxD = Math.min(b.width(), b.height()) - strokeInset * 2f;
+            float d = Math.min(maxD, 36f * density - strokeInset * 2f);
             if (d <= 0f) return;
             float cx = b.exactCenterX();
             float cy = b.exactCenterY();
             oval.set(cx - d / 2f, cy - d / 2f, cx + d / 2f, cy + d / 2f);
             float rad = d / 2f;
 
+            if (!rimValid || lastRimDark != dark || lastRimSolid != solid || Math.abs(lastRimSize - d) > 0.5f) {
+                updateRimShader(oval.left, oval.top, oval.right, oval.bottom);
+            }
+
             if (solid) {
                 fillPaint.setColor(FrostedGlassMenus.resolveSolidColor(context, dark));
                 canvas.drawRoundRect(oval, rad, rad, fillPaint);
-                rimPaint.setColor(dark ? 0x26FFFFFF : 0x1A000000);
                 canvas.drawRoundRect(oval, rad, rad, rimPaint);
             } else {
-                // Soft frosted translucent tint + crisp rim highlight
-                fillPaint.setColor(dark ? 0x5E14161D : 0x80F5F6FA);
+                boolean blurred = false;
+                if (overlay != null && host != null && overlay.getParent() instanceof ViewGroup) {
+                    float ox = leftIn(host, overlay);
+                    float oy = topIn(host, overlay);
+                    area.set(ox + oval.left, oy + oval.top, ox + oval.right, oy + oval.bottom);
+                    backdrop.record(overlay, area, SystemClock.uptimeMillis());
+                    int saved = canvas.save();
+                    canvas.translate(-ox, -oy);
+                    try {
+                        blurred = backdrop.draw(canvas, area, rad);
+                    } finally {
+                        canvas.restoreToCount(saved);
+                    }
+                }
+                if (dark) {
+                    fillPaint.setColor(blurred ? 0x66000000 : 0xE01C1C1E);
+                } else {
+                    fillPaint.setColor(blurred ? 0x66FFFFFF : 0xE0FFFFFF);
+                }
                 canvas.drawRoundRect(oval, rad, rad, fillPaint);
-                rimPaint.setColor(dark ? 0x42FFFFFF : 0x55FFFFFF);
                 canvas.drawRoundRect(oval, rad, rad, rimPaint);
             }
         }
