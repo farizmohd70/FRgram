@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.135] - 2027-01-02
+
+### Fixed
+- **Cover photo on profiles (header)**: Fixed large gaps between vertical right-side action buttons caused by Instagram's padded `ImageView` touch targets. Mirrored icons now use clean `22dp` `FIT_CENTER` bounds with zero padding and true even `12dp` spacing anchored `12dp` below the 3-dot menu circle.
+- **Cover photo on profiles (header)**: Made the back chevron arrowhead slightly thicker (`6.2` stroke) and sized it (`9×16dp` inside exact `36dp` frosted circle) to match the 3-dot menu button.
+
 ## [0.1.134] - 2027-01-02
 
 ### Changed

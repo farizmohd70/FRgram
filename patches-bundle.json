@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T14:39:00Z",
-  "description": "## [0.1.134](https://github.com/farizmohd70/FRgram/compare/v0.1.133...v0.1.134) (2027-01-02)\n\n### Changed\n- **Cover photo on profiles (header)**: Replaced the back arrow with a chevron-only arrowhead (no tail) inside a frosted rounded pill background following your FRgram Menu theme.\n- **Cover photo on profiles (header)**: Styled the 3-dot overflow menu button to match posts/reels menu buttons inside a frosted rounded pill background, keeping it in place.\n- **Cover photo on profiles (header)**: Moved the other right-side action buttons into a floating vertical column directly beneath the 3-dot menu, center-aligned with even `12dp` spacing. Preserves original icons, sizes, and click actions, skips hidden buttons with no gaps, floats over the cover photo without pushing content down, and fades/hides together with the header on scroll.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.134/patches-0.1.134.mpp",
+  "created_at": "2027-01-02T14:51:00Z",
+  "description": "## [0.1.135](https://github.com/farizmohd70/FRgram/compare/v0.1.134...v0.1.135) (2027-01-02)\n\n### Fixed\n- **Cover photo on profiles (header)**: Fixed large gaps between vertical right-side action buttons caused by Instagram's padded `ImageView` touch targets. Mirrored icons now use clean `22dp` `FIT_CENTER` bounds with zero padding and true even `12dp` spacing anchored `12dp` below the 3-dot menu circle.\n- **Cover photo on profiles (header)**: Made the back chevron arrowhead slightly thicker (`6.2` stroke) and sized it (`9×16dp` inside exact `36dp` frosted circle) to match the 3-dot menu button.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.135/patches-0.1.135.mpp",
   "signature_download_url": "",
-  "version": "0.1.134"
+  "version": "0.1.135"
 }

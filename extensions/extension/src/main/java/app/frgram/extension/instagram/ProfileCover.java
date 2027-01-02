@@ -1011,21 +1011,28 @@ public final class ProfileCover {
                     ImageView srcIv = findPrimaryImageView(orig);
                     if (srcIv == null || srcIv.getDrawable() == null) continue;
 
-                    int w = srcIv.getWidth() > 0 ? srcIv.getWidth() : Math.round(24f * density);
-                    int h = srcIv.getHeight() > 0 ? srcIv.getHeight() : Math.round(24f * density);
+                    int iconSize = Math.round(22f * density);
+                    int rowW = Math.round(36f * density);
+
+                    FrameLayout item = new FrameLayout(root.getContext());
+                    item.setClickable(true);
+                    item.setFocusable(true);
+                    item.setContentDescription(orig.getContentDescription() != null
+                            ? orig.getContentDescription() : srcIv.getContentDescription());
 
                     ImageView mirror = new ImageView(root.getContext());
                     Drawable d = srcIv.getDrawable();
                     Drawable.ConstantState cs = d.getConstantState();
                     mirror.setImageDrawable(cs != null ? cs.newDrawable(srcIv.getResources()).mutate() : d);
-                    mirror.setScaleType(srcIv.getScaleType());
+                    mirror.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     mirror.setColorFilter(srcIv.getColorFilter());
                     mirror.setImageTintList(srcIv.getImageTintList());
-                    mirror.setContentDescription(orig.getContentDescription() != null
-                            ? orig.getContentDescription() : srcIv.getContentDescription());
-                    mirror.setClickable(true);
-                    mirror.setFocusable(true);
-                    mirror.setOnClickListener(v -> {
+                    mirror.setPadding(0, 0, 0, 0);
+                    FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(
+                            iconSize, iconSize, Gravity.CENTER);
+                    item.addView(mirror, iconLp);
+
+                    item.setOnClickListener(v -> {
                         View target = findClickableTarget(orig, srcIv);
                         if (target != null) {
                             boolean wasEnabled = target.isEnabled();
@@ -1038,9 +1045,9 @@ public final class ProfileCover {
                         }
                     });
 
-                    LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(w, h);
+                    LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(rowW, iconSize);
                     if (i < others.size() - 1) itemLp.bottomMargin = gapPx;
-                    actionColumn.addView(mirror, itemLp);
+                    actionColumn.addView(item, itemLp);
                 }
             }
 
@@ -1061,9 +1068,11 @@ public final class ProfileCover {
             if (actionColumn.getAlpha() != colAlpha) actionColumn.setAlpha(colAlpha);
 
             float menuCenterX = leftIn(menuButton, root) + menuButton.getWidth() / 2f;
+            float menuCenterY = topIn(menuButton, root) + menuButton.getHeight() / 2f;
+            float menuCircleD = Math.min(Math.min(menuButton.getWidth(), menuButton.getHeight()), 36f * density);
             float colW = actionColumn.getWidth();
             float targetX = menuCenterX - colW / 2f;
-            float targetY = topIn(menuButton, root) + menuButton.getHeight() + Math.round(12f * density);
+            float targetY = menuCenterY + menuCircleD / 2f + 12f * density;
             if (colW > 0f && actionColumn.getX() != targetX) actionColumn.setX(targetX);
             if (actionColumn.getY() != targetY) actionColumn.setY(targetY);
         }
@@ -1622,8 +1631,8 @@ public final class ProfileCover {
         private final int intrinsicH;
 
         ChevronBackDrawable(int color, float density) {
-            this.intrinsicW = Math.round(10f * density);
-            this.intrinsicH = Math.round(20f * density);
+            this.intrinsicW = Math.round(9f * density);
+            this.intrinsicH = Math.round(16f * density);
             paint.setColor(color);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -1643,7 +1652,7 @@ public final class ProfileCover {
             float scale = Math.min(b.width() / 24f, b.height() / 48f);
             float ox = b.exactCenterX() - 12f * scale;
             float oy = b.exactCenterY() - 24f * scale;
-            paint.setStrokeWidth(4f * scale);
+            paint.setStrokeWidth(6.2f * scale);
             path.reset();
             path.moveTo(ox + 20f * scale, oy + 4f * scale);
             path.lineTo(ox + 4f * scale, oy + 24f * scale);
@@ -1731,7 +1740,7 @@ public final class ProfileCover {
         public void draw(Canvas canvas) {
             Rect b = getBounds();
             if (b.isEmpty()) return;
-            float d = Math.min(Math.min(b.width(), b.height()) - 4f * density, 36f * density);
+            float d = Math.min(Math.min(b.width(), b.height()), 36f * density);
             if (d <= 0f) return;
             float cx = b.exactCenterX();
             float cy = b.exactCenterY();
