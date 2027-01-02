@@ -188,11 +188,15 @@ public final class FeedSeekbarFix {
             if (!(p instanceof ViewGroup)) break;
             ViewGroup pg = (ViewGroup) p;
             String cn = pg.getClass().getName();
-            if (cn.contains("RecyclerView") || cn.contains("ListView")
-                    || cn.contains("ScrollView") || cn.contains("ViewPager")) {
+            boolean isVertScroll = pg.canScrollVertically(1) || pg.canScrollVertically(-1);
+            boolean isHorizCarousel = (cn.contains("ViewPager") || cn.contains("RecyclerView"))
+                    && !isVertScroll && (pg.canScrollHorizontally(1) || pg.canScrollHorizontally(-1));
+            if (isVertScroll || cn.contains("ListView") || cn.contains("ScrollView")) {
                 break;
             }
-            if (pg.canScrollVertically(1) || pg.canScrollVertically(-1)) break;
+            if ((cn.contains("RecyclerView") || cn.contains("ViewPager")) && !isHorizCarousel) {
+                break;
+            }
             if (Math.abs(pg.getWidth() - fw) > 4) break;
             if (pg.getHeight() > fh + maxExtraH) break;
             root = pg;
@@ -212,6 +216,15 @@ public final class FeedSeekbarFix {
         scanRoot.getLocationInWindow(rootLoc);
 
         float d = frame.getResources().getDisplayMetrics().density;
+        if (frame.getClipChildren()) frame.setClipChildren(false);
+        if (frame.getClipToPadding()) frame.setClipToPadding(false);
+        if (frame.indexOfChild(toggle) < frame.getChildCount() - 1) {
+            toggle.bringToFront();
+        }
+        float minZ = 4f * d;
+        if (toggle.getZ() < minZ) {
+            toggle.setZ(minZ);
+        }
         View seekBar = null;
         for (int i = 0; i < frame.getChildCount(); i++) {
             View c = frame.getChildAt(i);

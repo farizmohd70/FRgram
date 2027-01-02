@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.141] - 2027-01-02
+
+### Fixed
+- **Fix Feed seekbar button**: Fixed the seekbar toggle not showing on videos inside carousel posts by allowing `mediaRoot()` to step past horizontal carousel pagers to locate the outer mute/tag buttons, disabling clipping on the video frame, and bringing the toggle above carousel overlays/subtitles with a small Z lift.
+
 ## [0.1.140] - 2027-01-02
 
 ### Changed
