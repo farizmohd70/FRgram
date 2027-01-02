@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.131] - 2027-01-02
+
+### Changed
+- **Cover photo on profiles**: Restored pill-styled profile action buttons (reverted the default Instagram button style change from `0.1.130`). Kept the header ID/username moved under the display name.
+
 ## [0.1.130] - 2027-01-02
 
 ### Changed

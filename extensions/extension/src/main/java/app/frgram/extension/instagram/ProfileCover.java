@@ -511,6 +511,7 @@ public final class ProfileCover {
             again |= headerHandle();
             again |= counts();
             again |= chip();
+            buttons();
             place();
             lookForPhoto();
             return again;
