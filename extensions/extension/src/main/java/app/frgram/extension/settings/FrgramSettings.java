@@ -52,8 +52,10 @@ import app.frgram.extension.instagram.FrostedGlassMenus;
 import app.frgram.extension.instagram.HushGramRowFix;
 import app.frgram.extension.instagram.IosLikeAnimation;
 import app.frgram.extension.instagram.OverlayBlurFix;
+import app.frgram.extension.instagram.ProfileCover;
 import app.frgram.extension.instagram.ProfileMenuCleanup;
 import app.frgram.extension.instagram.ReelAboveCommentsFix;
+import app.frgram.extension.instagram.ReelsAutoClear;
 import app.frgram.extension.instagram.ReelsLongPressFix;
 import app.frgram.extension.instagram.ReelsOverlayPositionFix;
 import app.frgram.extension.instagram.StoryFlyoutMenu;
@@ -65,7 +67,7 @@ import app.frgram.extension.instagram.TabBarHeightFix;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.128  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.129  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -87,6 +89,9 @@ public final class FrgramSettings {
     private static final int ICON_CARD_POSTS = 18;
     private static final int ICON_COMMENTS_REEL = 19;
     private static final int ICON_TAB_BAR_HEIGHT = 20;
+    private static final int ICON_PROFILE_COVER = 21;
+    private static final int ICON_PROFILE_TABS = 22;
+    private static final int ICON_REELS_CLEAR = 23;
 
     private static final class Entry {
         final String category;
@@ -170,6 +175,17 @@ public final class FrgramSettings {
                     "Moves the \"Slide down to lock 2x speed\" pill up so it does not overlap with HushGram's Reels seekbar.",
                     ICON_SPEED_2X,
                     false
+            ),
+            new Entry(
+                    "Reels",
+                    "Auto Clear",
+                    "reels_auto_clear",
+                    "Reels clear themselves",
+                    "Fade out Reels buttons and overlay after a chosen delay so you can watch uninterrupted",
+                    "Fades out the Reels button column first after your selected delay (1s to 15s), then the rest of the overlay 2.5s later while keeping the progress bar visible. A single tap brings the controls back without pausing; double-tap still likes.",
+                    ICON_REELS_CLEAR,
+                    false,
+                    "0.1.129"
             ),
             new Entry(
                     "Stories",
@@ -303,6 +319,28 @@ public final class FrgramSettings {
                     "0.1.117"
             ),
             new Entry(
+                    "Profile",
+                    "Header",
+                    "profile_cover",
+                    "Cover photo on profiles",
+                    "Faded cover photo behind profile header with larger name, 1-line counts & pill buttons",
+                    "Ported from HushPlus: displays the profile's first post photo (or blurred avatar while loading) behind the header fading smoothly into the page, scales up the name, puts counts on one line, styles action buttons as pills, and blurs the top bar on scroll.",
+                    ICON_PROFILE_COVER,
+                    false,
+                    "0.1.129"
+            ),
+            new Entry(
+                    "Profile",
+                    "Tabs",
+                    "floating_profile_tabs",
+                    "Floating profile tabs",
+                    "Glass pill tab bar on scroll following your FRgram Menu theme",
+                    "Ported from HushPlus: turns scrolled profile tabs into a sleek floating pill under the top bar with a sliding selected-tab capsule and haptic feedback. Follows your FRgram Menu theme (Frosted Dark / Light / Auto, or Solid Instagram / AMOLED) with automatic icon contrast.",
+                    ICON_PROFILE_TABS,
+                    false,
+                    "0.1.129"
+            ),
+            new Entry(
                     "Menus",
                     "Appearance",
                     "frost_theme",
@@ -416,6 +454,15 @@ public final class FrgramSettings {
         }
         if ("tab_bar_height".equals(e.key)) {
             return TabBarHeightFix.isPatchInstalled();
+        }
+        if ("profile_cover".equals(e.key)) {
+            return ProfileCover.isCoverPatchInstalled();
+        }
+        if ("floating_profile_tabs".equals(e.key)) {
+            return ProfileCover.isTabsPatchInstalled();
+        }
+        if ("reels_auto_clear".equals(e.key)) {
+            return ReelsAutoClear.isPatchInstalled();
         }
         if ("frost_theme".equals(e.key)) {
             return true;
@@ -1111,6 +1158,12 @@ public final class FrgramSettings {
                 checked = CommentLikeAnimation.isEnabled(context);
             } else if ("reel_above_comments_fix".equals(e.key)) {
                 checked = ReelAboveCommentsFix.isEnabled(context);
+            } else if ("profile_cover".equals(e.key)) {
+                checked = ProfileCover.isCoverEnabled(context);
+            } else if ("floating_profile_tabs".equals(e.key)) {
+                checked = ProfileCover.isTabsEnabled(context);
+            } else if ("reels_auto_clear".equals(e.key)) {
+                checked = ReelsAutoClear.isEnabled(context);
             } else if ("post_flyout_menu".equals(e.key)) {
                 checked = StoryFlyoutMenu.isPostEnabled(context);
             } else if ("profile_follow_flyout_menu".equals(e.key)) {
@@ -1142,6 +1195,8 @@ public final class FrgramSettings {
                     ReelsOverlayPositionFix.setFullscreenExitEnabled(context, isChecked);
                 } else if ("reels_speed_hint_fix".equals(e.key)) {
                     ReelsOverlayPositionFix.setSpeedHintEnabled(context, isChecked);
+                } else if ("reels_auto_clear".equals(e.key)) {
+                    ReelsAutoClear.setEnabled(context, isChecked);
                 } else if ("story_minimal_reply".equals(e.key)) {
                     HushGramRowFix.setStoryMinimalReply(context, isChecked);
                 } else if ("story_flyout_menu".equals(e.key)) {
@@ -1152,6 +1207,10 @@ public final class FrgramSettings {
                     CommentLikeAnimation.setEnabled(context, isChecked);
                 } else if ("reel_above_comments_fix".equals(e.key)) {
                     ReelAboveCommentsFix.setEnabled(context, isChecked);
+                } else if ("profile_cover".equals(e.key)) {
+                    ProfileCover.setCoverEnabled(context, isChecked);
+                } else if ("floating_profile_tabs".equals(e.key)) {
+                    ProfileCover.setTabsEnabled(context, isChecked);
                 } else if ("post_flyout_menu".equals(e.key)) {
                     StoryFlyoutMenu.setPostEnabled(context, isChecked);
                 } else if ("profile_follow_flyout_menu".equals(e.key)) {
@@ -1239,6 +1298,78 @@ public final class FrgramSettings {
                         }
                         markEntryRead(e, unreadDot, row, 14);
                         TabBarHeightFix.setMode(context, pos);
+                    }
+                    @Override
+                    public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+                });
+
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                pickerRow.addView(spinner, slp);
+                container.addView(pickerRow);
+            }
+
+            if ("reels_auto_clear".equals(e.key)) {
+                LinearLayout pickerRow = new LinearLayout(context);
+                pickerRow.setOrientation(LinearLayout.HORIZONTAL);
+                pickerRow.setGravity(Gravity.CENTER_VERTICAL);
+                pickerRow.setPaddingRelative(dp(16), 0, dp(16), dp(12));
+
+                TextView pickerLabel = new TextView(context);
+                pickerLabel.setText("Clear after");
+                pickerLabel.setTextColor(p.summary);
+                pickerLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                pickerLabel.setTypeface(null, Typeface.BOLD);
+                pickerRow.addView(pickerLabel, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                final android.widget.Spinner spinner = new android.widget.Spinner(
+                        context, android.widget.Spinner.MODE_DROPDOWN);
+                GradientDrawable spBg = new GradientDrawable();
+                spBg.setColor(p.dark ? 0xFF1A1C24 : 0xFFEEF1F6);
+                spBg.setCornerRadius(dp(10));
+                spBg.setStroke(1, p.divider);
+                spinner.setBackground(spBg);
+                spinner.setPadding(dp(10), dp(6), dp(22), dp(6));
+                if (Build.VERSION.SDK_INT >= 16) {
+                    spinner.setPopupBackgroundDrawable(spBg.getConstantState() != null
+                            ? spBg.getConstantState().newDrawable() : new ColorDrawable(p.card));
+                }
+
+                android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(
+                        context, android.R.layout.simple_spinner_item, ReelsAutoClear.DELAY_LABELS) {
+                    @Override
+                    public View getView(int pos, View cv, ViewGroup parent) {
+                        TextView tv = (TextView) super.getView(pos, cv, parent);
+                        tv.setTextColor(p.title);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                        tv.setTypeface(null, Typeface.BOLD);
+                        return tv;
+                    }
+
+                    @Override
+                    public View getDropDownView(int pos, View cv, ViewGroup parent) {
+                        TextView tv = (TextView) super.getDropDownView(pos, cv, parent);
+                        tv.setTextColor(p.title);
+                        tv.setBackgroundColor(p.card);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                        tv.setPadding(dp(14), dp(11), dp(14), dp(11));
+                        return tv;
+                    }
+                };
+                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                spinner.setAdapter(adapter);
+                spinner.setSelection(ReelsAutoClear.getDelayIndex(context), false);
+                spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                    private boolean first = true;
+                    @Override
+                    public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                        if (first) {
+                            first = false;
+                            return;
+                        }
+                        markEntryRead(e, unreadDot, row, 14);
+                        ReelsAutoClear.setDelayIndex(context, pos);
                     }
                     @Override
                     public void onNothingSelected(android.widget.AdapterView<?> parent) {}
@@ -2064,6 +2195,60 @@ public final class FrgramSettings {
                 c.drawCircle(ox + 7.4f * s, oy + 17.1f * s, 1.15f * s, fill);
                 c.drawCircle(ox + 12f * s, oy + 17.1f * s, 1.15f * s, fill);
                 c.drawCircle(ox + 16.6f * s, oy + 17.1f * s, 1.15f * s, fill);
+            } else if (kind == ICON_PROFILE_COVER) {
+                // Faded cover banner with overlapping avatar and name line
+                rect.set(ox + 3f * s, oy + 4f * s, ox + 21f * s, oy + 13.5f * s);
+                fill.setColor(soft(0x45));
+                c.drawRoundRect(rect, 3f * s, 3f * s, fill);
+                c.drawRoundRect(rect, 3f * s, 3f * s, paint);
+                // Little mountain/photo arc inside cover
+                path.reset();
+                path.moveTo(ox + 6.5f * s, oy + 11.8f * s);
+                path.lineTo(ox + 10.2f * s, oy + 7.8f * s);
+                path.lineTo(ox + 13.2f * s, oy + 10.6f * s);
+                path.lineTo(ox + 15.5f * s, oy + 8.6f * s);
+                path.lineTo(ox + 17.8f * s, oy + 11.8f * s);
+                c.drawPath(path, paint);
+                // Overlapping profile avatar circle
+                fill.setColor(soft(0x55));
+                c.drawCircle(ox + 7.6f * s, oy + 15.8f * s, 3.2f * s, fill);
+                c.drawCircle(ox + 7.6f * s, oy + 15.8f * s, 3.2f * s, paint);
+                // Name & bio lines beside avatar
+                c.drawLine(ox + 12.8f * s, oy + 16.2f * s, ox + 19.6f * s, oy + 16.2f * s, paint);
+                c.drawLine(ox + 12.8f * s, oy + 19.0f * s, ox + 17.6f * s, oy + 19.0f * s, paint);
+            } else if (kind == ICON_PROFILE_TABS) {
+                // Floating frosted pill bar with active tab capsule
+                rect.set(ox + 2.8f * s, oy + 8.2f * s, ox + 21.2f * s, oy + 16.2f * s);
+                fill.setColor(soft(0x38));
+                c.drawRoundRect(rect, 4f * s, 4f * s, fill);
+                c.drawRoundRect(rect, 4f * s, 4f * s, paint);
+                // Active capsule around first tab
+                rect.set(ox + 4.3f * s, oy + 9.7f * s, ox + 8.5f * s, oy + 14.7f * s);
+                fill.setColor(soft(0x66));
+                c.drawRoundRect(rect, 2.5f * s, 2.5f * s, fill);
+                // 4 tab dots inside pill
+                fill.setColor(paint.getColor());
+                c.drawCircle(ox + 6.4f * s, oy + 12.2f * s, 1.15f * s, fill);
+                c.drawCircle(ox + 10.6f * s, oy + 12.2f * s, 1.0f * s, fill);
+                c.drawCircle(ox + 14.2f * s, oy + 12.2f * s, 1.0f * s, fill);
+                c.drawCircle(ox + 17.8f * s, oy + 12.2f * s, 1.0f * s, fill);
+            } else if (kind == ICON_REELS_CLEAR) {
+                // Reel frame with faded-out action buttons and clean progress line
+                rect.set(ox + 3.8f * s, oy + 3f * s, ox + 20.2f * s, oy + 21f * s);
+                fill.setColor(soft(0x30));
+                c.drawRoundRect(rect, 3.2f * s, 3.2f * s, fill);
+                c.drawRoundRect(rect, 3.2f * s, 3.2f * s, paint);
+                // Small faded timer/eye circle at top-left
+                c.drawCircle(ox + 8.4f * s, oy + 8.0f * s, 2.2f * s, paint);
+                c.drawLine(ox + 8.4f * s, oy + 6.9f * s, ox + 8.4f * s, oy + 8.1f * s, paint);
+                c.drawLine(ox + 8.4f * s, oy + 8.1f * s, ox + 9.4f * s, oy + 8.6f * s, paint);
+                // Faint action dots on right edge
+                fill.setColor(soft(0x66));
+                c.drawCircle(ox + 17f * s, oy + 10.2f * s, 1.1f * s, fill);
+                c.drawCircle(ox + 17f * s, oy + 13.4f * s, 1.1f * s, fill);
+                c.drawCircle(ox + 17f * s, oy + 16.4f * s, 1.1f * s, fill);
+                // Progress line stays solid along bottom
+                c.drawLine(ox + 6f * s, oy + 18.6f * s, ox + 18f * s, oy + 18.6f * s, paint);
             } else {
                 rect.set(ox + 3f * s, oy + 3f * s, ox + 21f * s, oy + 21f * s);
                 c.drawRoundRect(rect, 4f * s, 4f * s, fill);

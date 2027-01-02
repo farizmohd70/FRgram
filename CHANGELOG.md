@@ -2,6 +2,14 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.129] - 2027-01-02
+
+### Added
+- **Cover photo on profiles** (ported from HushPlus): Dresses profile headers with the account's first grid photo (or blurred avatar until loaded), scales up the display name, puts counts on one line, styles action buttons as pills, and blurs the scrolled top bar. Toggle in FRgram Settings under **Profile**.
+- **Floating profile tabs** (ported from HushPlus): Floats scrolled profile tabs as a pill under the top bar with a sliding selected-tab capsule and haptic feedback, styled dynamically by your **FRgram Menu theme** (Frosted Dark / Light / Auto, or Solid Instagram / AMOLED) with automatic icon contrast. Toggle in FRgram Settings under **Profile**.
+- **Reels clear themselves** (ported from HushPlus): Fades out Reels buttons first after a configurable delay (`1s`, `2s`, `3s`, `5s`, `7s`, `10s`, or `15s`) and then the rest of the overlay 2.5s later while keeping the progress bar visible. Tap to bring controls back without pausing; double-tap still likes. Toggle and **Clear after** selector in FRgram Settings under **Reels**.
+- Added dedicated icons and side-by-side OFF/ON previews for all three in FRgram Settings.
+
 ## [0.1.128] - 2027-01-02
 
 ### Removed

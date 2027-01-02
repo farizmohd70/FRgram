@@ -79,6 +79,10 @@ final class PatchPreviewView extends View {
             case "rounded_explore_search_bar":
             case "reel_above_comments_fix":
                 return ACCENT_BLUE;
+            case "profile_cover":
+            case "floating_profile_tabs":
+            case "reels_auto_clear":
+                return ACCENT_VIOLET;
             default:
                 return ACCENT_VIOLET;
         }
@@ -450,6 +454,15 @@ final class PatchPreviewView extends View {
                 break;
             case "tab_bar_height":
                 drawTabBarHeightScreen(c, x, y, w, h, on, accent);
+                break;
+            case "profile_cover":
+                drawProfileCoverScreen(c, x, y, w, h, on, accent);
+                break;
+            case "floating_profile_tabs":
+                drawFloatingProfileTabsScreen(c, x, y, w, h, on, accent);
+                break;
+            case "reels_auto_clear":
+                drawReelsAutoClearScreen(c, x, y, w, h, on, accent);
                 break;
             case "frost_theme":
                 drawFrostThemeScreen(c, x, y, w, h, on);
@@ -1466,5 +1479,187 @@ final class PatchPreviewView extends View {
         tx.setTextSize(7.5f * d);
         c.drawText(on ? "EXTRA TALL" : "STANDARD", ax, ayTop - 6f * d, tx);
         tx.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void drawProfileCoverScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        p.setColor(0xFF0B0D12);
+        c.drawRect(x, y, x + w, y + h, p);
+
+        float coverH = h * 0.56f;
+        if (on) {
+            // Soft faded cover photo behind the profile header
+            p.setShader(new LinearGradient(x, y, x, y + coverH,
+                    new int[]{0xFF3B4D80, 0xFF283459, 0x80151B2E, 0x000B0D12},
+                    new float[]{0f, 0.45f, 0.80f, 1f}, Shader.TileMode.CLAMP));
+            c.drawRect(x, y, x + w, y + coverH, p);
+            p.setShader(null);
+            // Subtle starlight / nebula bokeh matching cover feel
+            p.setColor(0x44A5B4FC);
+            c.drawCircle(x + w * 0.25f, y + coverH * 0.28f, 18f * d, p);
+            p.setColor(0x33F9A8D4);
+            c.drawCircle(x + w * 0.72f, y + coverH * 0.22f, 22f * d, p);
+        }
+
+        // Top bar username
+        p.setColor(0xEEFFFFFF);
+        r.set(x + 12f * d, y + 10f * d, x + 46f * d, y + 14.5f * d);
+        c.drawRoundRect(r, 2.2f * d, 2.2f * d, p);
+
+        // Avatar
+        float avY = on ? y + 48f * d : y + 36f * d;
+        p.setColor(accent);
+        c.drawCircle(x + 18f * d, avY, 12f * d, p);
+        p.setColor(0xFF1E293B);
+        c.drawCircle(x + 18f * d, avY, 10.2f * d, p);
+        p.setColor(0xCCFFFFFF);
+        c.drawCircle(x + 18f * d, avY - 2f * d, 3.2f * d, p);
+
+        // Name & 1-line counts
+        p.setColor(0xFFFFFFFF);
+        r.set(x + 36f * d, avY - (on ? 8f : 5f) * d, x + (on ? 78f : 64f) * d, avY - (on ? 1.5f : 1f) * d);
+        c.drawRoundRect(r, 2.5f * d, 2.5f * d, p);
+        p.setColor(0xBBFFFFFF);
+        r.set(x + 36f * d, avY + 3f * d, x + w - 14f * d, avY + 6f * d);
+        c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
+
+        // Action buttons: rounded pills when ON, boxy when OFF
+        float btnY = avY + 21f * d;
+        float btnR = on ? 8f * d : 3f * d;
+        float halfW = (w - 22f * d) / 2f;
+        r.set(x + 8f * d, btnY, x + 8f * d + halfW, btnY + 14f * d);
+        p.setColor(on ? 0xFFFFFFFF : 0x33FFFFFF);
+        c.drawRoundRect(r, btnR, btnR, p);
+        r.set(x + 14f * d + halfW, btnY, x + w - 8f * d, btnY + 14f * d);
+        p.setColor(on ? 0x44FFFFFF : 0x22FFFFFF);
+        c.drawRoundRect(r, btnR, btnR, p);
+
+        // Grid below header
+        float gy = btnY + 24f * d;
+        float cw = (w - 4f * d) / 3f;
+        for (int row = 0; row < 2; row++) {
+            for (int col = 0; col < 3; col++) {
+                float gx = x + col * (cw + 2f * d);
+                float gTop = gy + row * (cw + 2f * d);
+                if (gTop > y + h) break;
+                p.setColor((row + col) % 2 == 0 ? 0xFF1E293B : 0xFF283548);
+                c.drawRect(gx, gTop, gx + cw, gTop + cw, p);
+            }
+        }
+    }
+
+    private void drawFloatingProfileTabsScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        p.setColor(0xFF0B0D12);
+        c.drawRect(x, y, x + w, y + h, p);
+
+        // Scrolled photo grid behind top bar & floating pill
+        float cw = (w - 4f * d) / 3f;
+        for (int row = 0; row < 5; row++) {
+            for (int col = 0; col < 3; col++) {
+                float gx = x + col * (cw + 2f * d);
+                float gTop = y + row * (cw + 2f * d);
+                if (gTop > y + h) break;
+                int shade = ((row * 3 + col) % 3 == 0) ? 0xFF293A5C : ((row + col) % 2 == 0 ? 0xFF1F2A3E : 0xFF332D4F);
+                p.setColor(shade);
+                c.drawRect(gx, gTop, gx + cw, gTop + cw, p);
+            }
+        }
+
+        // Top bar backdrop
+        p.setColor(on ? 0xAA0F172A : 0xFF0B0D12);
+        c.drawRect(x, y, x + w, y + 24f * d, p);
+        p.setColor(0xEEFFFFFF);
+        r.set(x + 12f * d, y + 10f * d, x + 44f * d, y + 14.5f * d);
+        c.drawRoundRect(r, 2.2f * d, 2.2f * d, p);
+
+        if (!on) {
+            // Flat docked full-width tab strip
+            float ty = y + 24f * d;
+            p.setColor(0xFF111319);
+            c.drawRect(x, ty, x + w, ty + 20f * d, p);
+            for (int i = 0; i < 4; i++) {
+                float ix = x + (w * (i + 0.5f) / 4f);
+                p.setColor(i == 0 ? 0xFFFFFFFF : 0x77FFFFFF);
+                c.drawCircle(ix, ty + 10f * d, 3.2f * d, p);
+            }
+            p.setColor(0xFFFFFFFF);
+            c.drawRect(x, ty + 18.5f * d, x + w / 4f, ty + 20f * d, p);
+            return;
+        }
+
+        // Floating frosted glass pill following FRgram Menu theme
+        float px = x + 7f * d;
+        float py = y + 28f * d;
+        float pw = w - 14f * d;
+        float ph = 24f * d;
+        r.set(px, py, px + pw, py + ph);
+        p.setColor(0x88181B24);
+        c.drawRoundRect(r, ph * 0.5f, ph * 0.5f, p);
+        st.setColor(0x66FFFFFF);
+        st.setStrokeWidth(1.1f * d);
+        c.drawRoundRect(r, ph * 0.5f, ph * 0.5f, st);
+
+        // Selected tab sliding capsule
+        float sw = pw / 4f;
+        r.set(px + 2.5f * d, py + 2.5f * d, px + sw - 2.5f * d, py + ph - 2.5f * d);
+        p.setColor(0x44FFFFFF);
+        c.drawRoundRect(r, (ph - 5f * d) * 0.5f, (ph - 5f * d) * 0.5f, p);
+
+        for (int i = 0; i < 4; i++) {
+            float ix = px + (i + 0.5f) * sw;
+            p.setColor(i == 0 ? accent : 0xBBFFFFFF);
+            c.drawCircle(ix, py + ph * 0.5f, 3.3f * d, p);
+        }
+    }
+
+    private void drawReelsAutoClearScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        drawMediaBackdrop(c, x, y, w, h, 0xFF1F2A44, 0xFF141826, 0xFF0A0C12);
+        // Subtle video frame subject
+        p.setColor(0x28FFFFFF);
+        c.drawCircle(x + w * 0.45f, y + h * 0.44f, 18f * d, p);
+        p.setColor(0x38FFFFFF);
+        c.drawCircle(x + w * 0.52f, y + h * 0.40f, 9f * d, p);
+
+        if (!on) {
+            // OFF: full clutter of buttons, caption, top bar & progress bar
+            p.setColor(0xBBFFFFFF);
+            for (int i = 0; i < 4; i++) {
+                float by = y + h * (0.42f + i * 0.11f);
+                c.drawCircle(x + w - 12f * d, by, 3.6f * d, p);
+            }
+            p.setColor(0xCCFFFFFF);
+            r.set(x + 8f * d, y + h - 28f * d, x + w * 0.62f, y + h - 22f * d);
+            c.drawRoundRect(r, 3f * d, 3f * d, p);
+            p.setColor(0x99FFFFFF);
+            r.set(x + 8f * d, y + h - 19f * d, x + w * 0.46f, y + h - 14f * d);
+            c.drawRoundRect(r, 2.5f * d, 2.5f * d, p);
+            p.setColor(0x55FFFFFF);
+            c.drawRect(x + 6f * d, y + h - 8f * d, x + w - 6f * d, y + h - 5.5f * d, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawRect(x + 6f * d, y + h - 8f * d, x + w * 0.55f, y + h - 5.5f * d, p);
+            return;
+        }
+
+        // ON: faded clean reel with only progress line and subtle delay badge
+        p.setColor(0x22FFFFFF);
+        for (int i = 0; i < 4; i++) {
+            float by = y + h * (0.42f + i * 0.11f);
+            c.drawCircle(x + w - 12f * d, by, 3.6f * d, p);
+        }
+        p.setColor(0x55FFFFFF);
+        c.drawRect(x + 6f * d, y + h - 8f * d, x + w - 6f * d, y + h - 5.5f * d, p);
+        p.setColor(accent);
+        c.drawRect(x + 6f * d, y + h - 8f * d, x + w * 0.60f, y + h - 5.5f * d, p);
+
+        // Small frosted delay chip at top
+        r.set(x + 7f * d, y + 8f * d, x + 46f * d, y + 22f * d);
+        p.setColor(0x88161923);
+        c.drawRoundRect(r, 7f * d, 7f * d, p);
+        st.setColor(0x55FFFFFF);
+        st.setStrokeWidth(0.9f * d);
+        c.drawRoundRect(r, 7f * d, 7f * d, st);
+        p.setColor(0xFFFFFFFF);
+        c.drawCircle(x + 14.5f * d, y + 15f * d, 2.2f * d, p);
+        r.set(x + 20f * d, y + 13.4f * d, x + 40f * d, y + 16.6f * d);
+        c.drawRoundRect(r, 1.6f * d, 1.6f * d, p);
     }
 }
