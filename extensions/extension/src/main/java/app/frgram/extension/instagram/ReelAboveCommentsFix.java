@@ -20,19 +20,21 @@ import java.lang.reflect.Method;
 /**
  * Stabilizes HushGram's "Move comments up to the reel" on landscape reels.
  *
- * Why HushGram's stock implementation bounces ("there but not there"):
- *  1) MOVES_PER_TOUCH = 3 gives up after 3 adjustments when Instagram's sheet spring snaps back.
- *  2) When the sheet slightly overshoots onto the reel (gap < -slack), pushing it down makes
- *     Instagram re-center the reel lower, triggering a repeating bounce loop.
- *  3) SETTLE_MS = 150ms delays every correction long enough to visibly flash the black gap.
+ * Root causes fixed:
+ *  1) Delaying every correction by 150ms (or 32ms) leaves a visible black gap when opening
+ *     comments and whenever Instagram re-lays out after tapping the mute button or reel.
+ *  2) Blocking corrections during ANY touch (fingerDown) lets mute-button / reel taps
+ *     momentarily drop the sheet before snapping it back.
+ *  3) MOVES_PER_TOUCH = 3 gives up when Instagram's opening spring snaps back.
+ *  4) Overshooting onto the reel causes a repeating bounce loop.
  *
  * Fix:
- *  - Tracks whether the user actually dragged the sheet itself downward (not scrolling comments).
- *    While the sheet is being swiped down or after a deliberate drag-down, stays out of the way
- *    so swipe-down dismiss behaves 100% normally.
- *  - Otherwise keeps the sheet locked flush under landscape reels with conservative reel-floor
- *    clamping so it neither bounces back down nor overshoots onto the reel.
- *  - Resets HushGram's move counter when needed so Instagram's opening spring can't leave a gap.
+ *  - Runs enforceFlush() synchronously inside onLaidOut() (with a re-entrancy guard) so the
+ *    sheet stays locked flush immediately on open and through mute-button / reel taps.
+ *  - Only pauses enforcement when the sheet itself is actually being dragged downward
+ *    (distinguishing real swipe-down dismiss from scrolling comments or tapping the reel/mute).
+ *  - Resets HushGram's move counter when not dragging down and uses conservative reel-floor
+ *    clamping so it sits completely still once flush.
  */
 public final class ReelAboveCommentsFix {
 
@@ -41,6 +43,7 @@ public final class ReelAboveCommentsFix {
     private static final String HUSH_CLASS = "app.hushgram.extension.instagram.reels.ReelAboveComments";
     private static final int FLOOR_MAX_DP = 24;
     private static final int DRAG_SLOP_DP = 14;
+    private static final int MAX_SYNC_ENFORCES = 4;
 
     private static volatile boolean patchInstalled;
     private static volatile boolean enabled = true;
@@ -49,13 +52,22 @@ public final class ReelAboveCommentsFix {
     private static boolean hushResolved;
     private static Field movesField;
     private static Field reelFloorField;
+    private static Field lastBottomSheetField;
+    private static Field lastTopField;
     private static Method sheetOpenMethod;
+    private static Method mediaViewMethod;
+    private static Method sheetTopMethod;
+    private static Method sheetRoomMethod;
+    private static Method moveSheetMethod;
 
     private static boolean fingerDown;
     private static boolean userDraggedSheetDown;
+    private static boolean enforcing;
+    private static int syncEnforces;
     private static int touchStartTop = -1;
     private static int lastSheetTop = -1;
     private static int currentSlopPx = 36;
+    private static float lastEnforcedRatio = -1f;
     private static WeakReference<Object> activeManager = new WeakReference<>(null);
     private static float observedFloor;
 
@@ -103,8 +115,20 @@ public final class ReelAboveCommentsFix {
             movesField.setAccessible(true);
             reelFloorField = cls.getDeclaredField("reelFloor");
             reelFloorField.setAccessible(true);
+            lastBottomSheetField = cls.getDeclaredField("lastBottomSheet");
+            lastBottomSheetField.setAccessible(true);
+            lastTopField = cls.getDeclaredField("lastTop");
+            lastTopField.setAccessible(true);
             sheetOpenMethod = cls.getDeclaredMethod("sheetOpen", Object.class);
             sheetOpenMethod.setAccessible(true);
+            mediaViewMethod = cls.getDeclaredMethod("mediaView", Object.class);
+            mediaViewMethod.setAccessible(true);
+            sheetTopMethod = cls.getDeclaredMethod("sheetTop", Object.class);
+            sheetTopMethod.setAccessible(true);
+            sheetRoomMethod = cls.getDeclaredMethod("sheetRoom", Object.class);
+            sheetRoomMethod.setAccessible(true);
+            moveSheetMethod = cls.getDeclaredMethod("moveSheet", Object.class, float.class);
+            moveSheetMethod.setAccessible(true);
         } catch (Throwable ignored) {}
     }
 
@@ -149,6 +173,36 @@ public final class ReelAboveCommentsFix {
         }
     }
 
+    private static Object getLastBottomSheet() {
+        ensureHushReflection();
+        if (lastBottomSheetField == null) return null;
+        try {
+            Object ref = lastBottomSheetField.get(null);
+            if (ref instanceof WeakReference<?>) {
+                return ((WeakReference<?>) ref).get();
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static int getLastTop() {
+        ensureHushReflection();
+        if (lastTopField == null) return lastSheetTop;
+        try {
+            return lastTopField.getInt(null);
+        } catch (Throwable ignored) {
+            return lastSheetTop;
+        }
+    }
+
+    private static void resetSessionState() {
+        userDraggedSheetDown = false;
+        touchStartTop = -1;
+        lastSheetTop = -1;
+        lastEnforcedRatio = -1f;
+        syncEnforces = 0;
+    }
+
     /** Prepended hook for ReelAboveComments.touch(Activity, MotionEvent). */
     public static void onTouch(Activity activity, MotionEvent event) {
         try {
@@ -163,10 +217,12 @@ public final class ReelAboveCommentsFix {
                 case MotionEvent.ACTION_DOWN:
                     fingerDown = true;
                     touchStartTop = lastSheetTop;
+                    syncEnforces = 0;
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     fingerDown = false;
+                    syncEnforces = 0;
                     break;
                 default:
                     break;
@@ -181,14 +237,18 @@ public final class ReelAboveCommentsFix {
             Object prev = activeManager.get();
             if (prev != manager) {
                 activeManager = new WeakReference<>(manager);
-                userDraggedSheetDown = false;
+                resetSessionState();
                 touchStartTop = top;
             }
             lastSheetTop = top;
-            // Distinguish a real sheet swipe-down from scrolling back up inside the comments list:
-            // scrolling comments never changes the sheet's own top coordinate.
-            if (fingerDown && touchStartTop >= 0 && top > touchStartTop + currentSlopPx) {
+            // Distinguish a real sheet swipe-down from scrolling comments or tapping reel/mute:
+            // only a real sheet drag changes the sheet's own top coordinate downward while touching.
+            if (!enforcing && fingerDown && touchStartTop >= 0 && top > touchStartTop + currentSlopPx) {
                 userDraggedSheetDown = true;
+            } else if (!enforcing && fingerDown && touchStartTop >= 0 && top < touchStartTop - currentSlopPx) {
+                // User pulled sheet back up: re-enable flush lock.
+                userDraggedSheetDown = false;
+                lastEnforcedRatio = -1f;
             }
         } catch (Throwable ignored) {}
     }
@@ -198,16 +258,60 @@ public final class ReelAboveCommentsFix {
         try {
             if (!patchInstalled || manager == null) return;
             if (!isSheetOpen(manager)) {
-                userDraggedSheetDown = false;
-                touchStartTop = -1;
-                lastSheetTop = -1;
+                resetSessionState();
                 return;
             }
-            if (enabled && !userDraggedSheetDown && !fingerDown) {
-                // Keep HushGram from giving up after 3 moves when Instagram's spring bounces back.
-                resetHushMoves();
-            }
+            if (!enabled || userDraggedSheetDown) return;
+
+            // Keep HushGram from giving up after 3 moves when Instagram's layout bounces back.
+            resetHushMoves();
+            // Synchronously snap flush right on layout so opening comments or tapping the
+            // mute button / reel never flashes a gap frame.
+            enforceFlush(manager);
         } catch (Throwable ignored) {}
+    }
+
+    private static void enforceFlush(Object manager) {
+        if (enforcing || syncEnforces >= MAX_SYNC_ENFORCES) return;
+        ensureHushReflection();
+        if (mediaViewMethod == null || sheetTopMethod == null
+                || sheetRoomMethod == null || moveSheetMethod == null) {
+            return;
+        }
+        try {
+            Object bottomSheet = getLastBottomSheet();
+            if (bottomSheet == null) return;
+            Object mediaObj = mediaViewMethod.invoke(null, manager);
+            if (!(mediaObj instanceof View)) return;
+            View media = (View) mediaObj;
+            Object layoutTopObj = sheetTopMethod.invoke(null, manager);
+            if (!(layoutTopObj instanceof Integer)) return;
+            int layoutTop = (Integer) layoutTopObj;
+            int top = getLastTop();
+            Object roomObj = sheetRoomMethod.invoke(null, bottomSheet);
+            if (!(roomObj instanceof Integer)) return;
+            int room = (Integer) roomObj;
+            if (room <= 0) return;
+
+            float density = media.getResources().getDisplayMetrics().density;
+            float ratio = overrideFit(media, layoutTop, top, room, 2f * density, false);
+            if (ratio <= 0f) {
+                syncEnforces = 0;
+                return;
+            }
+            if (lastEnforcedRatio > 0f && Math.abs(ratio - lastEnforcedRatio) < 0.002f) {
+                // Already requested this exact ratio; let HushGram's short settle timer confirm.
+                return;
+            }
+
+            enforcing = true;
+            syncEnforces++;
+            lastEnforcedRatio = ratio;
+            moveSheetMethod.invoke(null, bottomSheet, ratio);
+        } catch (Throwable ignored) {
+        } finally {
+            enforcing = false;
+        }
     }
 
     /** Replacement hook for ReelAboveComments.fit(View, int, int, int, float, boolean)F. */
@@ -240,7 +344,6 @@ public final class ReelAboveCommentsFix {
             float gap = layoutTop - reel.bottom;
 
             if (!enabled) {
-                // Fallback to HushGram's exact original behavior when toggle is off.
                 if (gap < -slack) {
                     if (!ours) return 0f;
                     if (reel.top >= 0f && reel.top <= floorMax) writeHushFloor(reel.top);
@@ -252,9 +355,10 @@ public final class ReelAboveCommentsFix {
                 return (room - top + up) / room;
             }
 
-            // Already flush within tolerance: sit completely still (no bounce calls).
+            // Already flush within tolerance: sit completely still (zero bounce calls).
             float tightSlack = Math.max(slack, 2.5f * density);
-            if (gap >= -tightSlack && gap <= tightSlack) {
+            float overlapSlack = Math.max(tightSlack, 4f * density);
+            if (gap >= -overlapSlack && gap <= tightSlack) {
                 if (reel.top >= 0f && reel.top <= floorMax) {
                     observedFloor = Math.max(observedFloor, reel.top);
                     writeHushFloor(observedFloor);
@@ -263,7 +367,7 @@ public final class ReelAboveCommentsFix {
             }
 
             // Only step back down if the sheet genuinely overlaps the reel video pixels.
-            if (gap < -tightSlack) {
+            if (gap < -overlapSlack) {
                 float newFloor = reel.top;
                 if (newFloor >= 0f && newFloor <= floorMax) {
                     writeHushFloor(Math.max(floor, newFloor));
@@ -274,7 +378,6 @@ public final class ReelAboveCommentsFix {
 
             if (gap > top) return 0f;
 
-            // Clamp upward delta cleanly against the observed top floor so it doesn't overshoot.
             float extraFromTop = Math.max(0f, reel.top - floor);
             float up = Math.min(gap + extraFromTop, top);
             float target = (room - top + up) / room;

@@ -84,7 +84,7 @@ val reelAboveCommentsFixPatch = bytecodePatch(
                         ) {
                             method.replaceInstruction(
                                 idx,
-                                "const-wide/16 v${insn.registerA}, 0x20"
+                                "const-wide/16 v${insn.registerA}, 0x10"
                             )
                         }
                     }

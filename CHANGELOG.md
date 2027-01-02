@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.122] - 2027-01-02
+
+### Fixed
+- **Comments under landscape reels on open & mute/reel tap**: `ReelAboveCommentsFix` now enforces flush alignment synchronously inside `onLaidOut()` (instead of waiting for a touch release or settle timer) with a re-entrancy guard and tightened `16ms` backup timer. Tapping the mute button or reel no longer briefly drops the sheet; real downward sheet drags still dismiss normally.
+
 ## [0.1.121] - 2027-01-02
 
 ### Added

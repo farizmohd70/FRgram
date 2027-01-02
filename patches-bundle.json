@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T10:00:00Z",
-  "description": "## [0.1.121](https://github.com/farizmohd70/FRgram/compare/v0.1.119...v0.1.121) (2027-01-02)\n\n### Added\n- **Card Posts**: New patch that shows each feed post as a rounded card with a blurred background taken from its photo or video. It has its own switch in FRgram Settings, on by default.\n\n### Changed\n- **Watch again**: A tap anywhere on the Watch again screen replays the reel in the feed instead of opening Reels.\n- **Flyout menus**: The post, Story and profile Following menus open and close with a smooth animation. The post menu opens from its button.\n\n### Fixed\n- **Feed scrolling**: Card Posts no longer fights HushGram's *Page dots on a pill* over carousel margins, and several background fixes now wait or slow down while the feed is scrolling.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.121/patches-0.1.121.mpp",
+  "created_at": "2027-01-02T10:28:00Z",
+  "description": "## [0.1.122](https://github.com/farizmohd70/FRgram/compare/v0.1.121...v0.1.122) (2027-01-02)\n\n### Fixed\n- **Comments under landscape reels on open & mute/reel tap**: `ReelAboveCommentsFix` now enforces flush alignment synchronously inside `onLaidOut()` (instead of waiting for a touch release or settle timer) with a re-entrancy guard and tightened `16ms` backup timer. Tapping the mute button or reel no longer briefly drops the sheet; real downward sheet drags still dismiss normally.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.122/patches-0.1.122.mpp",
   "signature_download_url": "",
-  "version": "0.1.121"
+  "version": "0.1.122"
 }
