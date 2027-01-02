@@ -66,7 +66,7 @@ import app.frgram.extension.instagram.TabBarHeightFix;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.126  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.127  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -85,6 +85,10 @@ public final class FrgramSettings {
     private static final int ICON_BUBBLES = 15;
     private static final int ICON_HEART = 16;
     private static final int ICON_BLUR_REPLAY = 17;
+    private static final int ICON_CARD_POSTS = 18;
+    private static final int ICON_COMMENTS_REEL = 19;
+    private static final int ICON_TAB_BAR_HEIGHT = 20;
+    private static final int ICON_DOTS_SPINNER = 21;
 
     private static final class Entry {
         final String category;
@@ -124,7 +128,7 @@ public final class FrgramSettings {
                     "Card Posts",
                     "Show each post as a rounded card with a blurred background from its media",
                     "Puts every full post (Home, profile, Explore, saved and linked posts) in a rounded card. The header and footer use a blurred copy of the post's photo or video. Reels are not changed. Applies in dark mode.",
-                    ICON_SLIDERS,
+                    ICON_CARD_POSTS,
                     false,
                     "0.1.97"
             ),
@@ -216,12 +220,12 @@ public final class FrgramSettings {
                     "Comments",
                     "Landscape Reels",
                     "reel_above_comments_fix",
-                    "Fix comments under landscape reels",
-                    "Keep comments flush under landscape reels without bouncing, while keeping swipe-down normal",
-                    "Stabilizes HushGram's 'Move comments up to the reel' on landscape reels: tightens the settle delay, prevents the 3-move cutoff and overshoot bounce loop, and steps aside immediately when you actually drag the comments sheet downward.",
-                    ICON_BLUR_REPLAY,
+                    "Move comments up to the reel",
+                    "Keep comments flush under landscape reels with instant pre-draw lock & smart swipe recovery",
+                    "Built-in FRgram port & override of HushGram's 'Move comments up to the reel': locks alignment before pixels draw on open and mute/reel taps, snaps back after slight pull-downs, and dismisses normally on full swipe-down.",
+                    ICON_COMMENTS_REEL,
                     false,
-                    "0.1.119"
+                    "0.1.123"
             ),
             new Entry(
                     "Feed",
@@ -296,7 +300,7 @@ public final class FrgramSettings {
                     "Tab bar height",
                     "Override HushGram's tab bar height picker (Slim, Compact, Standard, Tall, Extra tall)",
                     "Built-in FRgram port & fix for HushGram's Tab bar height setting on Instagram 460. Removes HushGram's 72dp/80dp caps, handles WRAP_CONTENT tab bars, and overrides HushGram's picker so Tall and Extra tall visibly resize the bottom nav bar.",
-                    ICON_SLIDERS,
+                    ICON_TAB_BAR_HEIGHT,
                     false,
                     "0.1.117"
             ),
@@ -307,7 +311,7 @@ public final class FrgramSettings {
                     "Custom loading spinner",
                     "5-ring concentric dot ripple animation following HushGram's live accent colour",
                     "Replaces Instagram's indeterminate loading spinners (feed load-more, Reels, Stories, Profile, DMs, and refresh spinners) with a smooth 5-ring concentric dot ripple animation tinted with HushGram's active accent colour.",
-                    ICON_REFRESH,
+                    ICON_DOTS_SPINNER,
                     false,
                     "0.1.126"
             ),
@@ -2040,6 +2044,66 @@ public final class FrgramSettings {
                 c.drawCircle(ox + 17.2f * s, oy + 15.8f * s, 4.1f * s, paint);
                 c.drawLine(ox + 15.2f * s, oy + 15.8f * s, ox + 16.6f * s, oy + 17.2f * s, paint);
                 c.drawLine(ox + 16.6f * s, oy + 17.2f * s, ox + 19.2f * s, oy + 14.4f * s, paint);
+            } else if (kind == ICON_CARD_POSTS) {
+                // Rounded card frame with landscape photo & subtle action line
+                rect.set(ox + 3.5f * s, oy + 3.2f * s, ox + 20.5f * s, oy + 20.8f * s);
+                fill.setColor(soft(0x2E));
+                c.drawRoundRect(rect, 4.2f * s, 4.2f * s, fill);
+                c.drawRoundRect(rect, 4.2f * s, 4.2f * s, paint);
+                rect.set(ox + 6.0f * s, oy + 5.8f * s, ox + 18.0f * s, oy + 14.5f * s);
+                fill.setColor(soft(0x45));
+                c.drawRoundRect(rect, 2.2f * s, 2.2f * s, fill);
+                c.drawRoundRect(rect, 2.2f * s, 2.2f * s, paint);
+                c.drawLine(ox + 6.4f * s, oy + 17.6f * s, ox + 12.6f * s, oy + 17.6f * s, paint);
+                fill.setColor(paint.getColor());
+                c.drawCircle(ox + 16.5f * s, oy + 17.6f * s, 1.15f * s, fill);
+            } else if (kind == ICON_COMMENTS_REEL) {
+                // Landscape reel box sitting flush above rounded comment sheet
+                rect.set(ox + 3.5f * s, oy + 4.0f * s, ox + 20.5f * s, oy + 11.4f * s);
+                fill.setColor(soft(0x45));
+                c.drawRoundRect(rect, 2.2f * s, 2.2f * s, fill);
+                c.drawRoundRect(rect, 2.2f * s, 2.2f * s, paint);
+                rect.set(ox + 3.5f * s, oy + 11.8f * s, ox + 20.5f * s, oy + 20.4f * s);
+                fill.setColor(soft(0x2A));
+                c.drawRoundRect(rect, 2.6f * s, 2.6f * s, fill);
+                c.drawRoundRect(rect, 2.6f * s, 2.6f * s, paint);
+                c.drawLine(ox + 9.2f * s, oy + 14.2f * s, ox + 14.8f * s, oy + 14.2f * s, paint);
+                c.drawLine(ox + 6.8f * s, oy + 17.3f * s, ox + 17.2f * s, oy + 17.3f * s, paint);
+            } else if (kind == ICON_TAB_BAR_HEIGHT) {
+                // Vertical resize arrows above a glass nav bar pill
+                c.drawLine(ox + 12f * s, oy + 3.4f * s, ox + 12f * s, oy + 11.2f * s, paint);
+                c.drawLine(ox + 9.6f * s, oy + 5.8f * s, ox + 12f * s, oy + 3.4f * s, paint);
+                c.drawLine(ox + 14.4f * s, oy + 5.8f * s, ox + 12f * s, oy + 3.4f * s, paint);
+                c.drawLine(ox + 9.6f * s, oy + 8.8f * s, ox + 12f * s, oy + 11.2f * s, paint);
+                c.drawLine(ox + 14.4f * s, oy + 8.8f * s, ox + 12f * s, oy + 11.2f * s, paint);
+                rect.set(ox + 3.2f * s, oy + 13.8f * s, ox + 20.8f * s, oy + 20.4f * s);
+                fill.setColor(soft(0x45));
+                c.drawRoundRect(rect, 3.3f * s, 3.3f * s, fill);
+                c.drawRoundRect(rect, 3.3f * s, 3.3f * s, paint);
+                fill.setColor(paint.getColor());
+                c.drawCircle(ox + 7.4f * s, oy + 17.1f * s, 1.15f * s, fill);
+                c.drawCircle(ox + 12f * s, oy + 17.1f * s, 1.15f * s, fill);
+                c.drawCircle(ox + 16.6f * s, oy + 17.1f * s, 1.15f * s, fill);
+            } else if (kind == ICON_DOTS_SPINNER) {
+                // Mini concentric dot ripple ring icon
+                float icx = ox + 12f * s;
+                float icy = oy + 12f * s;
+                int outer = 10;
+                float or = 7.6f * s;
+                int inner = 6;
+                float ir = 4.1f * s;
+                fill.setColor(paint.getColor());
+                for (int i = 0; i < outer; i++) {
+                    double a = (Math.PI * 2.0 * i) / outer;
+                    c.drawCircle(icx + (float) Math.cos(a) * or, icy + (float) Math.sin(a) * or, 1.15f * s, fill);
+                }
+                fill.setColor(soft(0xAA));
+                for (int i = 0; i < inner; i++) {
+                    double a = (Math.PI * 2.0 * i) / inner + 0.3;
+                    c.drawCircle(icx + (float) Math.cos(a) * ir, icy + (float) Math.sin(a) * ir, 0.95f * s, fill);
+                }
+                fill.setColor(soft(0x66));
+                c.drawCircle(icx, icy, 1.0f * s, fill);
             } else {
                 rect.set(ox + 3f * s, oy + 3f * s, ox + 21f * s, oy + 21f * s);
                 c.drawRoundRect(rect, 4f * s, 4f * s, fill);

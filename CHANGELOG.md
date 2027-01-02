@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.127] - 2027-01-02
+
+### Added
+- **Settings icons & previews**: Added dedicated icons and side-by-side OFF/ON previews for **Card Posts**, **Move comments up to the reel**, **Tab bar height**, and **Custom loading spinner** (live animated 5-ring concentric dot ripple following HushGram's accent colour; all other previews remain lightweight and static).
+
 ## [0.1.126] - 2027-01-02
 
 ### Added

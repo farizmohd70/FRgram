@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T11:53:00Z",
-  "description": "## [0.1.126](https://github.com/farizmohd70/FRgram/compare/v0.1.125...v0.1.126) (2027-01-02)\n\n### Added\n- **Custom loading spinner**: New patch that replaces Instagram's indeterminate loading spinners (`ProgressBar` & `SpinnerImageView` / load-more / refresh spinners) with a smooth 5-ring concentric dot ripple animation modeled after your Lottie JSON and dynamically following HushGram's live accent colour. Toggle it in FRgram Settings under **Appearance**.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.126/patches-0.1.126.mpp",
+  "created_at": "2027-01-02T12:19:00Z",
+  "description": "## [0.1.127](https://github.com/farizmohd70/FRgram/compare/v0.1.126...v0.1.127) (2027-01-02)\n\n### Added\n- **Settings icons & previews**: Added dedicated icons and side-by-side OFF/ON previews for **Card Posts**, **Move comments up to the reel**, **Tab bar height**, and **Custom loading spinner** (live animated 5-ring concentric dot ripple following HushGram's accent colour; all other previews remain lightweight and static).",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.127/patches-0.1.127.mpp",
   "signature_download_url": "",
-  "version": "0.1.126"
+  "version": "0.1.127"
 }

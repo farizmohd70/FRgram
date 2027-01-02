@@ -69,13 +69,18 @@ final class PatchPreviewView extends View {
                 return ACCENT_AMBER;
             case "ask_before_refresh":
             case "glass_refresh_pill":
+            case "tab_bar_height":
                 return ACCENT_CYAN;
+            case "card_posts":
             case "feed_seekbar_fix":
             case "activity_bubble_size":
             case "overlay_blur_fix":
                 return ACCENT_GREEN;
             case "rounded_explore_search_bar":
+            case "reel_above_comments_fix":
                 return ACCENT_BLUE;
+            case "custom_loading_spinner":
+                return ACCENT_VIOLET;
             default:
                 return ACCENT_VIOLET;
         }
@@ -438,6 +443,18 @@ final class PatchPreviewView extends View {
                 break;
             case "rounded_explore_search_bar":
                 drawExploreSearchBarScreen(c, x, y, w, h, on, accent);
+                break;
+            case "card_posts":
+                drawCardPostsScreen(c, x, y, w, h, on, accent);
+                break;
+            case "reel_above_comments_fix":
+                drawReelAboveCommentsScreen(c, x, y, w, h, on, accent);
+                break;
+            case "tab_bar_height":
+                drawTabBarHeightScreen(c, x, y, w, h, on, accent);
+                break;
+            case "custom_loading_spinner":
+                drawCustomLoadingSpinnerScreen(c, x, y, w, h, on, accent);
                 break;
             case "frost_theme":
                 drawFrostThemeScreen(c, x, y, w, h, on);
@@ -1286,6 +1303,246 @@ final class PatchPreviewView extends View {
             c.drawPath(iconPath, p);
             p.setColor(SHEET_BG);
             c.drawCircle(heartX + 0.8f * d, popY - 0.3f * d, 2.6f * d, p);
+        }
+    }
+
+    private void drawCardPostsScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        p.setColor(0xFF000000);
+        c.drawRect(x, y, x + w, y + h, p);
+
+        if (!on) {
+            // Flat edge-to-edge post with no card border or blur
+            float hy = y + 18f * d;
+            p.setColor(0xFF64748B);
+            c.drawCircle(x + 12f * d, hy, 5.5f * d, p);
+            p.setColor(0xCCFFFFFF);
+            r.set(x + 22f * d, hy - 2.6f * d, x + 56f * d, hy + 2.6f * d);
+            c.drawRoundRect(r, 2.6f * d, 2.6f * d, p);
+            drawMediaBackdrop(c, x, y + 30f * d, w, h * 0.50f, 0xFF1E3A5F, 0xFF172554, 0xFF0F172A);
+            p.setColor(0x99FFFFFF);
+            c.drawCircle(x + 12f * d, y + 30f * d + h * 0.50f + 12f * d, 3.8f * d, p);
+            c.drawCircle(x + 26f * d, y + 30f * d + h * 0.50f + 12f * d, 3.8f * d, p);
+            r.set(x + 8f * d, y + 30f * d + h * 0.50f + 22f * d, x + w - 8f * d, y + 30f * d + h * 0.50f + 26f * d);
+            c.drawRoundRect(r, 2f * d, 2f * d, p);
+            return;
+        }
+
+        // Inset rounded card with blurred media-matched background + hairline border
+        float pad = 5.5f * d;
+        float topCard = y + 8f * d;
+        float cardH = h - 36f * d;
+        r.set(x + pad, topCard, x + w - pad, topCard + cardH);
+        p.setShader(new LinearGradient(x, topCard, x, topCard + cardH,
+                new int[]{0xFF172A3E, 0xFF102033, 0xFF183149}, null, Shader.TileMode.CLAMP));
+        c.drawRoundRect(r, 10f * d, 10f * d, p);
+        p.setShader(null);
+
+        // Header inside card
+        float hy = topCard + 12f * d;
+        p.setColor(accent);
+        c.drawCircle(x + pad + 10f * d, hy, 4.8f * d, p);
+        p.setColor(0xEEFFFFFF);
+        r.set(x + pad + 19f * d, hy - 2.3f * d, x + pad + 52f * d, hy + 2.3f * d);
+        c.drawRoundRect(r, 2.3f * d, 2.3f * d, p);
+
+        // Rounded media inside card
+        float mediaTop = topCard + 23f * d;
+        float mediaH = cardH - 54f * d;
+        clipRect.set(x + pad + 2f * d, mediaTop, x + w - pad - 2f * d, mediaTop + mediaH);
+        clipPath.reset();
+        clipPath.addRoundRect(clipRect, 6f * d, 6f * d, Path.Direction.CW);
+        int save = c.save();
+        c.clipPath(clipPath);
+        drawMediaBackdrop(c, clipRect.left, clipRect.top, clipRect.width(), clipRect.height(),
+                0xFF2563EB, 0xFF1E3A8A, 0xFF0F172A);
+        c.restoreToCount(save);
+
+        // Footer actions & wrapped caption inside card (strictly inside save icon)
+        float fy = mediaTop + mediaH + 10f * d;
+        p.setColor(0xDDFFFFFF);
+        c.drawCircle(x + pad + 10f * d, fy, 3.2f * d, p);
+        c.drawCircle(x + pad + 21f * d, fy, 3.2f * d, p);
+        c.drawCircle(x + pad + 32f * d, fy, 3.2f * d, p);
+        r.set(x + w - pad - 14f * d, fy - 3.6f * d, x + w - pad - 7.5f * d, fy + 3.6f * d);
+        st.setColor(accent);
+        st.setStrokeWidth(1.3f * d);
+        c.drawRoundRect(r, 1.2f * d, 1.2f * d, st);
+        p.setColor(0xBBFFFFFF);
+        r.set(x + pad + 7f * d, fy + 8f * d, x + w - pad - 12f * d, fy + 11.2f * d);
+        c.drawRoundRect(r, 1.6f * d, 1.6f * d, p);
+        r.set(x + pad + 7f * d, fy + 14f * d, x + w * 0.56f, fy + 17.2f * d);
+        c.drawRoundRect(r, 1.6f * d, 1.6f * d, p);
+
+        // Hairline card border
+        r.set(x + pad, topCard, x + w - pad, topCard + cardH);
+        st.setColor(0x40FFFFFF);
+        st.setStrokeWidth(1f * d);
+        c.drawRoundRect(r, 10f * d, 10f * d, st);
+
+        // External loading dot area outside card
+        p.setColor(0x66FFFFFF);
+        c.drawCircle(x + w * 0.5f, topCard + cardH + 14f * d, 5.5f * d, p);
+        p.setColor(0xFF000000);
+        c.drawCircle(x + w * 0.5f, topCard + cardH + 14f * d, 3.6f * d, p);
+    }
+
+    private void drawReelAboveCommentsScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        p.setColor(0xFF000000);
+        c.drawRect(x, y, x + w, y + h, p);
+
+        float reelH = h * 0.30f;
+        float reelY = on ? y + 8f * d : y + 26f * d;
+        drawMediaBackdrop(c, x + 2f * d, reelY, w - 4f * d, reelH, 0xFF1D4ED8, 0xFF312E81, 0xFF0F172A);
+
+        // Mute button tucked on reel bottom-right corner
+        p.setColor(0x99000000);
+        c.drawCircle(x + w - 12f * d, reelY + reelH - 10f * d, 5.5f * d, p);
+        p.setColor(0xEEFFFFFF);
+        c.drawCircle(x + w - 12f * d, reelY + reelH - 10f * d, 2.2f * d, p);
+
+        // Comment sheet: flush directly under reel when ON; noticeable black gap when OFF
+        float sheetY = on ? reelY + reelH + 1f * d : reelY + reelH + 20f * d;
+        if (!on) {
+            // Subtle coral highlight showing the unwanted black gap
+            r.set(x + 2f * d, reelY + reelH + 2f * d, x + w - 2f * d, sheetY - 2f * d);
+            p.setColor(0x28F97316);
+            c.drawRoundRect(r, 3f * d, 3f * d, p);
+            st.setColor(WARN_CORAL);
+            st.setStrokeWidth(1.1f * d);
+            c.drawLine(x + w * 0.5f, reelY + reelH + 4f * d, x + w * 0.5f, sheetY - 4f * d, st);
+        }
+
+        p.setColor(SHEET_BG);
+        r.set(x, sheetY, x + w, y + h);
+        c.drawRoundRect(r, 12f * d, 12f * d, p);
+        p.setColor(on ? accent : 0x66FFFFFF);
+        r.set(x + w * 0.36f, sheetY + 5f * d, x + w * 0.64f, sheetY + 7.2f * d);
+        c.drawRoundRect(r, 1.1f * d, 1.1f * d, p);
+
+        for (int i = 0; i < 3; i++) {
+            float ry = sheetY + 24f * d + i * 24f * d;
+            if (ry > y + h - 8f * d) break;
+            p.setColor(i == 0 ? accent : 0xFF64748B);
+            c.drawCircle(x + 12f * d, ry, 5f * d, p);
+            p.setColor(0xDDFFFFFF);
+            r.set(x + 21f * d, ry - 3.5f * d, x + 52f * d, ry - 0.8f * d);
+            c.drawRoundRect(r, 1.3f * d, 1.3f * d, p);
+            p.setColor(MUTED);
+            r.set(x + 21f * d, ry + 1.8f * d, x + w - 12f * d, ry + 4.4f * d);
+            c.drawRoundRect(r, 1.3f * d, 1.3f * d, p);
+        }
+    }
+
+    private void drawTabBarHeightScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        drawMediaBackdrop(c, x, y, w, h, 0xFF0E3A4A, 0xFF0F172A, 0xFF0A0C12);
+
+        float barH = on ? 28f * d : 16f * d;
+        float barY = y + h - barH - 9f * d;
+        float side = 6f * d;
+
+        r.set(x + side, barY, x + w - side, barY + barH);
+        p.setColor(on ? 0x6622D3EE : 0x55FFFFFF);
+        c.drawRoundRect(r, barH * 0.5f, barH * 0.5f, p);
+        st.setColor(on ? accent : 0x44FFFFFF);
+        st.setStrokeWidth(1.2f * d);
+        c.drawRoundRect(r, barH * 0.5f, barH * 0.5f, st);
+
+        float iconY = barY + barH * 0.5f;
+        for (int i = 0; i < 5; i++) {
+            float ix = x + side + ((w - 2 * side) * (i + 0.5f) / 5f);
+            p.setColor(i == 0 ? (on ? 0xFFFFFFFF : 0xCCFFFFFF) : 0x88FFFFFF);
+            c.drawCircle(ix, iconY, (on ? 3.8f : 2.8f) * d, p);
+        }
+
+        // Height arrow indicator above the bar
+        float ax = x + w * 0.5f;
+        float ayTop = barY - 26f * d;
+        float ayBot = barY - 5f * d;
+        st.setColor(on ? accent : MUTED);
+        st.setStrokeWidth(1.4f * d);
+        c.drawLine(ax, ayTop, ax, ayBot, st);
+        c.drawLine(ax - 3.5f * d, ayTop + 3.5f * d, ax, ayTop, st);
+        c.drawLine(ax + 3.5f * d, ayTop + 3.5f * d, ax, ayTop, st);
+        c.drawLine(ax - 3.5f * d, ayBot - 3.5f * d, ax, ayBot, st);
+        c.drawLine(ax + 3.5f * d, ayBot - 3.5f * d, ax, ayBot, st);
+
+        tx.setColor(on ? accent : MUTED);
+        tx.setTextAlign(Paint.Align.CENTER);
+        tx.setTextSize(7.5f * d);
+        c.drawText(on ? "EXTRA TALL" : "STANDARD", ax, ayTop - 6f * d, tx);
+        tx.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void drawCustomLoadingSpinnerScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
+        drawMediaBackdrop(c, x, y, w, h, 0xFF1A142D, 0xFF0F172A, 0xFF090B11);
+        float cx = x + w * 0.5f;
+        float cy = y + h * 0.48f;
+
+        if (!on) {
+            // Classic plain thin circular arc spinner
+            float sr = 18f * d;
+            st.setColor(0x33FFFFFF);
+            st.setStrokeWidth(2.6f * d);
+            c.drawCircle(cx, cy, sr, st);
+            arcRect.set(cx - sr, cy - sr, cx + sr, cy + sr);
+            st.setColor(0xCCFFFFFF);
+            c.drawArc(arcRect, -60f, 110f, false, st);
+            return;
+        }
+
+        // Live animated 5-ring concentric dot ripple (runs only for this preview card)
+        int liveAccent = accent;
+        try {
+            int resolved = app.frgram.extension.instagram.IosLikeAnimation.resolveHushGramAccentColor(null);
+            if (resolved != 0) liveAccent = resolved | 0xFF000000;
+        } catch (Throwable ignored) {}
+
+        float[] hsvA = new float[3];
+        float[] hsvB = new float[3];
+        float[] hsvOut = new float[3];
+        android.graphics.Color.colorToHSV(liveAccent, hsvA);
+        hsvB[0] = (hsvA[0] + 38f) % 360f;
+        hsvB[1] = Math.min(1f, Math.max(0.55f, hsvA[1]));
+        hsvB[2] = Math.min(1f, Math.max(0.85f, hsvA[2]));
+
+        long now = android.os.SystemClock.uptimeMillis();
+        float phase = (now % 1500L) / 1500f;
+        float colorPhase = (now % 3000L) / 3000f;
+        float colorMix = 0.5f - 0.5f * (float) Math.cos(colorPhase * Math.PI * 2.0);
+        float dh = hsvB[0] - hsvA[0];
+        if (dh > 180f) dh -= 360f;
+        if (dh < -180f) dh += 360f;
+        hsvOut[0] = (hsvA[0] + dh * colorMix + 360f) % 360f;
+        hsvOut[1] = hsvA[1] + (hsvB[1] - hsvA[1]) * colorMix;
+        hsvOut[2] = hsvA[2] + (hsvB[2] - hsvA[2]) * colorMix;
+        int ringColor = android.graphics.Color.HSVToColor(hsvOut);
+
+        int[] counts = {8, 16, 24, 32, 42};
+        float[] radii = {0.18f, 0.36f, 0.55f, 0.74f, 0.93f};
+        float[] dotRadii = {0.042f, 0.040f, 0.046f, 0.050f, 0.054f};
+        float[] alphas = {0.50f, 0.60f, 0.70f, 0.90f, 1.00f};
+        float maxR = Math.min(w, h) * 0.30f;
+
+        for (int ri = 0; ri < counts.length; ri++) {
+            float ph = (phase - ri * 0.087f + 1f) % 1f;
+            float wave = ph < 0.29f ? ph / 0.29f : ph < 0.65f ? 1f - (ph - 0.29f) / 0.36f : 0f;
+            wave = wave * wave * (3f - 2f * wave);
+            float scale = 0.80f + 0.20f * wave;
+            float rr = radii[ri] * maxR * scale;
+            float dr = Math.max(0.8f * d, dotRadii[ri] * maxR * (0.88f + 0.24f * wave));
+            int a = Math.round(alphas[ri] * 255f);
+            p.setColor((ringColor & 0x00FFFFFF) | (a << 24));
+            int cnt = counts[ri];
+            double step = (Math.PI * 2.0) / cnt;
+            double rot = ri * 0.12 + ph * 0.08;
+            for (int i = 0; i < cnt; i++) {
+                double ang = i * step + rot;
+                c.drawCircle(cx + (float) Math.cos(ang) * rr, cy + (float) Math.sin(ang) * rr, dr, p);
+            }
+        }
+
+        if (isAttachedToWindow()) {
+            postInvalidateOnAnimation();
         }
     }
 }
