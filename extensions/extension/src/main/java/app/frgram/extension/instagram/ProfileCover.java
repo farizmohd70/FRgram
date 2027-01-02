@@ -535,6 +535,7 @@ public final class ProfileCover {
             again |= headerHandle();
             headerActions();
             again |= counts();
+            alignHeaderStack();
             again |= chip();
             buttons();
             place();
@@ -579,6 +580,82 @@ public final class ProfileCover {
             undo.computeIfAbsent("room", made -> () ->
                     header.setPadding(header.getPaddingLeft(), own, header.getPaddingRight(), header.getPaddingBottom()));
             return true;
+        }
+
+        private View findAvatarGroup() {
+            View avatar = in(row, AVATAR);
+            if (avatar == null) return null;
+            View group = avatar;
+            float maxW = 140f * density;
+            for (ViewParent p = avatar.getParent(); p instanceof View && p != row && p != header; p = p.getParent()) {
+                View pv = (View) p;
+                if (pv.getWidth() > maxW) break;
+                group = pv;
+            }
+            return group;
+        }
+
+        private void liftAvatar() {
+            View avatarGroup = findAvatarGroup();
+            if (avatarGroup == null || !avatarGroup.isShown()) return;
+            float target = -Math.round(12f * density);
+            if (!undo.containsKey("avatarLift")) {
+                float ownY = avatarGroup.getTranslationY();
+                undo.put("avatarLift", () -> avatarGroup.setTranslationY(ownY));
+            }
+            if (avatarGroup.getTranslationY() != target) {
+                avatarGroup.setTranslationY(target);
+            }
+        }
+
+        private void alignHeaderStack() {
+            View nameView = in(row, NAME);
+            if (!(nameView instanceof TextView) || nameView.getVisibility() != View.VISIBLE) return;
+            View avatarGroup = findAvatarGroup();
+            if (avatarGroup == null || avatarGroup.getHeight() <= 0) return;
+
+            float avatarCenterY = topIn(avatarGroup, row) + avatarGroup.getHeight() / 2f;
+            float nameH = nameView.getHeight() * nameView.getScaleY();
+            float gap1 = 2f * density;
+            float handleH = (handleRow != null && handleRow.getHeight() > 0) ? handleRow.getHeight() : 16f * density;
+            float gap2 = 4f * density;
+            View countsView = in(row, COUNTS);
+            float countsH = (countsView != null && countsView.getHeight() > 0) ? countsView.getHeight() : 18f * density;
+
+            float stackH = nameH + gap1 + handleH + gap2 + countsH;
+            float stackTop = avatarCenterY - stackH / 2f;
+
+            // 1. Position display name (pivotY = height, so bottom = topIn_untranslated + height + transY)
+            float nameBaseBottom = topIn(nameView, row) - nameView.getTranslationY() + nameView.getHeight();
+            float desiredNameBottom = stackTop + nameH;
+            float nameTransY = desiredNameBottom - nameBaseBottom;
+            nameLiftPx = -nameTransY;
+            if (nameView.getTranslationY() != nameTransY) {
+                nameView.setTranslationY(nameTransY);
+            }
+
+            // Keep pronouns aligned with display name if present
+            View beside = in(row, BESIDE_NAME);
+            if (beside != null && beside.getVisibility() == View.VISIBLE && beside.getWidth() > 0
+                    && beside.getTop() < nameView.getBottom() && beside.getBottom() > nameView.getTop()) {
+                TextView nameTv = (TextView) nameView;
+                float up = -(nameTv.getScaleY() - 1f) * nameTv.getPaint().descent() + nameTransY;
+                if (beside.getTranslationY() != up) beside.setTranslationY(up);
+            }
+
+            // 2. Position counts right beneath handle
+            if (countsView != null) {
+                if (!undo.containsKey("countsLift")) {
+                    float ownCY = countsView.getTranslationY();
+                    undo.put("countsLift", () -> countsView.setTranslationY(ownCY));
+                }
+                float countsBaseTop = topIn(countsView, row) - countsView.getTranslationY();
+                float desiredCountsTop = stackTop + nameH + gap1 + handleH + gap2;
+                float countsTransY = desiredCountsTop - countsBaseTop;
+                if (countsView.getTranslationY() != countsTransY) {
+                    countsView.setTranslationY(countsTransY);
+                }
+            }
         }
 
         private void name() {
@@ -630,9 +707,8 @@ public final class ProfileCover {
                 name.setScaleX(scale);
                 name.setScaleY(scale);
             }
-            if (name.getTranslationY() != -lift) {
-                name.setTranslationY(-lift);
-            }
+            liftAvatar();
+            alignHeaderStack();
         }
 
         private boolean headerHandle() {
@@ -642,12 +718,6 @@ public final class ProfileCover {
             if (title == null || TextUtils.isEmpty(title.getText())) return false;
 
             boolean liftChanged = false;
-            float targetLift = Math.round(16.5f * density);
-            if (nameLiftPx != targetLift) {
-                nameLiftPx = targetLift;
-                liftChanged = true;
-            }
-
             if (titleView != title) {
                 Runnable prevUndo = undo.remove("titleAlpha");
                 if (prevUndo != null) prevUndo.run();
@@ -1005,18 +1075,18 @@ public final class ProfileCover {
             if (!newSig.equals(lastActionSig)) {
                 lastActionSig = newSig;
                 actionColumn.removeAllViews();
-                int gapPx = Math.round(12f * density);
+                int gapPx = Math.round(8f * density);
+                int circleSize = Math.round(36f * density);
+                int iconSize = Math.round(20f * density);
                 for (int i = 0; i < others.size(); i++) {
                     final View orig = others.get(i);
                     ImageView srcIv = findPrimaryImageView(orig);
                     if (srcIv == null || srcIv.getDrawable() == null) continue;
 
-                    int iconSize = Math.round(22f * density);
-                    int rowW = Math.round(36f * density);
-
                     FrameLayout item = new FrameLayout(root.getContext());
                     item.setClickable(true);
                     item.setFocusable(true);
+                    item.setBackground(new GlassCircleDrawable(root.getContext(), density, night));
                     item.setContentDescription(orig.getContentDescription() != null
                             ? orig.getContentDescription() : srcIv.getContentDescription());
 
@@ -1045,9 +1115,16 @@ public final class ProfileCover {
                         }
                     });
 
-                    LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(rowW, iconSize);
+                    LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(circleSize, circleSize);
                     if (i < others.size() - 1) itemLp.bottomMargin = gapPx;
                     actionColumn.addView(item, itemLp);
+                }
+            } else {
+                for (int i = 0; i < actionColumn.getChildCount(); i++) {
+                    View child = actionColumn.getChildAt(i);
+                    if (child.getBackground() instanceof GlassCircleDrawable) {
+                        ((GlassCircleDrawable) child.getBackground()).syncTheme();
+                    }
                 }
             }
 
@@ -1072,7 +1149,7 @@ public final class ProfileCover {
             float menuCircleD = Math.min(Math.min(menuButton.getWidth(), menuButton.getHeight()), 36f * density);
             float colW = actionColumn.getWidth();
             float targetX = menuCenterX - colW / 2f;
-            float targetY = menuCenterY + menuCircleD / 2f + 12f * density;
+            float targetY = menuCenterY + menuCircleD / 2f + 8f * density;
             if (colW > 0f && actionColumn.getX() != targetX) actionColumn.setX(targetX);
             if (actionColumn.getY() != targetY) actionColumn.setY(targetY);
         }

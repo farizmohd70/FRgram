@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.136] - 2027-01-02
+
+### Changed
+- **Cover photo on profiles (header)**: Added matching `36dp` frosted rounded circular backgrounds (following your FRgram Menu theme) to all buttons in the floating vertical right-side column with centered `20dp` icons and even `8dp` spacing.
+- **Cover photo on profiles (header)**: Lifted the PFP + story ring `12dp` upward so it no longer touches the bio text below it, and vertically center-aligned the display name, user ID/verified tick, and counts stack with the lifted PFP + story ring.
+
 ## [0.1.135] - 2027-01-02
 
 ### Fixed
