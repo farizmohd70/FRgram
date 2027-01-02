@@ -131,7 +131,16 @@ public final class CustomLoadingSpinner {
         }
         lastAccentFetch = now;
         try {
-            int accent = IosLikeAnimation.resolveHushGramAccentColor(context != null ? context : appContext);
+            Activity act = null;
+            Context c = context;
+            while (c instanceof android.content.ContextWrapper) {
+                if (c instanceof Activity) {
+                    act = (Activity) c;
+                    break;
+                }
+                c = ((android.content.ContextWrapper) c).getBaseContext();
+            }
+            int accent = IosLikeAnimation.resolveHushGramAccentColor(act);
             if (accent != 0 && Color.alpha(accent) > 0) {
                 cachedAccent = accent | 0xFF000000;
                 return cachedAccent;
