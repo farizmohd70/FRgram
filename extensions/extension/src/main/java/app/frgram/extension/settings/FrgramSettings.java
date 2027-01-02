@@ -56,13 +56,14 @@ import app.frgram.extension.instagram.ReelsLongPressFix;
 import app.frgram.extension.instagram.ReelsOverlayPositionFix;
 import app.frgram.extension.instagram.StoryFlyoutMenu;
 import app.frgram.extension.instagram.StoryLikeAnimation;
+import app.frgram.extension.instagram.TabBarHeightFix;
 
 /**
  * Full-screen, HushGram-inspired FRgram settings screen.
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.116  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.117  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -264,6 +265,17 @@ public final class FrgramSettings {
                     "0.1.35"
             ),
             new Entry(
+                    "Navigation",
+                    "Tab Bar",
+                    "tab_bar_height",
+                    "Tab bar height",
+                    "Override HushGram's tab bar height picker (Slim, Compact, Standard, Tall, Extra tall)",
+                    "Built-in FRgram port & fix for HushGram's Tab bar height setting on Instagram 460. Removes HushGram's 72dp/80dp caps, handles WRAP_CONTENT tab bars, and overrides HushGram's picker so Tall and Extra tall visibly resize the bottom nav bar.",
+                    ICON_SLIDERS,
+                    false,
+                    "0.1.117"
+            ),
+            new Entry(
                     "Menus",
                     "Appearance",
                     "frost_theme",
@@ -368,6 +380,9 @@ public final class FrgramSettings {
         }
         if ("rounded_explore_search_bar".equals(e.key)) {
             return ExploreSearchBarFix.isPatchInstalled();
+        }
+        if ("tab_bar_height".equals(e.key)) {
+            return TabBarHeightFix.isPatchInstalled();
         }
         if ("frost_theme".equals(e.key)) {
             return true;
@@ -1116,8 +1131,83 @@ public final class FrgramSettings {
                     ExploreSearchBarFix.setEnabled(context, isChecked);
                 }
             });
+            if ("tab_bar_height".equals(e.key)) {
+                sw.setVisibility(View.GONE);
+            }
             row.addView(sw);
             container.addView(row);
+
+            if ("tab_bar_height".equals(e.key)) {
+                LinearLayout pickerRow = new LinearLayout(context);
+                pickerRow.setOrientation(LinearLayout.HORIZONTAL);
+                pickerRow.setGravity(Gravity.CENTER_VERTICAL);
+                pickerRow.setPaddingRelative(dp(16), 0, dp(16), dp(12));
+
+                TextView pickerLabel = new TextView(context);
+                pickerLabel.setText("Bar height");
+                pickerLabel.setTextColor(p.summary);
+                pickerLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                pickerLabel.setTypeface(null, Typeface.BOLD);
+                pickerRow.addView(pickerLabel, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                final android.widget.Spinner spinner = new android.widget.Spinner(
+                        context, android.widget.Spinner.MODE_DROPDOWN);
+                GradientDrawable spBg = new GradientDrawable();
+                spBg.setColor(p.dark ? 0xFF1A1C24 : 0xFFEEF1F6);
+                spBg.setCornerRadius(dp(10));
+                spBg.setStroke(1, p.divider);
+                spinner.setBackground(spBg);
+                spinner.setPadding(dp(10), dp(6), dp(22), dp(6));
+                if (Build.VERSION.SDK_INT >= 16) {
+                    spinner.setPopupBackgroundDrawable(spBg.getConstantState() != null
+                            ? spBg.getConstantState().newDrawable() : new ColorDrawable(p.card));
+                }
+
+                android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(
+                        context, android.R.layout.simple_spinner_item, TabBarHeightFix.MODE_LABELS) {
+                    @Override
+                    public View getView(int pos, View cv, ViewGroup parent) {
+                        TextView tv = (TextView) super.getView(pos, cv, parent);
+                        tv.setTextColor(p.title);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                        tv.setTypeface(null, Typeface.BOLD);
+                        return tv;
+                    }
+
+                    @Override
+                    public View getDropDownView(int pos, View cv, ViewGroup parent) {
+                        TextView tv = (TextView) super.getDropDownView(pos, cv, parent);
+                        tv.setTextColor(p.title);
+                        tv.setBackgroundColor(p.card);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                        tv.setPadding(dp(14), dp(11), dp(14), dp(11));
+                        return tv;
+                    }
+                };
+                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                spinner.setAdapter(adapter);
+                spinner.setSelection(TabBarHeightFix.getMode(context), false);
+                spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                    private boolean first = true;
+                    @Override
+                    public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                        if (first) {
+                            first = false;
+                            return;
+                        }
+                        markEntryRead(e, unreadDot, row, 14);
+                        TabBarHeightFix.setMode(context, pos);
+                    }
+                    @Override
+                    public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+                });
+
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                pickerRow.addView(spinner, slp);
+                container.addView(pickerRow);
+            }
 
             if ("activity_bubble_size".equals(e.key)) {
                 LinearLayout pickerRow = new LinearLayout(context);

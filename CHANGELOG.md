@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.117] - 2027-01-02
+
+### Added
+- **Tab bar height (ported & fixed)**: Re-enabled `Tab bar height` with a 5-preset dropdown picker (`Slim`, `Compact`, `Standard`, `Tall`, `Extra tall`) in FRgram Settings under **Navigation**. Overrides HushGram's `GLASS_TAB_BAR_HEIGHT` picker directly, hooks `GlassTabBar.barHeightPx` / `pillInsetPx` when present to remove the broken `72dp`/`80dp` caps, handles `WRAP_CONTENT` tab bars on Instagram 460, and enforces the target height in a post-resume pre-draw pass.
+
 ## [0.1.116] - 2027-01-01
 
 ### Changed
