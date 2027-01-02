@@ -58,7 +58,6 @@ import app.frgram.extension.instagram.ReelsLongPressFix;
 import app.frgram.extension.instagram.ReelsOverlayPositionFix;
 import app.frgram.extension.instagram.StoryFlyoutMenu;
 import app.frgram.extension.instagram.StoryLikeAnimation;
-import app.frgram.extension.instagram.CustomLoadingSpinner;
 import app.frgram.extension.instagram.TabBarHeightFix;
 
 /**
@@ -66,7 +65,7 @@ import app.frgram.extension.instagram.TabBarHeightFix;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.127  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.128  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -88,7 +87,6 @@ public final class FrgramSettings {
     private static final int ICON_CARD_POSTS = 18;
     private static final int ICON_COMMENTS_REEL = 19;
     private static final int ICON_TAB_BAR_HEIGHT = 20;
-    private static final int ICON_DOTS_SPINNER = 21;
 
     private static final class Entry {
         final String category;
@@ -305,17 +303,6 @@ public final class FrgramSettings {
                     "0.1.117"
             ),
             new Entry(
-                    "Appearance",
-                    "Loading",
-                    "custom_loading_spinner",
-                    "Custom loading spinner",
-                    "5-ring concentric dot ripple animation following HushGram's live accent colour",
-                    "Replaces Instagram's indeterminate loading spinners (feed load-more, Reels, Stories, Profile, DMs, and refresh spinners) with a smooth 5-ring concentric dot ripple animation tinted with HushGram's active accent colour.",
-                    ICON_DOTS_SPINNER,
-                    false,
-                    "0.1.126"
-            ),
-            new Entry(
                     "Menus",
                     "Appearance",
                     "frost_theme",
@@ -429,9 +416,6 @@ public final class FrgramSettings {
         }
         if ("tab_bar_height".equals(e.key)) {
             return TabBarHeightFix.isPatchInstalled();
-        }
-        if ("custom_loading_spinner".equals(e.key)) {
-            return CustomLoadingSpinner.isPatchInstalled();
         }
         if ("frost_theme".equals(e.key)) {
             return true;
@@ -1127,8 +1111,6 @@ public final class FrgramSettings {
                 checked = CommentLikeAnimation.isEnabled(context);
             } else if ("reel_above_comments_fix".equals(e.key)) {
                 checked = ReelAboveCommentsFix.isEnabled(context);
-            } else if ("custom_loading_spinner".equals(e.key)) {
-                checked = CustomLoadingSpinner.isEnabled(context);
             } else if ("post_flyout_menu".equals(e.key)) {
                 checked = StoryFlyoutMenu.isPostEnabled(context);
             } else if ("profile_follow_flyout_menu".equals(e.key)) {
@@ -1170,8 +1152,6 @@ public final class FrgramSettings {
                     CommentLikeAnimation.setEnabled(context, isChecked);
                 } else if ("reel_above_comments_fix".equals(e.key)) {
                     ReelAboveCommentsFix.setEnabled(context, isChecked);
-                } else if ("custom_loading_spinner".equals(e.key)) {
-                    CustomLoadingSpinner.setEnabled(context, isChecked);
                 } else if ("post_flyout_menu".equals(e.key)) {
                     StoryFlyoutMenu.setPostEnabled(context, isChecked);
                 } else if ("profile_follow_flyout_menu".equals(e.key)) {
@@ -2084,26 +2064,6 @@ public final class FrgramSettings {
                 c.drawCircle(ox + 7.4f * s, oy + 17.1f * s, 1.15f * s, fill);
                 c.drawCircle(ox + 12f * s, oy + 17.1f * s, 1.15f * s, fill);
                 c.drawCircle(ox + 16.6f * s, oy + 17.1f * s, 1.15f * s, fill);
-            } else if (kind == ICON_DOTS_SPINNER) {
-                // Mini concentric dot ripple ring icon
-                float icx = ox + 12f * s;
-                float icy = oy + 12f * s;
-                int outer = 10;
-                float or = 7.6f * s;
-                int inner = 6;
-                float ir = 4.1f * s;
-                fill.setColor(paint.getColor());
-                for (int i = 0; i < outer; i++) {
-                    double a = (Math.PI * 2.0 * i) / outer;
-                    c.drawCircle(icx + (float) Math.cos(a) * or, icy + (float) Math.sin(a) * or, 1.15f * s, fill);
-                }
-                fill.setColor(soft(0xAA));
-                for (int i = 0; i < inner; i++) {
-                    double a = (Math.PI * 2.0 * i) / inner + 0.3;
-                    c.drawCircle(icx + (float) Math.cos(a) * ir, icy + (float) Math.sin(a) * ir, 0.95f * s, fill);
-                }
-                fill.setColor(soft(0x66));
-                c.drawCircle(icx, icy, 1.0f * s, fill);
             } else {
                 rect.set(ox + 3f * s, oy + 3f * s, ox + 21f * s, oy + 21f * s);
                 c.drawRoundRect(rect, 4f * s, 4f * s, fill);

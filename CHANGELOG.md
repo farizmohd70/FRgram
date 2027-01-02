@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.128] - 2027-01-02
+
+### Removed
+- **Custom loading spinner**: Removed the `Custom loading spinner` patch, extension, settings toggle, icon, and animated preview.
+
 ## [0.1.127] - 2027-01-02
 
 ### Added

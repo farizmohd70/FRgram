@@ -79,8 +79,6 @@ final class PatchPreviewView extends View {
             case "rounded_explore_search_bar":
             case "reel_above_comments_fix":
                 return ACCENT_BLUE;
-            case "custom_loading_spinner":
-                return ACCENT_VIOLET;
             default:
                 return ACCENT_VIOLET;
         }
@@ -452,9 +450,6 @@ final class PatchPreviewView extends View {
                 break;
             case "tab_bar_height":
                 drawTabBarHeightScreen(c, x, y, w, h, on, accent);
-                break;
-            case "custom_loading_spinner":
-                drawCustomLoadingSpinnerScreen(c, x, y, w, h, on, accent);
                 break;
             case "frost_theme":
                 drawFrostThemeScreen(c, x, y, w, h, on);
@@ -1471,78 +1466,5 @@ final class PatchPreviewView extends View {
         tx.setTextSize(7.5f * d);
         c.drawText(on ? "EXTRA TALL" : "STANDARD", ax, ayTop - 6f * d, tx);
         tx.setTextAlign(Paint.Align.LEFT);
-    }
-
-    private void drawCustomLoadingSpinnerScreen(Canvas c, float x, float y, float w, float h, boolean on, int accent) {
-        drawMediaBackdrop(c, x, y, w, h, 0xFF1A142D, 0xFF0F172A, 0xFF090B11);
-        float cx = x + w * 0.5f;
-        float cy = y + h * 0.48f;
-
-        if (!on) {
-            // Classic plain thin circular arc spinner
-            float sr = 18f * d;
-            st.setColor(0x33FFFFFF);
-            st.setStrokeWidth(2.6f * d);
-            c.drawCircle(cx, cy, sr, st);
-            arcRect.set(cx - sr, cy - sr, cx + sr, cy + sr);
-            st.setColor(0xCCFFFFFF);
-            c.drawArc(arcRect, -60f, 110f, false, st);
-            return;
-        }
-
-        // Live animated 5-ring concentric dot ripple (runs only for this preview card)
-        int liveAccent = accent;
-        try {
-            int resolved = app.frgram.extension.instagram.IosLikeAnimation.resolveHushGramAccentColor(null);
-            if (resolved != 0) liveAccent = resolved | 0xFF000000;
-        } catch (Throwable ignored) {}
-
-        float[] hsvA = new float[3];
-        float[] hsvB = new float[3];
-        float[] hsvOut = new float[3];
-        android.graphics.Color.colorToHSV(liveAccent, hsvA);
-        hsvB[0] = (hsvA[0] + 38f) % 360f;
-        hsvB[1] = Math.min(1f, Math.max(0.55f, hsvA[1]));
-        hsvB[2] = Math.min(1f, Math.max(0.85f, hsvA[2]));
-
-        long now = android.os.SystemClock.uptimeMillis();
-        float phase = (now % 1500L) / 1500f;
-        float colorPhase = (now % 3000L) / 3000f;
-        float colorMix = 0.5f - 0.5f * (float) Math.cos(colorPhase * Math.PI * 2.0);
-        float dh = hsvB[0] - hsvA[0];
-        if (dh > 180f) dh -= 360f;
-        if (dh < -180f) dh += 360f;
-        hsvOut[0] = (hsvA[0] + dh * colorMix + 360f) % 360f;
-        hsvOut[1] = hsvA[1] + (hsvB[1] - hsvA[1]) * colorMix;
-        hsvOut[2] = hsvA[2] + (hsvB[2] - hsvA[2]) * colorMix;
-        int ringColor = android.graphics.Color.HSVToColor(hsvOut);
-
-        int[] counts = {8, 16, 24, 32, 42};
-        float[] radii = {0.18f, 0.36f, 0.55f, 0.74f, 0.93f};
-        float[] dotRadii = {0.042f, 0.040f, 0.046f, 0.050f, 0.054f};
-        float[] alphas = {0.50f, 0.60f, 0.70f, 0.90f, 1.00f};
-        float maxR = Math.min(w, h) * 0.30f;
-
-        for (int ri = 0; ri < counts.length; ri++) {
-            float ph = (phase - ri * 0.087f + 1f) % 1f;
-            float wave = ph < 0.29f ? ph / 0.29f : ph < 0.65f ? 1f - (ph - 0.29f) / 0.36f : 0f;
-            wave = wave * wave * (3f - 2f * wave);
-            float scale = 0.80f + 0.20f * wave;
-            float rr = radii[ri] * maxR * scale;
-            float dr = Math.max(0.8f * d, dotRadii[ri] * maxR * (0.88f + 0.24f * wave));
-            int a = Math.round(alphas[ri] * 255f);
-            p.setColor((ringColor & 0x00FFFFFF) | (a << 24));
-            int cnt = counts[ri];
-            double step = (Math.PI * 2.0) / cnt;
-            double rot = ri * 0.12 + ph * 0.08;
-            for (int i = 0; i < cnt; i++) {
-                double ang = i * step + rot;
-                c.drawCircle(cx + (float) Math.cos(ang) * rr, cy + (float) Math.sin(ang) * rr, dr, p);
-            }
-        }
-
-        if (isAttachedToWindow()) {
-            postInvalidateOnAnimation();
-        }
     }
 }
