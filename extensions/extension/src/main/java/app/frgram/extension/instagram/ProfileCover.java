@@ -371,6 +371,15 @@ public final class ProfileCover {
         return top;
     }
 
+    static float leftIn(View view, View above) {
+        float left = 0f;
+        for (View step = view; step != null && step != above; ) {
+            left += step.getX();
+            step = step.getParent() instanceof View ? (View) step.getParent() : null;
+        }
+        return left;
+    }
+
     static float docked(float top, float bar, float tall) {
         return Math.max(0f, Math.min(1f, 1f - (top - bar) / tall));
     }
@@ -429,7 +438,11 @@ public final class ProfileCover {
         private ProfileTopFrost frost;
         private ProfileTabsPill pill;
         private TextView titleView;
-        private TextView handleView;
+        private ImageView badgeView;
+        private LinearLayout handleRow;
+        private TextView handleTextView;
+        private ImageView handleBadgeView;
+        private float nameLiftPx;
         private int[] last = new int[0];
         private boolean avatarUsed;
         private boolean copying;
@@ -570,10 +583,12 @@ public final class ProfileCover {
             if (wide <= 0f || name.getWidth() <= 0 || name.getTextSize() <= 0f) return;
             if (!undo.containsKey(name)) {
                 Typeface face = name.getTypeface();
+                float ownTransY = name.getTranslationY();
                 undo.put(name, () -> {
                     name.setTypeface(face);
                     name.setScaleX(1f);
                     name.setScaleY(1f);
+                    name.setTranslationY(ownTransY);
                     name.resetPivot();
                 });
                 name.setTypeface(Typeface.DEFAULT_BOLD);
@@ -581,10 +596,11 @@ public final class ProfileCover {
             float scaled = name.getResources().getDisplayMetrics().scaledDensity;
             float scale = Math.max(1f, Math.min(NAME_SP * scaled / name.getTextSize(), wide / name.getWidth()));
             boolean rtl = name.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            float lift = nameLiftPx;
             if (beside != null) {
                 View label = beside;
                 float along = name.getWidth() * (scale - 1f) * (rtl ? -1f : 1f);
-                float up = -(scale - 1f) * name.getPaint().descent();
+                float up = -(scale - 1f) * name.getPaint().descent() - lift;
                 if (label.getTranslationX() != along) label.setTranslationX(along);
                 if (label.getTranslationY() != up) label.setTranslationY(up);
                 ColorStateList grey = label instanceof TextView ? ((TextView) label).getTextColors() : null;
@@ -602,6 +618,9 @@ public final class ProfileCover {
                 name.setScaleX(scale);
                 name.setScaleY(scale);
             }
+            if (name.getTranslationY() != -lift) {
+                name.setTranslationY(-lift);
+            }
         }
 
         private boolean headerHandle() {
@@ -609,6 +628,14 @@ public final class ProfileCover {
             if (!(nameView instanceof TextView) || nameView.getVisibility() != View.VISIBLE) return false;
             TextView title = findHeaderTitle(topBar);
             if (title == null || TextUtils.isEmpty(title.getText())) return false;
+
+            boolean liftChanged = false;
+            float targetLift = Math.round(16.5f * density);
+            if (nameLiftPx != targetLift) {
+                nameLiftPx = targetLift;
+                liftChanged = true;
+            }
+
             if (titleView != title) {
                 Runnable prevUndo = undo.remove("titleAlpha");
                 if (prevUndo != null) prevUndo.run();
@@ -616,73 +643,131 @@ public final class ProfileCover {
                 undo.put("titleAlpha", () -> title.setAlpha(ownAlpha));
                 titleView = title;
             }
-            float rest = topBarOver() ? topBar.getHeight() : 0f;
-            float scrollShare = Math.max(0f, Math.min(1f, (rest - appBar.getTop()) / (FROST_DP * density)));
-            if (titleView.getAlpha() != scrollShare) titleView.setAlpha(scrollShare);
 
-            // Walk up from NAME to the nearest vertical LinearLayout inside row/header
-            View child = nameView;
-            LinearLayout host = null;
-            for (ViewParent p = nameView.getParent(); p instanceof ViewGroup; p = p.getParent()) {
-                if (p instanceof LinearLayout && ((LinearLayout) p).getOrientation() == LinearLayout.VERTICAL) {
-                    host = (LinearLayout) p;
-                    break;
+            ImageView badge = findHeaderBadge(topBar, title);
+            if (badgeView != badge) {
+                Runnable prevBadgeUndo = undo.remove("badgeAlpha");
+                if (prevBadgeUndo != null) prevBadgeUndo.run();
+                if (badge != null) {
+                    float ownBadgeAlpha = badge.getAlpha();
+                    undo.put("badgeAlpha", () -> badge.setAlpha(ownBadgeAlpha));
                 }
-                child = (View) p;
-                if (p == row || p == header) break;
+                badgeView = badge;
             }
-            if (host == null) return false;
 
-            boolean added = false;
-            if (handleView == null) {
-                TextView hv = new TextView(row.getContext());
-                hv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                hv.setTextColor(night ? 0xB8FFFFFF : 0xA6000000);
-                hv.setMaxLines(1);
-                hv.setEllipsize(TextUtils.TruncateAt.END);
-                hv.setIncludeFontPadding(false);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                int leftMargin = 0;
-                if (child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-                    leftMargin = ((ViewGroup.MarginLayoutParams) child.getLayoutParams()).getMarginStart();
-                }
-                lp.setMarginStart(leftMargin);
-                lp.topMargin = Math.round(1.5f * density);
-                lp.bottomMargin = Math.round(2f * density);
-                hv.setPaddingRelative(nameView.getPaddingStart(), 0, nameView.getPaddingEnd(), 0);
-                hv.setLayoutParams(lp);
-                handleView = hv;
+            if (handleRow == null) {
+                LinearLayout hr = new LinearLayout(root.getContext());
+                hr.setOrientation(LinearLayout.HORIZONTAL);
+                hr.setGravity(Gravity.CENTER_VERTICAL);
+                hr.setClickable(false);
+                hr.setFocusable(false);
+
+                TextView tv = new TextView(root.getContext());
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                tv.setTextColor(night ? 0xB8FFFFFF : 0xA6000000);
+                tv.setMaxLines(1);
+                tv.setEllipsize(TextUtils.TruncateAt.END);
+                tv.setIncludeFontPadding(false);
+                hr.addView(tv, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                ImageView iv = new ImageView(root.getContext());
+                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(
+                        Math.round(13f * density), Math.round(13f * density));
+                ivLp.setMarginStart(Math.round(3.5f * density));
+                iv.setLayoutParams(ivLp);
+                iv.setVisibility(View.GONE);
+                hr.addView(iv);
+
+                handleRow = hr;
+                handleTextView = tv;
+                handleBadgeView = iv;
             }
 
             CharSequence label = title.getText();
-            if (!TextUtils.equals(handleView.getText(), label)) {
-                handleView.setText(label);
+            if (!TextUtils.equals(handleTextView.getText(), label)) {
+                handleTextView.setText(label);
             }
             int expectedColor = night ? 0xB8FFFFFF : 0xA6000000;
-            if (handleView.getCurrentTextColor() != expectedColor) {
-                handleView.setTextColor(expectedColor);
+            if (handleTextView.getCurrentTextColor() != expectedColor) {
+                handleTextView.setTextColor(expectedColor);
             }
 
-            int insertIdx = host.indexOfChild(child) + 1;
-            if (handleView.getParent() != host) {
-                if (handleView.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) handleView.getParent()).removeView(handleView);
-                }
-                if (insertIdx >= 0 && insertIdx <= host.getChildCount()) {
-                    host.addView(handleView, insertIdx);
+            // Copy verified badge drawable either from sibling ImageView or end compound drawable
+            Drawable badgeDrawable = null;
+            if (badgeView != null && badgeView.getDrawable() != null) {
+                badgeDrawable = badgeView.getDrawable();
+                Drawable.ConstantState cs = badgeDrawable.getConstantState();
+                if (cs != null) badgeDrawable = cs.newDrawable(badgeView.getResources()).mutate();
+                handleBadgeView.setImageDrawable(badgeDrawable);
+                handleBadgeView.setColorFilter(badgeView.getColorFilter());
+                handleBadgeView.setImageTintList(badgeView.getImageTintList());
+                handleBadgeView.setVisibility(View.VISIBLE);
+            } else {
+                Drawable[] rel = title.getCompoundDrawablesRelative();
+                Drawable end = (rel != null && rel.length > 2) ? rel[2] : null;
+                if (end != null) {
+                    Drawable.ConstantState cs = end.getConstantState();
+                    handleBadgeView.setImageDrawable(cs != null ? cs.newDrawable(title.getResources()).mutate() : end);
+                    handleBadgeView.setVisibility(View.VISIBLE);
                 } else {
-                    host.addView(handleView);
+                    handleBadgeView.setImageDrawable(null);
+                    handleBadgeView.setVisibility(View.GONE);
                 }
-                final TextView hvRef = handleView;
+            }
+
+            boolean added = false;
+            if (handleRow.getParent() != root) {
+                if (handleRow.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) handleRow.getParent()).removeView(handleRow);
+                }
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.START);
+                // Place right under topBar z-order so scrolled topBar stays above it
+                int topBarIdx = root.indexOfChild(topBar);
+                if (topBarIdx >= 0) {
+                    root.addView(handleRow, topBarIdx, lp);
+                } else {
+                    root.addView(handleRow, lp);
+                }
+                final LinearLayout hrRef = handleRow;
                 undo.put("handle", () -> {
-                    if (hvRef.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) hvRef.getParent()).removeView(hvRef);
+                    if (hrRef.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) hrRef.getParent()).removeView(hrRef);
                     }
                 });
                 added = true;
             }
-            return added;
+
+            positionHandle(nameView);
+            return added || liftChanged;
+        }
+
+        private void positionHandle(View nameView) {
+            if (handleRow == null || nameView == null || !nameView.isShown()) return;
+            float rest = topBarOver() ? topBar.getHeight() : 0f;
+            float scrollShare = Math.max(0f, Math.min(1f, (rest - appBar.getTop()) / (FROST_DP * density)));
+
+            if (titleView != null && titleView.getAlpha() != scrollShare) titleView.setAlpha(scrollShare);
+            if (badgeView != null && badgeView.getAlpha() != scrollShare) badgeView.setAlpha(scrollShare);
+
+            float hx = leftIn(nameView, root) + nameView.getPaddingStart();
+            float hy = topIn(nameView, root) + nameView.getHeight() + 1.5f * density;
+            if (handleRow.getX() != hx) handleRow.setX(hx);
+            if (handleRow.getY() != hy) handleRow.setY(hy);
+
+            float maxW = root.getWidth() - hx - 16f * density;
+            if (maxW > 0f && handleTextView != null) {
+                int badgeW = (handleBadgeView != null && handleBadgeView.getVisibility() == View.VISIBLE)
+                        ? Math.round(17f * density) : 0;
+                int limit = Math.max(0, Math.round(maxW) - badgeW);
+                if (handleTextView.getMaxWidth() != limit) handleTextView.setMaxWidth(limit);
+            }
+
+            float alpha = hy < barEnd() ? 0f : (1f - scrollShare);
+            if (handleRow.getAlpha() != alpha) handleRow.setAlpha(alpha);
         }
 
         private TextView findHeaderTitle(View bar) {
@@ -722,6 +807,51 @@ public final class ProfileCover {
                 }
             }
             return null;
+        }
+
+        private ImageView findHeaderBadge(View bar, TextView title) {
+            if (bar == null || title == null || !(bar instanceof ViewGroup)) return null;
+            int endId = id(bar, BAR_END);
+            int[] titleLoc = new int[2];
+            title.getLocationInWindow(titleLoc);
+            int titleRight = titleLoc[0] + title.getWidth();
+            int titleMidY = titleLoc[1] + title.getHeight() / 2;
+
+            ImageView best = null;
+            int bestDist = Integer.MAX_VALUE;
+            ArrayDeque<View> queue = new ArrayDeque<>();
+            queue.add(bar);
+            while (!queue.isEmpty()) {
+                View v = queue.poll();
+                if (v == null || v.getVisibility() != View.VISIBLE) continue;
+                if (endId != 0 && v.getId() == endId) continue;
+                if (v instanceof ImageView) {
+                    ImageView iv = (ImageView) v;
+                    int w = iv.getWidth();
+                    int h = iv.getHeight();
+                    if (iv.getDrawable() != null && w >= 8f * density && w <= 40f * density
+                            && h >= 8f * density && h <= 40f * density) {
+                        int[] ivLoc = new int[2];
+                        iv.getLocationInWindow(ivLoc);
+                        int ivMidX = ivLoc[0] + w / 2;
+                        int ivMidY = ivLoc[1] + h / 2;
+                        if (ivMidX >= titleLoc[0] - 8f * density && Math.abs(ivMidY - titleMidY) <= 20f * density) {
+                            int dist = Math.abs(ivLoc[0] - titleRight);
+                            if (dist < bestDist) {
+                                bestDist = dist;
+                                best = iv;
+                            }
+                        }
+                    }
+                }
+                if (v instanceof ViewGroup) {
+                    ViewGroup g = (ViewGroup) v;
+                    for (int i = 0; i < g.getChildCount(); i++) {
+                        queue.add(g.getChildAt(i));
+                    }
+                }
+            }
+            return best;
         }
 
         private boolean counts() {
@@ -1080,6 +1210,8 @@ public final class ProfileCover {
             float scrollShare = Math.max(0f, Math.min(1f, (rest - appBar.getTop()) / (FROST_DP * density)));
             if (frost != null) frost.show(scrollShare);
             if (titleView != null && titleView.getAlpha() != scrollShare) titleView.setAlpha(scrollShare);
+            if (badgeView != null && badgeView.getAlpha() != scrollShare) badgeView.setAlpha(scrollShare);
+            if (handleRow != null) positionHandle(in(row, NAME));
             if (pill != null) dock();
             else if (frost != null) frost.melt(MELT_DP * density);
         }
@@ -1118,7 +1250,11 @@ public final class ProfileCover {
             photo = null;
             frost = null;
             titleView = null;
-            handleView = null;
+            badgeView = null;
+            handleRow = null;
+            handleTextView = null;
+            handleBadgeView = null;
+            nameLiftPx = 0f;
             last = new int[0];
             settled = false;
             lookFrom = 0L;

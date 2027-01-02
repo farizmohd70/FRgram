@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.133] - 2027-01-02
+
+### Fixed
+- **Cover photo on profiles**: Fixed the moved header ID/username not appearing under the display name when Instagram's header row isn't a vertical `LinearLayout`. It now attaches cleanly on the profile root overlay directly beneath the lifted display name and scrolls/fades smoothly with it.
+- **Cover photo on profiles**: Also moves the verified tick badge from the top bar right beside the username under the display name, fading both back into the top bar on scroll.
+
 ## [0.1.132] - 2027-01-02
 
 ### Removed

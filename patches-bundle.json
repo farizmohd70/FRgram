@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T14:05:00Z",
-  "description": "## [0.1.132](https://github.com/farizmohd70/FRgram/compare/v0.1.131...v0.1.132) (2027-01-02)\n\n### Removed\n- **Reels clear themselves**: Removed the `Reels clear themselves` patch, extension, settings toggle, delay selector, icon, and preview.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.132/patches-0.1.132.mpp",
+  "created_at": "2027-01-02T14:22:00Z",
+  "description": "## [0.1.133](https://github.com/farizmohd70/FRgram/compare/v0.1.132...v0.1.133) (2027-01-02)\n\n### Fixed\n- **Cover photo on profiles**: Fixed the moved header ID/username not appearing under the display name when Instagram's header row isn't a vertical `LinearLayout`. It now attaches cleanly on the profile root overlay directly beneath the lifted display name and scrolls/fades smoothly with it.\n- **Cover photo on profiles**: Also moves the verified tick badge from the top bar right beside the username under the display name, fading both back into the top bar on scroll.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.133/patches-0.1.133.mpp",
   "signature_download_url": "",
-  "version": "0.1.132"
+  "version": "0.1.133"
 }
