@@ -58,6 +58,7 @@ import app.frgram.extension.instagram.ReelsLongPressFix;
 import app.frgram.extension.instagram.ReelsOverlayPositionFix;
 import app.frgram.extension.instagram.StoryFlyoutMenu;
 import app.frgram.extension.instagram.StoryLikeAnimation;
+import app.frgram.extension.instagram.CustomLoadingSpinner;
 import app.frgram.extension.instagram.TabBarHeightFix;
 
 /**
@@ -65,7 +66,7 @@ import app.frgram.extension.instagram.TabBarHeightFix;
  */
 public final class FrgramSettings {
 
-    private static final String VERSION_TEXT = "v0.1.125  •  Instagram 460";
+    private static final String VERSION_TEXT = "v0.1.126  •  Instagram 460";
 
     private static final int ICON_LOCK = 1;
     private static final int ICON_SLIDERS = 2;
@@ -300,6 +301,17 @@ public final class FrgramSettings {
                     "0.1.117"
             ),
             new Entry(
+                    "Appearance",
+                    "Loading",
+                    "custom_loading_spinner",
+                    "Custom loading spinner",
+                    "5-ring concentric dot ripple animation following HushGram's live accent colour",
+                    "Replaces Instagram's indeterminate loading spinners (feed load-more, Reels, Stories, Profile, DMs, and refresh spinners) with a smooth 5-ring concentric dot ripple animation tinted with HushGram's active accent colour.",
+                    ICON_REFRESH,
+                    false,
+                    "0.1.126"
+            ),
+            new Entry(
                     "Menus",
                     "Appearance",
                     "frost_theme",
@@ -413,6 +425,9 @@ public final class FrgramSettings {
         }
         if ("tab_bar_height".equals(e.key)) {
             return TabBarHeightFix.isPatchInstalled();
+        }
+        if ("custom_loading_spinner".equals(e.key)) {
+            return CustomLoadingSpinner.isPatchInstalled();
         }
         if ("frost_theme".equals(e.key)) {
             return true;
@@ -1108,6 +1123,8 @@ public final class FrgramSettings {
                 checked = CommentLikeAnimation.isEnabled(context);
             } else if ("reel_above_comments_fix".equals(e.key)) {
                 checked = ReelAboveCommentsFix.isEnabled(context);
+            } else if ("custom_loading_spinner".equals(e.key)) {
+                checked = CustomLoadingSpinner.isEnabled(context);
             } else if ("post_flyout_menu".equals(e.key)) {
                 checked = StoryFlyoutMenu.isPostEnabled(context);
             } else if ("profile_follow_flyout_menu".equals(e.key)) {
@@ -1149,6 +1166,8 @@ public final class FrgramSettings {
                     CommentLikeAnimation.setEnabled(context, isChecked);
                 } else if ("reel_above_comments_fix".equals(e.key)) {
                     ReelAboveCommentsFix.setEnabled(context, isChecked);
+                } else if ("custom_loading_spinner".equals(e.key)) {
+                    CustomLoadingSpinner.setEnabled(context, isChecked);
                 } else if ("post_flyout_menu".equals(e.key)) {
                     StoryFlyoutMenu.setPostEnabled(context, isChecked);
                 } else if ("profile_follow_flyout_menu".equals(e.key)) {

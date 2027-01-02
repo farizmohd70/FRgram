@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T11:35:00Z",
-  "description": "## [0.1.125](https://github.com/farizmohd70/FRgram/compare/v0.1.124...v0.1.125) (2027-01-02)\n\n### Fixed\n- **Card Posts caption width & RTL overflow**: Explicitly sets `LayoutParams.width = list.getWidth() - left - right` (with `14dp` extra right margin and `>= 12dp` right padding) on `TEXT` rows so RecyclerView, Litho, and RTL captions wrap strictly inside the save button instead of overflowing past it or clipping off the card edge.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.125/patches-0.1.125.mpp",
+  "created_at": "2027-01-02T11:53:00Z",
+  "description": "## [0.1.126](https://github.com/farizmohd70/FRgram/compare/v0.1.125...v0.1.126) (2027-01-02)\n\n### Added\n- **Custom loading spinner**: New patch that replaces Instagram's indeterminate loading spinners (`ProgressBar` & `SpinnerImageView` / load-more / refresh spinners) with a smooth 5-ring concentric dot ripple animation modeled after your Lottie JSON and dynamically following HushGram's live accent colour. Toggle it in FRgram Settings under **Appearance**.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.126/patches-0.1.126.mpp",
   "signature_download_url": "",
-  "version": "0.1.125"
+  "version": "0.1.126"
 }

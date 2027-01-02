@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.126] - 2027-01-02
+
+### Added
+- **Custom loading spinner**: New patch that replaces Instagram's indeterminate loading spinners (`ProgressBar` & `SpinnerImageView` / load-more / refresh spinners) with a smooth 5-ring concentric dot ripple animation modeled after your Lottie JSON and dynamically following HushGram's live accent colour. Toggle it in FRgram Settings under **Appearance**.
+
 ## [0.1.125] - 2027-01-02
 
 ### Fixed
