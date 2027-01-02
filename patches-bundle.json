@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T11:07:00Z",
-  "description": "## [0.1.123](https://github.com/farizmohd70/FRgram/compare/v0.1.122...v0.1.123) (2027-01-02)\n\n### Changed\n- **Move comments up to the reel (FRgram port & override)**: Now takes full ownership over moving comments flush under landscape reels and automatically suppresses HushGram's `underReel()` loop (you can also turn off *Move comments up to the reel* in HushGram settings). Locks alignment in a frame-level `OnPreDrawListener` before pixels render, removes the stale ratio guard that caused gap flashes on mute-button/reel taps, snaps back flush after slight accidental pull-downs, and still dismisses normally on full swipe-down.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.123/patches-0.1.123.mpp",
+  "created_at": "2027-01-02T11:16:00Z",
+  "description": "## [0.1.124](https://github.com/farizmohd70/FRgram/compare/v0.1.123...v0.1.124) (2027-01-02)\n\n### Fixed\n- **Card Posts loading spinner outside cards**: Feed loading/pagination spinner rows (`ProgressBar`, `Spinner`, `load_more`, etc.) are now classified as `OTHER` so they sit outside on the black feed background instead of inside the bottom post card.\n- **Card Posts caption wrapping**: Added matching right margin (`12dp`) to `TEXT` rows so captions/comments wrap cleanly onto the next line at or inside the save button instead of overflowing past it.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.124/patches-0.1.124.mpp",
   "signature_download_url": "",
-  "version": "0.1.123"
+  "version": "0.1.124"
 }

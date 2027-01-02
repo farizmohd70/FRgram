@@ -152,7 +152,42 @@ public final class CardPosts {
         if (find(row, "row_feed_view_group_buttons") != null
                 || find(row, "row_feed_view_group_social_ufi_buttons") != null
                 || find(row, "row_feed_button_like") != null) return BUTTONS;
+        if (isLoading(row)) return OTHER;
         return isTextOnly(row) ? TEXT : OTHER;
+    }
+
+    /** Loading / pagination spinner rows at the end of the feed belong outside any card. */
+    private static boolean isLoading(View v) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return false;
+        if (v instanceof android.widget.ProgressBar) return true;
+        String cls = v.getClass().getSimpleName();
+        if (cls.contains("Progress")
+                || (cls.contains("Spinner") && !cls.contains("PageIndicator"))
+                || cls.contains("Loading")
+                || cls.contains("LoadMore")) {
+            return true;
+        }
+        int viewId = v.getId();
+        if (viewId != View.NO_ID) {
+            try {
+                String name = v.getResources().getResourceEntryName(viewId);
+                if (name != null && (name.contains("load_more")
+                        || name.contains("loading_indicator")
+                        || name.contains("listview_item_loading")
+                        || name.contains("spinner")
+                        || name.contains("progress_bar")
+                        || name.contains("pagination"))) {
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                if (isLoading(g.getChildAt(i))) return true;
+            }
+        }
+        return false;
     }
 
     private static View mediaIn(View row) {
@@ -175,6 +210,7 @@ public final class CardPosts {
     private static boolean isTextOnly(View v) {
         float density = app.getResources().getDisplayMetrics().density;
         if (v.getVisibility() != View.VISIBLE) return true;
+        if (v instanceof android.widget.ProgressBar) return false;
         if (v instanceof ImageView) return v.getHeight() <= 56 * density;
         if (v instanceof TextureView || v instanceof SurfaceView) return false;
         if (isScroller(v)) return false;
@@ -872,10 +908,16 @@ public final class CardPosts {
                     }
                     // Media keeps its size, so only other rows are inset; the header is shifted instead.
                     // A post's first row also leaves the black gap above it.
+                    // TEXT rows (captions/comments) get extra right inset so text/emojis wrap
+                    // cleanly at or inside the save button instead of going past it.
                     int side = media == null && type != HEADER ? gap : 0;
+                    int rightExtra = 0;
+                    if (media == null && type == TEXT) {
+                        rightExtra = Math.round(12 * d);
+                    }
                     int left = saved.margins[0] + side;
                     int topMargin = saved.top(row, (type == HEADER ? gap : 0) + (lift == null ? 0 : lift.by));
-                    setMargins(row, left, topMargin, saved.margins[2] + side, saved.margins[3] + saved.trim);
+                    setMargins(row, left, topMargin, saved.margins[2] + side + rightExtra, saved.margins[3] + saved.trim);
                 }
                 if (type == HEADER) {
                     View header = kind.header;

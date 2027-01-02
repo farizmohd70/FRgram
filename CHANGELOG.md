@@ -2,6 +2,12 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.124] - 2027-01-02
+
+### Fixed
+- **Card Posts loading spinner outside cards**: Feed loading/pagination spinner rows (`ProgressBar`, `Spinner`, `load_more`, etc.) are now classified as `OTHER` so they sit outside on the black feed background instead of inside the bottom post card.
+- **Card Posts caption wrapping**: Added matching right margin (`12dp`) to `TEXT` rows so captions/comments wrap cleanly onto the next line at or inside the save button instead of overflowing past it.
+
 ## [0.1.123] - 2027-01-02
 
 ### Changed
