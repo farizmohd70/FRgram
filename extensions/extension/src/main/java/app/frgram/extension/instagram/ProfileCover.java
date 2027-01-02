@@ -850,7 +850,7 @@ public final class ProfileCover {
             if (titleView != null && titleView.getAlpha() != scrollShare) titleView.setAlpha(scrollShare);
             if (badgeView != null && badgeView.getAlpha() != scrollShare) badgeView.setAlpha(scrollShare);
 
-            float hx = leftIn(nameView, root) + nameView.getPaddingStart();
+            float hx = leftIn(nameView, root) + nameView.getPaddingStart() + Math.round(4f * density);
             float hy = topIn(nameView, root) + nameView.getHeight() + 1.5f * density;
             if (handleRow.getX() != hx) handleRow.setX(hx);
             if (handleRow.getY() != hy) handleRow.setY(hy);

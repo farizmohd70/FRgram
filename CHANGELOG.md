@@ -2,6 +2,11 @@
 
 All notable changes to FRgram patches are documented in this file.
 
+## [0.1.138] - 2027-01-02
+
+### Changed
+- **Cover photo on profiles (header)**: Shifted the user ID/username slightly to the right (`+4dp`) under the display name while leaving the display name untouched.
+
 ## [0.1.137] - 2027-01-02
 
 ### Fixed

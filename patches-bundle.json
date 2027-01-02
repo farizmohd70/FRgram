@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T15:16:00Z",
-  "description": "## [0.1.137](https://github.com/farizmohd70/FRgram/compare/v0.1.136...v0.1.137) (2027-01-02)\n\n### Fixed\n- **Cover photo on profiles (header)**: Anchored the 3rd button's dropdown menu directly to its floating column position instead of the hidden top-bar slot.\n- **Cover photo on profiles (header)**: Added matching `10dp` side breathing room on both the left back chevron and right 3-dot menu button (with the vertical column staying center-aligned).\n- **Cover photo on profiles (header)**: Fixed top clipping on the lifted PFP and story ring by disabling clipping on all ancestor containers up to `appBar`.",
-  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.137/patches-0.1.137.mpp",
+  "created_at": "2027-01-02T15:21:30Z",
+  "description": "## [0.1.138](https://github.com/farizmohd70/FRgram/compare/v0.1.137...v0.1.138) (2027-01-02)\n\n### Changed\n- **Cover photo on profiles (header)**: Shifted the user ID/username slightly to the right (`+4dp`) under the display name while leaving the display name untouched.",
+  "download_url": "https://github.com/farizmohd70/FRgram/releases/download/v0.1.138/patches-0.1.138.mpp",
   "signature_download_url": "",
-  "version": "0.1.137"
+  "version": "0.1.138"
 }
